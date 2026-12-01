@@ -338,7 +338,7 @@ export default function CodeAnalysis() {
           {findingList.map((f) => (
             <li key={f.id} className="rounded-lg border border-neutral-200 p-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">{f.id}</span>
+                <span className="text-xs font-semibold">F-{f.id}</span>
                 <Pill label={f.severity} tone={f.severity} />
               </div>
               <p className="mt-1 text-xs text-neutral-700">{f.message}</p>
@@ -359,7 +359,7 @@ export default function CodeAnalysis() {
 
       <Modal
         open={!!patchFinding}
-        title={`Apply fix · ${patchFinding?.id ?? ""}`}
+        title={`Apply fix · F-${patchFinding?.id ?? ""}`}
         onClose={() => setPatchFinding(null)}
         wide
         footer={

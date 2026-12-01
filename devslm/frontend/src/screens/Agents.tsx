@@ -3,7 +3,7 @@ import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
 import { useToast } from "../components/Toast";
 import { useAgents } from "../api/queries";
-import { streamPost } from "../api/client";
+import { apiPost, streamPost } from "../api/client";
 import { useAppStore } from "../store/useAppStore";
 
 interface Msg {
@@ -17,12 +17,31 @@ const SLASH: Record<string, string> = {
   "/test": "Generate tests for:",
 };
 
+// The chat has no PR context, so APPLY targets the demo file; the backend
+// resolves it against the most recent open finding.
+const DEFAULT_TARGET = "src/api/users.py";
+
+function TypingDots() {
+  return (
+    <span className="flex items-center gap-1 py-1">
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className="h-1.5 w-1.5 animate-pulse rounded-full bg-neutral-400"
+          style={{ animationDelay: `${i * 150}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
 export default function Agents() {
   const { data: agents } = useAgents();
   const { selectedAgent, setSelectedAgent } = useAppStore();
   const [threads, setThreads] = useState<Record<string, Msg[]>>({});
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [applying, setApplying] = useState(false);
   const toast = useToast();
   const initialized = useRef<Record<string, boolean>>({});
 
@@ -88,6 +107,31 @@ export default function Agents() {
     }
   }
 
+  async function applyFix() {
+    if (applying) return;
+    setApplying(true);
+    try {
+      const res = await apiPost<{ sha: string; branch: string }>("/api/fixes/apply", {
+        finding_id: "latest",
+        target_file: DEFAULT_TARGET,
+      });
+      toast(`Fix applied to branch ${res.branch}`, "success");
+    } catch {
+      toast("Failed to apply fix", "error");
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Copied to clipboard", "success");
+    } catch {
+      toast("Copy failed", "error");
+    }
+  }
+
   return (
     <div className="grid h-full grid-cols-4 gap-4">
       <div className="col-span-1 flex flex-col gap-4">
@@ -127,10 +171,31 @@ export default function Agents() {
               </div>
             ) : (
               <div key={i} className="mr-auto max-w-[85%] rounded-2xl rounded-bl-md border border-neutral-200 bg-neutral-50 px-3 py-2">
-                {m.content.includes("```") ? (
-                  <CodeBlock code={m.content.replace(/```[a-z]*|```/g, "")} />
+                {m.content ? (
+                  m.content.includes("```") ? (
+                    <CodeBlock code={m.content.replace(/```[a-z]*|```/g, "")} />
+                  ) : (
+                    <p className="whitespace-pre-wrap text-sm text-neutral-800">{m.content}</p>
+                  )
                 ) : (
-                  <p className="whitespace-pre-wrap text-sm text-neutral-800">{m.content || "…"}</p>
+                  <TypingDots />
+                )}
+                {m.content && (
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      className="rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-neutral-600 hover:bg-neutral-100 disabled:opacity-50"
+                      disabled={applying}
+                      onClick={applyFix}
+                    >
+                      Apply
+                    </button>
+                    <button
+                      className="rounded-md border border-neutral-200 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-neutral-600 hover:bg-neutral-100"
+                      onClick={() => copy(m.content)}
+                    >
+                      Copy
+                    </button>
+                  </div>
                 )}
               </div>
             ),
