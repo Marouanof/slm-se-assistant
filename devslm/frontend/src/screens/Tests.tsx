@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
+import { KpiTile } from "../components/KpiTile";
 import { useToast } from "../components/Toast";
-import { apiGet, apiPost } from "../api/client";
+import { apiGet, apiPost, streamPost } from "../api/client";
 
 interface TestCase {
   id: string;
@@ -13,11 +14,25 @@ interface TestCase {
   generated?: string;
 }
 
+interface Gate {
+  passed: number;
+  failed: number;
+  coverage: number;
+  assertions: number;
+  runtimeMs: number;
+  sandboxed: boolean;
+}
+
 const TABS = ["unit", "integration", "api", "regression"] as const;
 
 export default function Tests() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("unit");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [step, setStep] = useState("");
+  const [gate, setGate] = useState<Gate | null>(null);
   const toast = useToast();
   const qc = useQueryClient();
   const file = "src/api/users.py";
@@ -35,44 +50,94 @@ export default function Tests() {
     const res = await apiPost<{ sha: string; branch: string }>("/api/tests/commit", { file, type: tab });
     toast(`Tests committed to ${res.branch} (${res.sha})`, "success");
   }
-  async function onGenerate() {
-    await apiPost("/api/tests/generate", { file, type: tab });
-    await qc.invalidateQueries({ queryKey: ["tests", tab] });
-    toast("Tests generated", "success");
+  async function generate(temperature: number) {
+    setGenerating(true);
+    try {
+      await apiPost("/api/tests/generate", { file, type: tab, temperature });
+      await qc.invalidateQueries({ queryKey: ["tests", tab] });
+      toast(`Tests generated (temp ${temperature})`, "success");
+    } finally {
+      setGenerating(false);
+    }
   }
   async function onRun() {
-    const res = await apiPost<{ passed: number; failed: number; coverage?: number }>("/api/tests/run", {
-      file,
-      type: tab,
-    });
-    toast(`Ran: ${res.passed} passed, ${res.failed} failed`);
-    await qc.invalidateQueries({ queryKey: ["coverage", file] });
+    if (running) return;
+    setRunning(true);
+    setProgress(0);
+    setStep("");
+    try {
+      await streamPost("/api/tests/run/stream", { file, type: tab }, (ev) => {
+        if (typeof ev !== "object" || ev === null) return;
+        const e = ev as Record<string, unknown>;
+        if (typeof e.progress === "number") {
+          setProgress(e.progress);
+          setStep((e.step as string) ?? "");
+        }
+        if (e.done) {
+          const g: Gate = {
+            passed: Number(e.passed ?? 0),
+            failed: Number(e.failed ?? 0),
+            coverage: Number(e.coverage ?? 0),
+            assertions: Number(e.assertions ?? 0),
+            runtimeMs: Number(e.runtimeMs ?? 0),
+            sandboxed: Boolean(e.sandboxed),
+          };
+          setGate(g);
+          setProgress(100);
+          toast(`Ran: ${g.passed} passed, ${g.failed} failed${g.sandboxed ? " (sandbox)" : ""}`);
+        }
+      });
+      await qc.invalidateQueries({ queryKey: ["coverage", file] });
+    } finally {
+      setRunning(false);
+    }
   }
+
+  const coveragePct = (gate?.coverage ?? coverage?.coverage ?? 0) * 100;
 
   return (
     <div className="flex flex-col gap-5">
       <Card title="Coverage" subtitle={`${file} · target 80%`}>
         <div className="relative h-3 w-full rounded-full bg-neutral-100">
           <div
-            className="h-3 rounded-full bg-neutral-900"
-            style={{ width: `${Math.min(100, (coverage?.coverage ?? 0) * 100)}%` }}
+            className="h-3 rounded-full bg-neutral-900 transition-all"
+            style={{ width: `${Math.min(100, coveragePct)}%` }}
           />
           <div className="absolute top-[-4px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
         </div>
-        <div className="mt-1 text-xs text-neutral-500">
-          {Math.round((coverage?.coverage ?? 0) * 100)}% lines covered
-        </div>
+        <div className="mt-1 text-xs text-neutral-500">{Math.round(coveragePct)}% lines covered</div>
       </Card>
+
+      <div className="grid grid-cols-3 gap-4">
+        <KpiTile label="Coverage" value={`${Math.round(coveragePct)}%`} />
+        <KpiTile label="Assertions" value={gate?.assertions ?? "—"} />
+        <KpiTile label="Runtime" value={gate ? `${gate.runtimeMs} ms` : "—"} hint={gate?.sandboxed ? "docker sandbox" : undefined} />
+      </div>
 
       <Card
         title="Test suites"
         actions={
           <div className="flex gap-2">
-            <button className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs" onClick={onGenerate}>
-              GENERATE
+            <button
+              className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs disabled:opacity-50"
+              onClick={() => generate(0.2)}
+              disabled={generating || running}
+            >
+              {generating ? "GENERATING…" : "GENERATE"}
             </button>
-            <button className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs" onClick={onRun}>
-              RUN ALL
+            <button
+              className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs disabled:opacity-50"
+              onClick={() => generate(0.4)}
+              disabled={generating || running}
+            >
+              REGENERATE
+            </button>
+            <button
+              className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs disabled:opacity-50"
+              onClick={onRun}
+              disabled={running}
+            >
+              {running ? "RUNNING…" : "RUN ALL"}
             </button>
             <button className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white" onClick={onCommit}>
               COMMIT TESTS
@@ -80,6 +145,17 @@ export default function Tests() {
           </div>
         }
       >
+        {running && (
+          <div className="mb-3">
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-neutral-100">
+              <div className="h-1.5 rounded-full bg-neutral-900 transition-all" style={{ width: `${progress}%` }} />
+            </div>
+            <div className="mt-1 text-[10px] uppercase tracking-[0.12em] text-neutral-400">
+              {step || "starting"} · {progress}%
+            </div>
+          </div>
+        )}
+
         <div className="mb-3 flex gap-2">
           {TABS.map((t) => (
             <button
@@ -93,25 +169,39 @@ export default function Tests() {
             </button>
           ))}
         </div>
-        <ul className="divide-y divide-neutral-100">
-          {(data?.tests ?? []).map((t) => (
-            <li key={t.id} className="py-2">
-              <button
-                className="flex w-full items-center justify-between text-left text-sm"
-                onClick={() => setExpanded(expanded === t.id ? null : t.id)}
-              >
-                <span>{t.name}</span>
-                <span className="text-xs text-neutral-400">{expanded === t.id ? "hide" : "code"}</span>
-              </button>
-              {expanded === t.id && <CodeBlock code={t.code} />}
-            </li>
-          ))}
-          {!data?.tests?.length && (
-            <li className="py-8 text-center text-xs text-neutral-400">
-              {tab === "regression" ? "No regression tests yet — apply a fix first." : "No tests"}
-            </li>
-          )}
-        </ul>
+
+        {generating && !data?.tests?.length ? (
+          <ul className="flex flex-col gap-2">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="h-8 animate-pulse rounded-lg bg-neutral-100" />
+            ))}
+          </ul>
+        ) : (
+          <ul className="divide-y divide-neutral-100">
+            {(data?.tests ?? []).map((t) => (
+              <li key={t.id} className="py-2">
+                <button
+                  className="flex w-full items-center justify-between text-left text-sm"
+                  onClick={() => setExpanded(expanded === t.id ? null : t.id)}
+                >
+                  <span>
+                    {t.name}
+                    {gate && gate.failed === 0 && running === false && (
+                      <span className="ml-2 text-xs text-success">passed</span>
+                    )}
+                  </span>
+                  <span className="text-xs text-neutral-400">{expanded === t.id ? "hide" : "code"}</span>
+                </button>
+                {expanded === t.id && <CodeBlock code={t.code} />}
+              </li>
+            ))}
+            {!data?.tests?.length && (
+              <li className="py-8 text-center text-xs text-neutral-400">
+                {tab === "regression" ? "No regression tests yet — apply a fix first." : "No tests"}
+              </li>
+            )}
+          </ul>
+        )}
       </Card>
     </div>
   );
