@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: devslm
+      POSTGRES_PASSWORD: devslm
+      POSTGRES_DB: devslm
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devslm"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mock-llm:
+    build: ./mock-llm
+    environment:
+      MOCK_FAIL_RATE: "0.0"
+      MODELS_DIR: /app/models
+    volumes:
+      - ./models:/app/models
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8001/v1/models').status==200 else 1)\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      LLM_BASE_URL: http://mock-llm:8001
+      DATABASE_URL: postgresql+psycopg://devslm:devslm@postgres:5432/devslm
+      JWT_SECRET: dev-only-change-me
+      GITHUB_TOKEN: mock
+      MODELS_DIR: /app/models
+    volumes:
+      - ./models:/app/models
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock-llm:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+      VITE_LLM_BASE_URL: http://localhost:8001
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

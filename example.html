@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevSLM — Interactive Prototype</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .ph { background-image: repeating-linear-gradient(45deg, #e9e9e9 0 6px, #f3f3f3 6px 12px); }
+  .code { background-color: #171717; color: #d4d4d4; }
+  .code-line { display: flex; gap: 8px; line-height: 1.7; align-items: center; }
+  .code-ln { color: #525252; width: 18px; text-align: right; flex-shrink: 0; }
+  .code-ph { height: 8px; border-radius: 2px; background: #404040; }
+  .fade-in { animation: fadeIn .22s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .nav-item { transition: background .12s ease, color .12s ease; }
+  .nav-item:hover:not(.active) { background: #f5f5f5; }
+  .nav-item.active { background: #171717; color: #fff; }
+  .nav-item.active svg { color: #fff; }
+  .tab { transition: background .12s ease, color .12s ease; }
+  .tab.active { background: #171717; color: #fff; }
+  .toggle { transition: background .15s ease; }
+  .toast { animation: slideUp .3s ease-out; }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  .no-sb::-webkit-scrollbar { display: none; }
+  .no-sb { scrollbar-width: none; }
+  .btn-primary { transition: background .12s ease, transform .08s ease; }
+  .btn-primary:hover { background: #262626; }
+  .btn-primary:active { transform: scale(.98); }
+  .btn-ghost { transition: background .12s ease, border-color .12s ease; }
+  .btn-ghost:hover { background: #fafafa; border-color: #a3a3a3; }
+  .row-hover { transition: background .12s ease; cursor: pointer; }
+  .row-hover:hover { background: #fafafa; }
+  .chat-bubble { animation: bubbleIn .25s ease-out; }
+  @keyframes bubbleIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .pulse { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+</style>
+</head>
+<body class="bg-neutral-100 text-neutral-900 h-screen overflow-hidden">
+
+<div class="flex h-full">
+  <!-- SIDEBAR -->
+  <aside id="sidebar" class="w-[220px] bg-white border-r border-neutral-200 flex flex-col shrink-0"></aside>
+
+  <!-- MAIN -->
+  <main class="flex-1 flex flex-col min-w-0">
+    <header id="topbar" class="h-14 border-b border-neutral-200 bg-white flex items-center px-5 gap-3 shrink-0"></header>
+    <div id="content" class="flex-1 min-h-0 overflow-y-auto bg-neutral-50"></div>
+  </main>
+</div>
+
+<div id="toast" class="fixed bottom-5 right-5 z-50"></div>
+
+<script>
+/* ============================================================
+   STATE
+   ============================================================ */
+const state = {
+  view: 'dashboard',
+  selectedFile: 'login.ts',
+  selectedAgent: 'code-review',
+  testTab: 'unit',
+  modelsTab: 'benchmark',
+  selectedThreat: null,
+  safeguards: { input: true, output: true, sandbox: true, allowlist: true, human: true, audit: true },
+  pipelineStep: 4,
+};
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+const codeLines = (n, start = 1) => {
+  const widths = [70, 45, 85, 60, 90, 50, 75, 55, 65, 40, 80, 55];
+  return Array.from({ length: n }, (_, i) =>
+    `<div class="code-line">
+      <span class="code-ln">${start + i}</span>
+      <div class="code-ph" style="width:${widths[i % widths.length]}%"></div>
+    </div>`
+  ).join('');
+};
+
+const codeBlock = (n = 6, start = 1) =>
+  `<div class="code rounded-lg p-3 text-[11px] overflow-hidden font-mono">${codeLines(n, start)}</div>`;
+
+const kpi = (label, value, delta, trend = 'up') => `
+  <div class="rounded-xl border border-neutral-200 bg-white p-3">
+    <div class="text-[10px] tracking-[0.14em] uppercase text-neutral-400">${label}</div>
+    <div class="text-lg font-bold text-neutral-900 mt-1">${value}</div>
+    ${delta ? `<div class="text-[10px] mt-0.5 ${trend === 'up' ? 'text-emerald-600' : 'text-red-500'}">${delta}</div>` : ''}
+  </div>`;
+
+const pill = (text, cls = 'bg-neutral-100 text-neutral-600') =>
+  `<span class="inline-flex h-5 px-2 rounded-full text-[9px] font-bold tracking-[0.08em] uppercase items-center whitespace-nowrap ${cls}">${text}</span>`;
+
+const section = (title, right = '', inner = '') => `
+  <div class="mt-4 mb-2 flex items-center justify-between">
+    <span class="text-[10px] font-bold tracking-[0.2em] uppercase text-neutral-500">${title}</span>
+    ${right ? `<span class="text-[9px] tracking-[0.12em] uppercase text-neutral-400">${right}</span>` : ''}
+  </div>
+  ${inner}`;
+
+const card = (inner, cls = '') =>
+  `<div class="rounded-xl border border-neutral-200 bg-white ${cls}">${inner}</div>`;
+
+const btnPrimary = (text, action = '') =>
+  `<button ${action ? `data-action="${action}"` : ''} class="btn-primary h-8 px-4 rounded-lg bg-neutral-900 text-white text-[11px] font-bold tracking-[0.12em] uppercase">${text}</button>`;
+
+const btnGhost = (text, action = '') =>
+  `<button ${action ? `data-action="${action}"` : ''} class="btn-ghost h-8 px-4 rounded-lg border border-neutral-300 bg-white text-[11px] font-bold tracking-[0.12em] uppercase text-neutral-700">${text}</button>`;
+
+/* ============================================================
+   NAV DEFINITIONS
+   ============================================================ */
+const NAV = [
+  { id: 'dashboard', label: 'Dashboard',      icon: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>' },
+  { id: 'analysis',  label: 'Code Analysis',  icon: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8 11h6"/>' },
+  { id: 'agents',    label: 'AI Agents',      icon: '<circle cx="12" cy="8" r="3"/><path d="M6 20a6 6 0 0 1 12 0"/><circle cx="5" cy="10" r="1.5"/><circle cx="19" cy="10" r="1.5"/>' },
+  { id: 'tests',     label: 'Tests',          icon: '<path d="M9 12l2 2 4-4"/><rect x="3" y="4" width="18" height="16" rx="2"/>' },
+  { id: 'models',    label: 'Models',         icon: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6M9 15h6M12 4v16"/>' },
+  { id: 'eval',      label: 'Evaluation',     icon: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>' },
+  { id: 'devops',    label: 'DevOps',         icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>' },
+  { id: 'security',  label: 'Security',       icon: '<path d="M12 2 4 6v6c0 5 8 10 8 10s8-5 8-10V6z"/><path d="M12 8v4M12 16h.01"/>' },
+];
+
+/* ============================================================
+   RENDER SIDEBAR
+   ============================================================ */
+function renderSidebar() {
+  document.getElementById('sidebar').innerHTML = `
+    <div class="h-14 border-b border-neutral-200 flex items-center px-5 gap-2">
+      <div class="w-7 h-7 rounded-lg bg-neutral-900 flex items-center justify-center">
+        <svg viewBox="0 0 24 24" class="w-4 h-4 text-white" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m8 6-4 6 4 6M16 6l4 6-4 6"/>
+        </svg>
+      </div>
+      <div>
+        <div class="text-[12px] font-bold tracking-[0.14em] uppercase text-neutral-900">DevSLM</div>
+        <div class="text-[8px] tracking-[0.14em] uppercase text-neutral-400">v1.0 · course</div>
+      </div>
+    </div>
+
+    <nav class="flex-1 overflow-y-auto no-sb py-2 px-2 space-y-0.5">
+      <div class="text-[9px] font-bold tracking-[0.18em] uppercase text-neutral-400 px-3 py-1.5">Workspace</div>
+      ${NAV.map(n => `
+        <button data-action="view" data-value="${n.id}"
+          class="nav-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left ${state.view === n.id ? 'active' : 'text-neutral-700'}">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 text-neutral-500" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${n.icon}</svg>
+          <span class="text-[11px] font-medium tracking-[0.02em]">${n.label}</span>
+        </button>`).join('')}
+    </nav>
+
+    <div class="border-t border-neutral-200 p-3">
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-full bg-neutral-900 text-white flex items-center justify-center text-[10px] font-bold">AR</div>
+        <div class="flex-1 min-w-0">
+          <div class="text-[11px] font-bold text-neutral-800 truncate">Alex Rivera</div>
+          <div class="text-[9px] text-neutral-400 truncate">Acme Engineering</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ============================================================
+   RENDER TOPBAR
+   ============================================================ */
+function renderTopbar() {
+  const current = NAV.find(n => n.id === state.view);
+  document.getElementById('topbar').innerHTML = `
+    <div class="flex items-center gap-1.5 text-[11px] text-neutral-400">
+      <span>DevSLM</span>
+      <svg viewBox="0 0 24 24" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+      <span class="text-neutral-800 font-bold">${current.label}</span>
+    </div>
+    <div class="flex-1"></div>
+    <div class="hidden md:flex items-center h-8 w-56 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 gap-2">
+      <svg viewBox="0 0 24 24" class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span class="text-[10px] text-neutral-400">Search repos, PRs, agents...</span>
+    </div>
+    ${pill('● All systems ok', 'bg-emerald-50 text-emerald-700')}
+    <div class="w-8 h-8 rounded-full bg-neutral-900 text-white flex items-center justify-center text-[10px] font-bold">AR</div>`;
+}
+
+/* ============================================================
+   VIEW · DASHBOARD
+   ============================================================ */
+function viewDashboard() {
+  return `
+  <div class="p-6 max-w-[1200px] mx-auto fade-in">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-neutral-900">Dashboard</h1>
+        <p class="text-[11px] text-neutral-500 mt-0.5">Overview of your workspace, agents, and recent activity</p>
+      </div>
+      <div class="flex gap-2">
+        ${btnGhost('IMPORT REPO')}
+        ${btnPrimary('+ NEW REVIEW')}
+      </div>
+    </div>
+
+    <div class="grid grid-cols-4 gap-3">
+      ${kpi('Repositories', '12', '+2 this week')}
+      ${kpi('PRs reviewed', '34', '+18%')}
+      ${kpi('Tests generated', '218', '+42 this week')}
+      ${kpi('Avg latency', '1.2s', '−0.3s')}
+    </div>
+
+    <div class="grid grid-cols-3 gap-3 mt-5">
+      <div class="col-span-2">
+        ${section('Recent pull requests', 'SEE ALL')}
+        ${card(`<div class="divide-y divide-neutral-100">
+          ${[
+            ['fix: SQL injection in login', 'acme/backend', '#142', 'critical'],
+            ['feat: add OAuth provider', 'acme/backend', '#141', 'pass'],
+            ['refactor: auth middleware', 'acme/api-gateway', '#89', 'warn'],
+            ['feat: billing webhook', 'acme/backend', '#140', 'pass'],
+          ].map(([t, r, pr, b]) => `
+            <div class="row-hover flex items-center gap-3 px-4 py-3" data-action="view" data-value="analysis">
+              <div class="w-8 h-8 rounded-lg bg-neutral-100 flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" class="w-4 h-4 text-neutral-500" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/><path d="M6 9v6M9 6h6a3 3 0 0 1 3 3v0"/></svg>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="text-[12px] font-bold text-neutral-800 truncate">${t}</div>
+                <div class="text-[10px] text-neutral-400">${r} · ${pr}</div>
+              </div>
+              ${pill(b, b === 'critical' ? 'bg-red-50 text-red-700' : b === 'pass' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}
+              <svg viewBox="0 0 24 24" class="w-4 h-4 text-neutral-300" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+            </div>`).join('')}
+        </div>`)}
+      </div>
+
+      <div>
+        ${section('Agents', 'LIVE')}
+        ${card(`<div class="divide-y divide-neutral-100">
+          ${[
+            ['Code Review', true],
+            ['Test Gen', true],
+            ['Debug', false],
+            ['Docs', true],
+            ['DevOps', true],
+            ['Analysis', true],
+          ].map(([n, on]) => `
+            <div class="flex items-center gap-2 px-3 py-2">
+              <div class="w-1.5 h-1.5 rounded-full ${on ? 'bg-emerald-500' : 'bg-neutral-300'} shrink-0"></div>
+              <span class="flex-1 text-[11px] text-neutral-700">${n}</span>
+              <span class="text-[9px] uppercase tracking-[0.1em] ${on ? 'text-emerald-600' : 'text-neutral-400'}">${on ? 'running' : 'idle'}</span>
+            </div>`).join('')}
+        </div>`)}
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 mt-5">
+      <div>
+        ${section('Pass@10 trend', '7 DAYS')}
+        ${card(`<div class="p-4">
+          <div class="text-2xl font-bold text-neutral-900">0.87 <span class="text-[11px] font-normal text-emerald-600">+4.2%</span></div>
+          <svg viewBox="0 0 100 30" class="w-full h-16 mt-3" preserveAspectRatio="none">
+            <polyline points="0,24 14,20 28,21 42,16 56,17 70,12 84,10 100,6"
+              fill="none" stroke="#171717" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>`)}
+      </div>
+      <div>
+        ${section('Quality snapshot', 'THIS PR')}
+        <div class="grid grid-cols-2 gap-2">
+          ${[['Complexity', '7.2/10'], ['Maintainability', 'B+'], ['Test coverage', '87%'], ['Vulnerabilities', '2']].map(([l, v]) => `
+            <div class="rounded-xl border border-neutral-200 bg-white p-3">
+              <div class="text-[9px] uppercase tracking-[0.12em] text-neutral-400">${l}</div>
+              <div class="text-sm font-bold text-neutral-800 mt-0.5">${v}</div>
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   VIEW · CODE ANALYSIS
+   ============================================================ */
+function viewAnalysis() {
+  const files = [
+    { name: 'src', depth: 0, folder: true },
+    { name: 'auth', depth: 1, folder: true },
+    { name: 'login.ts', depth: 2, id: 'login.ts' },
+    { name: 'middleware.ts', depth: 2, id: 'middleware.ts' },
+    { name: 'register.ts', depth: 2, id: 'register.ts' },
+    { name: 'tests', depth: 0, folder: true },
+    { name: 'login.test.ts', depth: 1, id: 'login.test.ts' },
+    { name: 'package.json', depth: 0, id: 'package.json' },
+    { name: 'README.md', depth: 0, id: 'README.md' },
+  ];
+
+  return `
+  <div class="p-6 max-w-[1400px] mx-auto fade-in">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-neutral-900">Code Analysis</h1>
+        <p class="text-[11px] text-neutral-500 mt-0.5">acme/backend · PR #142 · <span class="text-neutral-800 font-bold">fix: SQL injection</span></p>
+      </div>
+      <div class="flex gap-2">${pill('2 CRITICAL', 'bg-red-50 text-red-700')}${pill('+45 −12')}</div>
+    </div>
+
+    <div class="grid grid-cols-12 gap-4">
+      <!-- file tree -->
+      <div class="col-span-3">
+        ${section('Files', 'MAIN')}
+        ${card(`<div class="py-2 overflow-y-auto no-sb" style="max-height:520px">
+          ${files.map(f => {
+            if (f.folder) {
+              return `<div class="flex items-center gap-1.5 px-3 py-1 text-[11px] font-bold text-neutral-500" style="padding-left:${12 + f.depth * 12}px">
+                <svg viewBox="0 0 24 24" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6l2 2h10v10H3z"/></svg>
+                ${f.name}
+              </div>`;
+            }
+            const active = f.id === state.selectedFile;
+            return `<button data-action="file" data-value="${f.id}"
+              class="row-hover w-full text-left flex items-center gap-1.5 px-3 py-1 text-[11px] ${active ? 'bg-neutral-900 text-white' : 'text-neutral-600'}"
+              style="padding-left:${12 + f.depth * 12}px">
+              <svg viewBox="0 0 24 24" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+              ${f.name}
+            </button>`;
+          }).join('')}
+        </div>`)}
+      </div>
+
+      <!-- code / diff -->
+      <div class="col-span-6">
+        ${section(`src/auth/${state.selectedFile}`, 'DIFF VIEW')}
+        ${codeBlock(18)}
+        <div class="flex gap-2 mt-3">
+          ${btnPrimary('APPLY AI FIXES')}
+          ${btnGhost('OPEN IN EDITOR')}
+        </div>
+        ${section('Quality metrics')}
+        <div class="grid grid-cols-4 gap-2">
+          ${[['Complexity', '7.2/10'], ['Maintainability', 'B+'], ['Coverage', '87%'], ['Vulnerabilities', '2']].map(([l, v]) => `
+            <div class="rounded-lg border border-neutral-200 bg-white p-2.5">
+              <div class="text-[9px] uppercase tracking-[0.1em] text-neutral-400">${l}</div>
+              <div class="text-[13px] font-bold text-neutral-800 mt-0.5">${v}</div>
+            </div>`).join('')}
+        </div>
+      </div>
+
+      <!-- AI review -->
+      <div class="col-span-3">
+        ${section('AI review', 'QWEN2.5-7B')}
+        <div class="space-y-2">
+          ${[
+            ['critical', 'SQL injection risk', 'Line 47 · unescaped input in SQL query'],
+            ['warning', 'Missing null check', 'Line 89 · potential crash on undefined'],
+            ['suggestion', 'Naming', 'Rename userInput → rawInput'],
+          ].map(([sev, title, desc]) => `
+            <div class="rounded-xl border border-neutral-200 bg-white p-3">
+              <div class="flex items-center gap-1.5">
+                <div class="w-1.5 h-1.5 rounded-full ${sev === 'critical' ? 'bg-red-500' : sev === 'warning' ? 'bg-amber-500' : 'bg-blue-500'}"></div>
+                <span class="text-[9px] font-bold tracking-[0.08em] uppercase ${sev === 'critical' ? 'text-red-600' : sev === 'warning' ? 'text-amber-600' : 'text-blue-600'}">${sev}</span>
+              </div>
+              <div class="mt-1 text-[11px] font-bold text-neutral-800">${title}</div>
+              <div class="text-[10px] text-neutral-500 leading-snug mt-0.5">${desc}</div>
+            </div>`).join('')}
+        </div>
+        ${section('Static analysis', '2 TOOLS')}
+        ${card(`<div class="divide-y divide-neutral-100">
+          ${[['ESLint', '12 issues'], ['SonarQube', '2 critical']].map(([t, s]) => `
+            <div class="flex items-center gap-2 px-3 py-2">
+              <div class="w-1.5 h-1.5 rounded-full bg-neutral-400"></div>
+              <span class="flex-1 text-[11px] text-neutral-700">${t}</span>
+              <span class="text-[10px] text-neutral-400">${s}</span>
+            </div>`).join('')}
+        </div>`)}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   VIEW · AGENTS
+   ============================================================ */
+function viewAgents() {
+  const agents = [
+    { id: 'analysis',   name: 'Code Analysis',   status: 'running', desc: 'Scans PRs for bugs, smells, security' },
+    { id: 'test-gen',   name: 'Test Generation', status: 'running', desc: 'Generates unit, integration, API tests' },
+    { id: 'debug',      name: 'Debugging',       status: 'idle',    desc: 'Diagnoses failing tests, suggests fixes' },
+    { id: 'docs',       name: 'Documentation',   status: 'running', desc: 'Auto-writes READMEs and inline docs' },
+    { id: 'code-review',name: 'Code Review',     status: 'running', desc: 'Reviews PRs with inline comments' },
+    { id: 'devops',     name: 'DevOps',          status: 'idle',    desc: 'Build, test, deploy assistance' },
+  ];
+  const current = agents.find(a => a.id === state.selectedAgent) || agents[0];
+
+  return `
+  <div class="p-6 max-w-[1400px] mx-auto fade-in">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-neutral-900">AI Agents</h1>
+        <p class="text-[11px] text-neutral-500 mt-0.5">LangGraph · 6 specialist agents · MCP tool access</p>
+      </div>
+      <div class="flex gap-2">${pill('● 4 running', 'bg-emerald-50 text-emerald-700')}${pill('MCP: 4 tools')}</div>
+    </div>
+
+    <div class="grid grid-cols-12 gap-4">
+      <!-- agent list -->
+      <div class="col-span-3">
+        ${section('Agents', '6 TOTAL')}
+        <div class="space-y-1.5">
+          ${agents.map(a => {
+            const active = a.id === state.selectedAgent;
+            return `<button data-action="agent" data-value="${a.id}"
+              class="row-hover w-full text-left rounded-xl border ${active ? 'border-neutral-900 bg-white shadow-sm' : 'border-neutral-200 bg-white'} p-3">
+              <div class="flex items-center gap-2">
+                <div class="w-1.5 h-1.5 rounded-full ${a.status === 'running' ? 'bg-emerald-500' : 'bg-neutral-300'} shrink-0"></div>
+                <span class="flex-1 text-[11px] font-bold ${active ? 'text-neutral-900' : 'text-neutral-700'}">${a.name}</span>
+              </div>
+              <div class="text-[10px] text-neutral-400 mt-1 leading-snug">${a.desc}</div>
+            </button>`;
+          }).join('')}
+        </div>
+
+        ${section('MCP tools', 'ALLOWLIST')}
+        ${card(`<div class="py-2">
+          ${['repo-read', 'test-run', 'gh-api', 'sandbox-exec'].map(t => `
+            <div class="flex items-center gap-2 px-3 py-1">
+              <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
+              <span class="text-[11px] font-mono text-neutral-600">${t}</span>
+            </div>`).join('')}
+        </div>`)}
+      </div>
+
+      <!-- chat -->
+      <div class="col-span-9">
+        ${section(`${current.name} Agent`, 'PR #142 · QWEN2.5-7B')}
+        ${card(`<div class="p-4 flex flex-col" style="min-height:520px">
+          <div class="flex-1 overflow-y-auto no-sb space-y-3">
+            <div class="flex justify-end chat-bubble">
+              <div class="max-w-[75%] rounded-2xl rounded-br-md bg-neutral-900 text-white px-3.5 py-2">
+                <div class="text-[11px] leading-relaxed">Review this PR for SQL injection risks and suggest a fix.</div>
+              </div>
+            </div>
+            <div class="flex justify-start chat-bubble">
+              <div class="max-w-[85%] rounded-2xl rounded-bl-md border border-neutral-200 bg-neutral-50 px-3.5 py-2">
+                <div class="text-[11px] text-neutral-700 leading-relaxed">Found 1 critical issue. On line 47, unescaped user input is concatenated directly into the SQL query:</div>
+                <div class="mt-2">${codeBlock(4, 45)}</div>
+                <div class="mt-2 flex gap-1.5">${pill('critical', 'bg-red-50 text-red-700')}${pill('sql-injection', 'bg-neutral-200 text-neutral-700')}</div>
+              </div>
+            </div>
+            <div class="flex justify-end chat-bubble">
+              <div class="max-w-[75%] rounded-2xl rounded-br-md bg-neutral-900 text-white px-3.5 py-2">
+                <div class="text-[11px] leading-relaxed">Generate a fix using parameterized queries</div>
+              </div>
+            </div>
+            <div class="flex justify-start chat-bubble">
+              <div class="max-w-[85%] rounded-2xl rounded-bl-md border border-neutral-200 bg-neutral-50 px-3.5 py-2">
+                <div class="text-[11px] text-neutral-700 leading-relaxed">Here's the fix — use a prepared statement:</div>
+                <div class="mt-2">${codeBlock(5, 47)}</div>
+                <div class="mt-2 flex gap-1.5">
+                  ${pill('Fix ready', 'bg-emerald-50 text-emerald-700')}
+                  ${pill('+8 −3', 'bg-neutral-200 text-neutral-700')}
+                </div>
+                <div class="mt-2 flex gap-2">
+                  <button class="btn-primary h-6 px-3 rounded-md bg-neutral-900 text-white text-[9px] font-bold tracking-[0.1em] uppercase" data-action="toast" data-value="Fix applied to src/auth/login.ts">APPLY</button>
+                  <button class="btn-ghost h-6 px-3 rounded-md border border-neutral-300 bg-white text-[9px] font-bold tracking-[0.1em] uppercase text-neutral-600">COPY</button>
+                </div>
+              </div>
+            </div>
+            <div class="flex justify-start">
+              <div class="flex items-center gap-1 px-3 py-2 rounded-2xl border border-neutral-200 bg-neutral-50">
+                <div class="w-1.5 h-1.5 rounded-full bg-neutral-400 pulse"></div>
+                <div class="w-1.5 h-1.5 rounded-full bg-neutral-400 pulse" style="animation-delay:.2s"></div>
+                <div class="w-1.5 h-1.5 rounded-full bg-neutral-400 pulse" style="animation-delay:.4s"></div>
+              </div>
+            </div>
+          </div>
+          <div class="mt-3 rounded-xl border border-neutral-200 bg-white flex items-center px-3 gap-2">
+            <button class="text-neutral-400 text-[16px] leading-none">+</button>
+            <input class="flex-1 h-10 text-[11px] bg-transparent outline-none placeholder:text-neutral-400" placeholder="Ask the ${current.name.toLowerCase()} agent..." disabled>
+            <button class="w-7 h-7 rounded-lg bg-neutral-900 flex items-center justify-center">
+              <svg viewBox="0 0 24 24" class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+        </div>`)}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   VIEW · TESTS
+   ============================================================ */
+function viewTests() {
+  const tabs = ['unit', 'integration', 'api', 'regression'];
+  const testsByTab = {
+    unit: [
+      ['login returns token on valid creds', 'pass'],
+      ['login rejects empty email', 'pass'],
+      ['login throws on invalid password', 'pass'],
+      ['login rate-limits after 5 attempts', 'pass'],
+      ['login sanitizes SQL input', 'pass'],
+    ],
+    integration: [
+      ['login → session → dashboard flow', 'pass'],
+      ['login → 2FA prompt on new device', 'pass'],
+      ['login lockout after 5 failures', 'pass'],
+    ],
+    api: [
+      ['POST /auth/login returns 200', 'pass'],
+      ['POST /auth/login returns 401', 'pass'],
+      ['POST /auth/login rate limit 429', 'pass'],
+    ],
+    regression: [
+      ['CVE-2024-1234 SQL injection regression', 'pass'],
+      ['session fixation regression', 'pass'],
+    ],
+  };
+  const tests = testsByTab[state.testTab];
+
+  return `
+  <div class="p-6 max-w-[1200px] mx-auto fade-in">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-neutral-900">Test Generation</h1>
+        <p class="text-[11px] text-neutral-500 mt-0.5">src/auth/login.ts · AI-generated by Test Generation Agent</p>
+      </div>
+      <div class="flex gap-2">${pill(`${tests.length} tests`, 'bg-emerald-50 text-emerald-700')}${pill('87% coverage', 'bg-neutral-900 text-white')}</div>
+    </div>
+
+    <div class="mb-4">
+      <div class="h-2 rounded-full bg-neutral-200 overflow-hidden">
+        <div class="h-full rounded-full bg-emerald-500" style="width:87%"></div>
+      </div>
+      <div class="flex justify-between mt-1.5 text-[10px] text-neutral-400">
+        <span>Coverage · 87%</span><span>Target · 80%</span>
+      </div>
+    </div>
+
+    <div class="flex gap-2 mb-4">
+      ${tabs.map(t => `
+        <button data-action="testTab" data-value="${t}"
+          class="tab ${state.testTab === t ? 'active' : 'border border-neutral-300 bg-white text-neutral-600'} h-8 px-4 rounded-lg text-[11px] font-bold tracking-[0.1em] uppercase">
+          ${t}
+        </button>`).join('')}
+    </div>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        ${section('Generated tests', 'ALL PASS')}
+        ${card(`<div class="divide-y divide-neutral-100">
+          ${tests.map(([t, st]) => `
+            <div class="flex items-center gap-3 px-4 py-3">
+              <div class="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+              </div>
+              <span class="flex-1 text-[11px] text-neutral-700">${t}</span>
+              ${pill(st, 'bg-emerald-50 text-emerald-700')}
+            </div>`).join('')}
+        </div>`)}
+
+        ${section('Quality gate')}
+        <div class="grid grid-cols-3 gap-2">
+          ${[['Coverage', '87%'], ['Assertions', '24'], ['Runtime', '0.8s']].map(([l, v]) => `
+            <div class="rounded-lg border border-neutral-200 bg-white p-2.5">
+              <div class="text-[9px] uppercase tracking-[0.1em] text-neutral-400">${l}</div>
+              <div class="text-[13px] font-bold text-neutral-800 mt-0.5">${v}</div>
+            </div>`).join('')}
+        </div>
+      </div>
+
+      <div>
+        ${section('Test file preview', state.testTab.toUpperCase())}
+        ${codeBlock(16)}
+        <div class="flex gap-2 mt-3">
+          ${btnPrimary('COMMIT TESTS')}
+          ${btnGhost('REGENERATE')}
+          ${btnGhost('RUN ALL')}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   VIEW · MODELS
+   ============================================================ */
+function viewModels() {
+  return `
+  <div class="p-6 max-w-[1400px] mx-auto fade-in">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-neutral-900">Models</h1>
+        <p class="text-[11px] text-neutral-500 mt-0.5">SLM benchmarking and parameter-efficient fine-tuning</p>
+      </div>
+      <div class="flex gap-2">
+        <button data-action="modelsTab" data-value="benchmark" class="tab ${state.modelsTab === 'benchmark' ? 'active' : 'border border-neutral-300 bg-white text-neutral-600'} h-8 px-4 rounded-lg text-[11px] font-bold tracking-[0.1em] uppercase">Benchmark</button>
+        <button data-action="modelsTab" data-value="finetune" class="tab ${state.modelsTab === 'finetune' ? 'active' : 'border border-neutral-300 bg-white text-neutral-600'} h-8 px-4 rounded-lg text-[11px] font-bold tracking-[0.1em] uppercase">Fine-tuning</button>
+      </div>
+    </div>
+
+    ${state.modelsTab === 'benchmark' ? renderBenchmark() : renderFinetune()}
+  </div>`;
+}
+
+function renderBenchmark() {
+  return `
+  ${section('SLM comparison', '6 METRICS · 5 MODELS')}
+  ${card(`<div class="overflow-hidden">
+    <div class="grid grid-cols-7 px-4 py-2.5 bg-neutral-50 border-b border-neutral-100 text-[9px] font-bold tracking-[0.1em] uppercase text-neutral-500">
+      <span class="col-span-2">Model</span>
+      <span>Code</span><span>Tests</span><span>Bugs</span><span>Latency</span><span>Memory</span>
+    </div>
+    ${[
+      ['Qwen2.5-7B', '7B', '92', '88', '85', '1.2s', '8.4G', true],
+      ['Qwen2.5-1.5B', '1.5B', '76', '71', '70', '0.4s', '2.1G', false],
+      ['Phi-3.5-mini', '3.8B', '84', '79', '77', '0.8s', '4.2G', false],
+      ['Phi-3-mini', '3.8B', '81', '75', '73', '0.7s', '3.9G', false],
+      ['Codestral-M', '7B', '89', '85', '82', '1.0s', '7.2G', true],
+    ].map(([n, sz, c, t, b, l, m, best]) => `
+      <div class="grid grid-cols-7 px-4 py-2.5 border-b border-neutral-100 text-[11px] ${best ? 'bg-neutral-50' : ''}">
+        <span class="col-span-2 font-bold text-neutral-800">${n} <span class="text-neutral-400 font-normal">· ${sz}</span></span>
+        <span class="${best ? 'font-bold text-neutral-900' : 'text-neutral-600'}">${c}</span>
+        <span class="${best ? 'font-bold text-neutral-900' : 'text-neutral-600'}">${t}</span>
+        <span class="text-neutral-600">${b}</span>
+        <span class="text-neutral-600">${l}</span>
+        <span class="text-neutral-600">${m}</span>
+      </div>`).join('')}
+  </div>`)}
+
+  <div class="grid grid-cols-3 gap-4 mt-4">
+    <div>
+      ${section('Tasks covered')}
+      ${card(`<div class="p-4 flex flex-wrap gap-1.5">
+        ${['Code generation', 'Code completion', 'Bug detection', 'Code explanation', 'Refactoring', 'Test generation'].map(t => `
+          <span class="text-[10px] tracking-[0.06em] uppercase text-neutral-600 border border-neutral-200 rounded-md px-2 py-1">${t}</span>`).join('')}
+      </div>`)}
+    </div>
+    <div>
+      ${section('Best value')}
+      ${card(`<div class="p-4">
+        <div class="text-[10px] text-neutral-400 uppercase tracking-[0.12em]">Qwen2.5-1.5B</div>
+        <div class="text-lg font-bold text-neutral-900 mt-1">$0.03 / task</div>
+        <div class="text-[11px] text-neutral-500 mt-1">Same quality tier as Phi-mini at 5x lower cost.</div>
+      </div>`)}
+    </div>
+    <div>
+      ${section('Recommended')}
+      ${card(`<div class="p-4">
+        <div class="text-[10px] text-neutral-400 uppercase tracking-[0.12em]">Qwen2.5-7B + LoRA</div>
+        <div class="text-lg font-bold text-neutral-900 mt-1">92% code accuracy</div>
+        <div class="text-[11px] text-neutral-500 mt-1">Best overall for review and test gen.</div>
+      </div>`)}
+    </div>
+  </div>`;
+}
+
+function renderFinetune() {
+  return `
+  <div class="grid grid-cols-3 gap-4">
+    <div class="col-span-2">
+      ${section('PEFT jobs', '3 TOTAL')}
+      <div class="space-y-2">
+        ${[
+          ['QLoRA · Qwen2.5-7B', 'acme-code-dataset', 'Completed', 100, 'emerald'],
+          ['LoRA · Phi-3.5-mini', 'acme-code-dataset', 'Training', 62, 'amber'],
+          ['QLoRA · Qwen1.5B', 'acme-test-dataset', 'Queued', 0, 'neutral'],
+        ].map(([name, ds, st, pct, c]) => `
+          <div class="rounded-xl border border-neutral-200 bg-white p-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-[12px] font-bold text-neutral-800">${name}</div>
+                <div class="text-[10px] text-neutral-400 mt-0.5">${ds}</div>
+              </div>
+              ${pill(st, st === 'Completed' ? 'bg-emerald-50 text-emerald-700' : st === 'Training' ? 'bg-amber-50 text-amber-700' : 'bg-neutral-100 text-neutral-500')}
+            </div>
+            <div class="h-1.5 rounded-full bg-neutral-100 overflow-hidden mt-3">
+              <div class="h-full rounded-full bg-${c}-500" style="width:${pct}%"></div>
+            </div>
+            <div class="flex justify-between mt-1.5 text-[10px] text-neutral-400">
+              <span>${pct}%</span><span>${st === 'Training' ? 'ETA 18m' : '—'}</span>
+            </div>
+          </div>`).join('')}
+      </div>
+
+      ${section('Loss curve · Phi-3.5-mini', 'VIEW LOGS')}
+      ${card(`<div class="p-4">
+        <svg viewBox="0 0 100 20" class="w-full h-16" preserveAspectRatio="none">
+          <polyline points="0,3 10,4 20,6 30,8 40,10 50,11 60,12 70,13 80,13.5 90,14 100,14"
+            fill="none" stroke="#171717" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+        <div class="flex justify-between mt-1 text-[10px] text-neutral-400">
+          <span>Epoch 1</span><span>Epoch 3</span>
+        </div>
+      </div>`)}
+    </div>
+
+    <div>
+      ${section('LoRA config')}
+      ${card(`<div class="p-4 grid grid-cols-2 gap-2">
+        ${[['Rank (r)', '16'], ['Alpha', '32'], ['LR', '2e-4'], ['Epochs', '3'], ['Batch', '4'], ['Seq len', '2048']].map(([l, v]) => `
+          <div class="rounded-lg bg-neutral-50 px-2 py-1.5">
+            <div class="text-[9px] uppercase tracking-[0.1em] text-neutral-400">${l}</div>
+            <div class="text-[12px] font-bold text-neutral-800 mt-0.5">${v}</div>
+          </div>`).join('')}
+      </div>`)}
+
+      ${section('GPU resources', '94% UTIL')}
+      ${card(`<div class="p-4">
+        <div class="flex justify-between text-[10px] text-neutral-400 uppercase tracking-[0.1em] mb-1">
+          <span>VRAM</span><span>18.2 / 24 GB</span>
+        </div>
+        <div class="h-2 rounded-full bg-neutral-100 overflow-hidden">
+          <div class="h-full rounded-full bg-neutral-900" style="width:76%"></div>
+        </div>
+        <div class="flex justify-between mt-3 text-[10px] text-neutral-400 uppercase tracking-[0.1em]">
+          <span>Util</span><span>94%</span>
+        </div>
+        <div class="h-2 rounded-full bg-neutral-100 overflow-hidden mt-1">
+          <div class="h-full rounded-full bg-neutral-900" style="width:94%"></div>
+        </div>
+      </div>`)}
+
+      ${section('Unsloth')}
+      ${card(`<div class="p-4 text-[11px] text-neutral-600 leading-relaxed">
+        QLoRA 4-bit via Unsloth · 2× faster than vanilla PEFT · 60% less VRAM
+      </div>`)}
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   VIEW · EVALUATION
+   ============================================================ */
+function viewEval() {
+  return `
+  <div class="p-6 max-w-[1400px] mx-auto fade-in">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-neutral-900">Evaluation</h1>
+        <p class="text-[11px] text-neutral-500 mt-0.5">Experimental results and ablation studies</p>
+      </div>
+      ${btnGhost('EXPORT REPORT')}
+    </div>
+
+    ${section('Pipeline', 'SLM → FT → QUANT → TOKEN → AGENT → TASK')}
+    ${card(`<div class="p-3 flex items-center">
+      ${['SLM', 'Fine-tune', 'Quantize', 'Token opt.', 'Agent', 'Task'].map((t, i, arr) => `
+        <div class="flex items-center" style="flex:${i === arr.length - 1 ? '0' : '1'}">
+          <div class="px-3 py-1.5 rounded-lg bg-neutral-900 text-white text-[10px] font-bold tracking-[0.08em] uppercase whitespace-nowrap">${t}</div>
+          ${i < arr.length - 1 ? '<div class="flex-1 h-px bg-neutral-300 mx-1"></div>' : ''}
+        </div>`).join('')}
+    </div>`)}
+
+    <div class="grid grid-cols-4 gap-3 mt-5">
+      ${kpi('Pass@10', '0.87', '+4.2%')}
+      ${kpi('Coverage', '87%', '+6%')}
+      ${kpi('Bug F1', '0.84', '+0.07')}
+      ${kpi('Avg latency', '1.2s', '−0.3s', 'down')}
+    </div>
+
+    <div class="grid grid-cols-2 gap-4 mt-5">
+      <div>
+        ${section('Ablation studies', '4 COMPARISONS')}
+        ${card(`<div class="divide-y divide-neutral-100">
+          ${[
+            ['Base SLM → Fine-tuned', '0.61 → 0.87', '+42%'],
+            ['FP16 → INT8 / INT4', '1.2s → 0.8s', '−33%'],
+            ['Standard → Optimized prompt', '1.8k → 1.1k tokens', '−39%'],
+            ['Single → Multi-agent', '0.72 → 0.87', '+21%'],
+          ].map(([l, v, d]) => `
+            <div class="flex items-center gap-3 px-4 py-2.5">
+              <span class="flex-1 text-[11px] text-neutral-700">${l}</span>
+              <span class="text-[11px] font-bold text-neutral-800">${v}</span>
+              <span class="text-[10px] font-bold tracking-[0.06em] text-emerald-600">${d}</span>
+            </div>`).join('')}
+        </div>`)}
+      </div>
+      <div>
+        ${section('Latency · p50 / p95', '7 DAYS')}
+        ${card(`<div class="p-4">
+          <svg viewBox="0 0 100 24" class="w-full h-20" preserveAspectRatio="none">
+            <polyline points="0,18 14,16 28,17 42,14 56,15 70,12 84,13 100,10" fill="none" stroke="#171717" stroke-width="1.2"/>
+            <polyline points="0,22 14,20 28,21 42,18 56,19 70,16 84,17 100,14" fill="none" stroke="#a3a3a3" stroke-width="1" stroke-dasharray="2 2"/>
+          </svg>
+          <div class="flex gap-3 mt-2 text-[10px] text-neutral-500">
+            <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-neutral-900"></span>p50</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-neutral-400"></span>p95</span>
+          </div>
+        </div>`)}
+      </div>
+    </div>
+
+    ${section('Detailed metrics', 'BY MODEL')}
+    ${card(`<div class="overflow-hidden">
+      <div class="grid grid-cols-6 px-4 py-2.5 bg-neutral-50 border-b border-neutral-100 text-[9px] font-bold tracking-[0.1em] uppercase text-neutral-500">
+        <span class="col-span-2">Model</span><span>p@10</span><span>TTFT</span><span>tok/s</span><span>Cost</span>
+      </div>
+      ${[
+        ['Qwen-7B + LoRA', '0.87', '240ms', '48', '$0.11'],
+        ['Qwen-7B base', '0.81', '310ms', '42', '$0.14'],
+        ['Phi-3.5-mini', '0.78', '180ms', '62', '$0.07'],
+        ['Qwen-1.5B', '0.71', '90ms', '88', '$0.03'],
+      ].map((row, ri) => `
+        <div class="grid grid-cols-6 px-4 py-2.5 border-b border-neutral-100 text-[11px] ${ri === 0 ? 'bg-neutral-50' : ''}">
+          <span class="col-span-2 font-bold text-neutral-800">${row[0]}</span>
+          <span class="text-neutral-600">${row[1]}</span>
+          <span class="text-neutral-600">${row[2]}</span>
+          <span class="text-neutral-600">${row[3]}</span>
+          <span class="text-neutral-600">${row[4]}</span>
+        </div>`).join('')}
+    </div>`)}
+  </div>`;
+}
+
+/* ============================================================
+   VIEW · DEVOPS
+   ============================================================ */
+function viewDevOps() {
+  const steps = [
+    { name: 'checkout', ic: '✓' },
+    { name: 'install', ic: '✓' },
+    { name: 'lint', ic: '✓' },
+    { name: 'test', ic: '✓' },
+    { name: 'ai-review', ic: '⟳' },
+    { name: 'build', ic: '' },
+    { name: 'deploy', ic: '' },
+  ];
+
+  return `
+  <div class="p-6 max-w-[1400px] mx-auto fade-in">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-neutral-900">DevOps</h1>
+        <p class="text-[11px] text-neutral-500 mt-0.5">Pipeline #4892 · main · @alex · triggered 2m ago</p>
+      </div>
+      <div class="flex gap-2">${pill('● Running', 'bg-amber-50 text-amber-700')}</div>
+    </div>
+
+    ${section('Pipeline', 'CLICK A STEP')}
+    ${card(`<div class="p-5 flex items-center">
+      ${steps.map((s, i) => {
+        const isActive = i === state.pipelineStep;
+        const isDone = i < state.pipelineStep;
+        return `
+        <button data-action="step" data-value="${i}" class="flex items-center" style="flex:${i === steps.length - 1 ? '0' : '1'}">
+          <div class="flex flex-col items-center gap-2">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center text-[14px] font-bold transition-all
+              ${isDone ? 'bg-emerald-500 text-white' : isActive ? 'bg-amber-500 text-white scale-110' : 'border-2 border-neutral-200 bg-neutral-50 text-neutral-400'}">
+              ${s.ic || i + 1}
+            </div>
+            <span class="text-[10px] tracking-[0.08em] uppercase whitespace-nowrap font-bold
+              ${isDone ? 'text-emerald-600' : isActive ? 'text-amber-600' : 'text-neutral-400'}">${s.name}</span>
+          </div>
+          ${i < steps.length - 1 ? `<div class="flex-1 h-0.5 ${isDone ? 'bg-emerald-400' : 'bg-neutral-200'} mx-2 -mt-6"></div>` : ''}
+        </button>`;
+      }).join('')}
+    </div>`)}
+
+    <div class="grid grid-cols-2 gap-4 mt-5">
+      <div>
+        ${section(`Step output · ${steps[state.pipelineStep].name}`, 'LIVE')}
+        ${card(`<div class="p-4">${codeBlock(10)}</div>`)}
+      </div>
+
+      <div>
+        ${section('Environments', '3')}
+        <div class="space-y-2">
+          ${[
+            ['Development', 'v2.14.3', 'Healthy', '12m ago', 'emerald'],
+            ['Staging', 'v2.14.2', 'Deploying', '3m ago', 'amber'],
+            ['Production', 'v2.13.9', 'Healthy', '2h ago', 'emerald'],
+          ].map(([env, ver, st, last, c]) => `
+            <div class="rounded-xl border border-neutral-200 bg-white p-3 flex items-center gap-3">
+              <div class="w-9 h-9 rounded-lg bg-neutral-100 flex items-center justify-center shrink-0 text-[14px] font-bold text-neutral-500">${env[0]}</div>
+              <div class="flex-1 min-w-0">
+                <div class="text-[12px] font-bold text-neutral-800">${env}</div>
+                <div class="text-[10px] text-neutral-400">${ver} · ${last}</div>
+              </div>
+              ${pill(st, `bg-${c}-50 text-${c}-700`)}
+            </div>`).join('')}
+        </div>
+
+        ${section('Recent runs', '5')}
+        ${card(`<div class="divide-y divide-neutral-100">
+          ${[
+            ['#4892', 'main', 'Running', 'amber', '1m ago'],
+            ['#4891', 'main', 'Passed', 'emerald', '32m ago'],
+            ['#4890', 'feat/oauth', 'Passed', 'emerald', '2h ago'],
+            ['#4889', 'hotfix/sql', 'Failed', 'red', '4h ago'],
+          ].map(([n, b, st, c, time]) => `
+            <div class="row-hover flex items-center gap-3 px-4 py-2.5">
+              <div class="w-2 h-2 rounded-full bg-${c}-500"></div>
+              <span class="text-[11px] font-bold text-neutral-800">${n}</span>
+              <span class="flex-1 text-[10px] text-neutral-500 truncate">${b}</span>
+              <span class="text-[10px] font-bold uppercase text-${c}-600">${st}</span>
+              <span class="text-[10px] text-neutral-400">${time}</span>
+            </div>`).join('')}
+        </div>`)}
+      </div>
+    </div>
+
+    ${section('Automation')}
+    ${card(`<div class="p-4 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-lg bg-neutral-100 flex items-center justify-center">
+        <svg viewBox="0 0 24 24" class="w-5 h-5 text-neutral-600" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+      </div>
+      <div class="flex-1">
+        <div class="text-[12px] font-bold text-neutral-800">On failure — auto-trigger Debugging Agent</div>
+        <div class="text-[10px] text-neutral-500 mt-0.5">Creates GitHub issue and posts diagnosis in the PR</div>
+      </div>
+      ${pill('ENABLED', 'bg-emerald-50 text-emerald-700')}
+    </div>`)}
+  </div>`;
+}
+
+/* ============================================================
+   VIEW · SECURITY
+   ============================================================ */
+function viewSecurity() {
+  const threats = [
+    { id: 't1', type: 'prompt-injection', msg: 'Prompt injection in PR description', sev: 'critical', time: '2m ago', detail: 'Malicious instruction hidden in PR title attempts to override system prompt. Blocked by input filter.' },
+    { id: 't2', type: 'secret-leak', msg: 'API key detected in src/config.ts', sev: 'critical', time: '12m ago', detail: 'AWS access key committed to repo. Quarantined by secret filter. Recommended: rotate key immediately.' },
+    { id: 't3', type: 'tool-violation', msg: 'Agent attempted `rm -rf`', sev: 'warning', time: '34m ago', detail: 'DevOps agent requested destructive shell command. Blocked by tool allowlist — needs human approval.' },
+    { id: 't4', type: 'unsafe-output', msg: 'Generated SQL with dynamic concat', sev: 'warning', time: '1h ago', detail: 'LLM produced unsafe query. Output scanner flagged it. No code was written.' },
+    { id: 't5', type: 'jailbreak', msg: 'Jailbreak attempt via code comment', sev: 'info', time: '2h ago', detail: 'Attempted role-play prompt inside a code comment. Rejected by system.' },
+  ];
+
+  return `
+  <div class="p-6 max-w-[1400px] mx-auto fade-in">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-neutral-900">Security Center</h1>
+        <p class="text-[11px] text-neutral-500 mt-0.5">Real-time threat detection and safeguards</p>
+      </div>
+      ${pill('● All safeguards active', 'bg-emerald-50 text-emerald-700')}
+    </div>
+
+    <div class="grid grid-cols-4 gap-3">
+      ${kpi('Blocked prompts', '142', '+12')}
+      ${kpi('Secrets filtered', '28', '+3')}
+      ${kpi('Tool violations', '3', '−2', 'down')}
+      ${kpi('Unsafe outputs', '7', '−1', 'down')}
+    </div>
+
+    <div class="grid grid-cols-3 gap-4 mt-5">
+      <div class="col-span-2">
+        ${section('Threat feed', 'LIVE')}
+        ${card(`<div class="divide-y divide-neutral-100">
+          ${threats.map(t => {
+            const expanded = state.selectedThreat === t.id;
+            const sevColor = t.sev === 'critical' ? 'red' : t.sev === 'warning' ? 'amber' : 'blue';
+            return `
+              <div class="row-hover" data-action="threat" data-value="${t.id}">
+                <div class="flex items-start gap-3 px-4 py-3">
+                  <div class="w-2 h-2 rounded-full bg-${sevColor}-500 mt-1.5 shrink-0"></div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[9px] font-bold tracking-[0.08em] uppercase text-${sevColor}-600">${t.sev}</span>
+                      <span class="text-[9px] tracking-[0.08em] uppercase text-neutral-400">${t.type}</span>
+                      <span class="ml-auto text-[9px] text-neutral-400">${t.time}</span>
+                    </div>
+                    <div class="mt-1 text-[11px] text-neutral-700">${t.msg}</div>
+                    ${expanded ? `
+                      <div class="mt-2 rounded-lg bg-neutral-50 p-2.5 text-[10px] text-neutral-600 leading-relaxed">${t.detail}</div>
+                      <div class="mt-2 flex gap-2">
+                        <button class="btn-ghost h-6 px-3 rounded-md border border-neutral-300 bg-white text-[9px] font-bold tracking-[0.1em] uppercase">DISMISS</button>
+                        <button class="btn-ghost h-6 px-3 rounded-md border border-neutral-300 bg-white text-[9px] font-bold tracking-[0.1em] uppercase">VIEW AUDIT</button>
+                      </div>
+                    ` : ''}
+                  </div>
+                  <svg viewBox="0 0 24 24" class="w-4 h-4 text-neutral-300 transition-transform ${expanded ? 'rotate-90' : ''}" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`)}
+      </div>
+
+      <div>
+        ${section('Active safeguards', '6 / 6')}
+        <div class="space-y-2">
+          ${[
+            ['input', 'Input validation', 'Filter prompts, encoding checks'],
+            ['output', 'Output filter', 'Redact secrets, scan code'],
+            ['sandbox', 'Sandbox execution', 'Isolated runner'],
+            ['allowlist', 'Tool allowlist', 'MCP tools need approval'],
+            ['human', 'Human-in-the-loop', 'Destructive ops reviewed'],
+            ['audit', 'Audit logging', 'Full trace of decisions'],
+          ].map(([key, name, desc]) => {
+            const on = state.safeguards[key];
+            return `
+              <button data-action="safeguard" data-value="${key}"
+                class="w-full text-left rounded-xl border ${on ? 'border-neutral-200 bg-white' : 'border-neutral-200 bg-neutral-50'} p-3 transition">
+                <div class="flex items-center gap-2">
+                  <div class="w-1.5 h-1.5 rounded-full ${on ? 'bg-emerald-500' : 'bg-neutral-300'}"></div>
+                  <span class="flex-1 text-[11px] font-bold text-neutral-800">${name}</span>
+                  <div class="w-7 h-4 rounded-full ${on ? 'bg-neutral-900' : 'bg-neutral-200'} relative toggle">
+                    <div class="absolute top-0.5 ${on ? 'right-0.5' : 'left-0.5'} w-3 h-3 rounded-full bg-white transition-all"></div>
+                  </div>
+                </div>
+                <div class="text-[10px] text-neutral-500 mt-1 ml-3.5">${desc}</div>
+              </button>`;
+          }).join('')}
+        </div>
+
+        ${section('Pending approval', '1')}
+        <div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-3">
+          <div class="flex items-center gap-1.5">
+            <div class="w-1.5 h-1.5 rounded-full bg-amber-500 pulse"></div>
+            <span class="text-[9px] font-bold tracking-[0.08em] uppercase text-amber-700">Awaiting review</span>
+          </div>
+          <div class="mt-1 text-[11px] font-bold text-amber-900">DevOps agent requests deploy</div>
+          <div class="text-[10px] text-amber-700 mt-0.5">Target: production · v2.14.2</div>
+          <div class="mt-2 flex gap-2">
+            <button data-action="toast" data-value="Deploy approved" class="btn-primary h-7 px-3 rounded-md bg-amber-600 text-white text-[10px] font-bold tracking-[0.1em] uppercase">APPROVE</button>
+            <button data-action="toast" data-value="Deploy denied" class="btn-ghost h-7 px-3 rounded-md border border-amber-300 bg-white text-[10px] font-bold tracking-[0.1em] uppercase text-amber-700">DENY</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ============================================================
+   RENDER CONTENT
+   ============================================================ */
+const VIEWS = {
+  dashboard: viewDashboard,
+  analysis:  viewAnalysis,
+  agents:    viewAgents,
+  tests:     viewTests,
+  models:    viewModels,
+  eval:      viewEval,
+  devops:    viewDevOps,
+  security:  viewSecurity,
+};
+
+function renderContent() {
+  const content = document.getElementById('content');
+  content.innerHTML = (VIEWS[state.view] || viewDashboard)();
+  content.scrollTop = 0;
+}
+
+/* ============================================================
+   RENDER ALL
+   ============================================================ */
+function render() {
+  renderSidebar();
+  renderTopbar();
+  renderContent();
+  bindEvents();
+}
+
+/* ============================================================
+   EVENTS
+   ============================================================ */
+function bindEvents() {
+  document.querySelectorAll('[data-action]').forEach(el => {
+    el.onclick = (e) => {
+      e.stopPropagation();
+      const action = el.dataset.action;
+      const value = el.dataset.value;
+
+      if (action === 'view')       state.view = value;
+      if (action === 'file')       state.selectedFile = value;
+      if (action === 'agent')      state.selectedAgent = value;
+      if (action === 'testTab')    state.testTab = value;
+      if (action === 'modelsTab')  state.modelsTab = value;
+      if (action === 'threat')     state.selectedThreat = state.selectedThreat === value ? null : value;
+      if (action === 'safeguard')  state.safeguards[value] = !state.safeguards[value];
+      if (action === 'step')       state.pipelineStep = parseInt(value);
+      if (action === 'toast')      { showToast(value); return; }
+
+      render();
+    };
+  });
+}
+
+/* ============================================================
+   TOAST
+   ============================================================ */
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.innerHTML = `<div class="toast rounded-lg bg-neutral-900 text-white px-4 py-2.5 shadow-lg text-[11px] font-bold tracking-[0.06em]">✓ ${msg}</div>`;
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => { t.innerHTML = ''; }, 2200);
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+render();
+</script>
+</body>
+</html>

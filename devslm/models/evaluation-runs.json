@@ -1,0 +1,144 @@
+{
+  "runs": [
+    {
+      "id": "run-0042",
+      "model": "qwen-7b-lora",
+      "dataset": "swesmith-v1",
+      "metrics": {
+        "passAt10": 0.87, "unitTestPassRate": 0.94, "coverage": 0.87,
+        "bugPrecision": 0.86, "bugRecall": 0.82, "bugF1": 0.84,
+        "vulnDetection": 0.79, "compileSuccess": 0.98, "hallucinationRate": 0.03,
+        "latencyMs": 1200, "ttftMs": 240, "tokensPerSec": 48,
+        "inputTokens": 1840, "outputTokens": 412, "costPerTask": 0.11,
+        "vramGB": 8.4, "energyWh": 0.021
+      },
+      "ablations": {
+        "baseVsFineTuned": {"before": 0.61, "after": 0.87, "deltaPct": 42},
+        "fp16VsInt8": {"before": 1.20, "after": 0.80, "deltaPct": -33},
+        "standardVsOptimizedPrompt": {"before": 1840, "after": 1120, "deltaPct": -39},
+        "singleVsMultiAgent": {"before": 0.72, "after": 0.87, "deltaPct": 21}
+      },
+      "createdAt": "2026-11-28T10:00:00Z"
+    },
+    {
+      "id": "run-0041",
+      "model": "qwen-7b-lora",
+      "dataset": "swesmith-v1",
+      "metrics": {
+        "passAt10": 0.85, "unitTestPassRate": 0.93, "coverage": 0.85,
+        "bugPrecision": 0.85, "bugRecall": 0.80, "bugF1": 0.82,
+        "vulnDetection": 0.78, "compileSuccess": 0.97, "hallucinationRate": 0.03,
+        "latencyMs": 1260, "ttftMs": 252, "tokensPerSec": 46,
+        "inputTokens": 1902, "outputTokens": 430, "costPerTask": 0.12,
+        "vramGB": 8.4, "energyWh": 0.022
+      },
+      "ablations": {
+        "baseVsFineTuned": {"before": 0.61, "after": 0.85, "deltaPct": 39},
+        "fp16VsInt8": {"before": 1.20, "after": 0.82, "deltaPct": -32},
+        "standardVsOptimizedPrompt": {"before": 1840, "after": 1180, "deltaPct": -36},
+        "singleVsMultiAgent": {"before": 0.72, "after": 0.85, "deltaPct": 18}
+      },
+      "createdAt": "2026-11-27T10:00:00Z"
+    },
+    {
+      "id": "run-0040",
+      "model": "qwen-7b-lora",
+      "dataset": "swesmith-v1",
+      "metrics": {
+        "passAt10": 0.83, "unitTestPassRate": 0.91, "coverage": 0.83,
+        "bugPrecision": 0.83, "bugRecall": 0.78, "bugF1": 0.80,
+        "vulnDetection": 0.76, "compileSuccess": 0.97, "hallucinationRate": 0.04,
+        "latencyMs": 1300, "ttftMs": 268, "tokensPerSec": 44,
+        "inputTokens": 1980, "outputTokens": 455, "costPerTask": 0.12,
+        "vramGB": 8.4, "energyWh": 0.023
+      },
+      "ablations": {
+        "baseVsFineTuned": {"before": 0.61, "after": 0.83, "deltaPct": 36},
+        "fp16VsInt8": {"before": 1.20, "after": 0.84, "deltaPct": -30},
+        "standardVsOptimizedPrompt": {"before": 1840, "after": 1220, "deltaPct": -34},
+        "singleVsMultiAgent": {"before": 0.72, "after": 0.83, "deltaPct": 15}
+      },
+      "createdAt": "2026-11-26T10:00:00Z"
+    },
+    {
+      "id": "run-0039",
+      "model": "phi-3.5-mini",
+      "dataset": "swesmith-v1",
+      "metrics": {
+        "passAt10": 0.79, "unitTestPassRate": 0.88, "coverage": 0.79,
+        "bugPrecision": 0.80, "bugRecall": 0.74, "bugF1": 0.77,
+        "vulnDetection": 0.72, "compileSuccess": 0.96, "hallucinationRate": 0.05,
+        "latencyMs": 820, "ttftMs": 180, "tokensPerSec": 62,
+        "inputTokens": 1790, "outputTokens": 388, "costPerTask": 0.07,
+        "vramGB": 4.2, "energyWh": 0.014
+      },
+      "ablations": {
+        "baseVsFineTuned": {"before": 0.55, "after": 0.79, "deltaPct": 44},
+        "fp16VsInt8": {"before": 0.95, "after": 0.66, "deltaPct": -31},
+        "standardVsOptimizedPrompt": {"before": 1790, "after": 1105, "deltaPct": -38},
+        "singleVsMultiAgent": {"before": 0.66, "after": 0.79, "deltaPct": 20}
+      },
+      "createdAt": "2026-11-25T10:00:00Z"
+    },
+    {
+      "id": "run-0038",
+      "model": "qwen-7b-lora",
+      "dataset": "swesmith-v1",
+      "metrics": {
+        "passAt10": 0.81, "unitTestPassRate": 0.90, "coverage": 0.81,
+        "bugPrecision": 0.82, "bugRecall": 0.77, "bugF1": 0.79,
+        "vulnDetection": 0.75, "compileSuccess": 0.97, "hallucinationRate": 0.04,
+        "latencyMs": 1320, "ttftMs": 272, "tokensPerSec": 43,
+        "inputTokens": 2010, "outputTokens": 470, "costPerTask": 0.13,
+        "vramGB": 8.4, "energyWh": 0.024
+      },
+      "ablations": {
+        "baseVsFineTuned": {"before": 0.61, "after": 0.81, "deltaPct": 33},
+        "fp16VsInt8": {"before": 1.20, "after": 0.86, "deltaPct": -28},
+        "standardVsOptimizedPrompt": {"before": 1840, "after": 1260, "deltaPct": -32},
+        "singleVsMultiAgent": {"before": 0.72, "after": 0.81, "deltaPct": 13}
+      },
+      "createdAt": "2026-11-24T10:00:00Z"
+    },
+    {
+      "id": "run-0037",
+      "model": "qwen-1.5b",
+      "dataset": "swesmith-v1",
+      "metrics": {
+        "passAt10": 0.72, "unitTestPassRate": 0.81, "coverage": 0.72,
+        "bugPrecision": 0.73, "bugRecall": 0.68, "bugF1": 0.70,
+        "vulnDetection": 0.64, "compileSuccess": 0.94, "hallucinationRate": 0.07,
+        "latencyMs": 410, "ttftMs": 96, "tokensPerSec": 88,
+        "inputTokens": 1650, "outputTokens": 340, "costPerTask": 0.03,
+        "vramGB": 2.1, "energyWh": 0.007
+      },
+      "ablations": {
+        "baseVsFineTuned": {"before": 0.48, "after": 0.72, "deltaPct": 50},
+        "fp16VsInt8": {"before": 0.62, "after": 0.44, "deltaPct": -29},
+        "standardVsOptimizedPrompt": {"before": 1650, "after": 1010, "deltaPct": -39},
+        "singleVsMultiAgent": {"before": 0.58, "after": 0.72, "deltaPct": 24}
+      },
+      "createdAt": "2026-11-23T10:00:00Z"
+    },
+    {
+      "id": "run-0036",
+      "model": "phi-3.5-mini",
+      "dataset": "swesmith-v1",
+      "metrics": {
+        "passAt10": 0.77, "unitTestPassRate": 0.86, "coverage": 0.77,
+        "bugPrecision": 0.78, "bugRecall": 0.72, "bugF1": 0.75,
+        "vulnDetection": 0.70, "compileSuccess": 0.96, "hallucinationRate": 0.05,
+        "latencyMs": 840, "ttftMs": 186, "tokensPerSec": 60,
+        "inputTokens": 1820, "outputTokens": 402, "costPerTask": 0.07,
+        "vramGB": 4.2, "energyWh": 0.015
+      },
+      "ablations": {
+        "baseVsFineTuned": {"before": 0.55, "after": 0.77, "deltaPct": 40},
+        "fp16VsInt8": {"before": 0.95, "after": 0.68, "deltaPct": -28},
+        "standardVsOptimizedPrompt": {"before": 1820, "after": 1130, "deltaPct": -38},
+        "singleVsMultiAgent": {"before": 0.66, "after": 0.77, "deltaPct": 17}
+      },
+      "createdAt": "2026-11-22T10:00:00Z"
+    }
+  ]
+}

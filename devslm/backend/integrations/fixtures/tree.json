@@ -1,0 +1,23 @@
+{
+  "name": "src",
+  "type": "dir",
+  "children": [
+    {
+      "name": "api",
+      "type": "dir",
+      "children": [
+        {"name": "users.py", "type": "file", "path": "src/api/users.py"},
+        {"name": "auth.py", "type": "file", "path": "src/api/auth.py"}
+      ]
+    },
+    {
+      "name": "services",
+      "type": "dir",
+      "children": [
+        {"name": "billing.py", "type": "file", "path": "src/services/billing.py"},
+        {"name": "notify.py", "type": "file", "path": "src/services/notify.py"}
+      ]
+    },
+    {"name": "main.py", "type": "file", "path": "src/main.py"}
+  ]
+}

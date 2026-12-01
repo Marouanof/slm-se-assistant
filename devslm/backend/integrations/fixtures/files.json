@@ -1,0 +1,10 @@
+{
+  "src/api/users.py": "from fastapi import APIRouter\nfrom db import get_conn\n\nrouter = APIRouter()\n\n@router.get(\"/users\")\ndef get_user(email: str):\n    conn = get_conn()\n    cursor = conn.cursor()\n    query = f\"SELECT * FROM users WHERE email = '{email}'\"\n    cursor.execute(query)\n    return cursor.fetchone()\n",
+  "src/api/auth.py": "import jwt\nfrom datetime import datetime, timedelta\n\ndef issue_token(user_id: int, secret: str) -> str:\n    payload = {\"sub\": user_id, \"exp\": datetime.utcnow() + timedelta(hours=24)}\n    return jwt.encode(payload, secret, algorithm=\"HS256\")\n",
+  "src/services/billing.py": "def charge(customer_id, amount_cents):\n    if amount_cents <= 0:\n        return {\"ok\": False, \"reason\": \"invalid amount\"}\n    return {\"ok\": True, \"idempotency_key\": f\"{customer_id}:{amount_cents}\"}\n",
+  "src/services/notify.py": "import queue\n\n_outbox = queue.Queue()\n\ndef enqueue(msg):\n    _outbox.put(msg)\n\ndef drain():\n    items = []\n    while not _outbox.empty():\n        items.append(_outbox.get())\n    return items\n",
+  "src/main.py": "from fastapi import FastAPI\nfrom src.api import users, auth\n\napp = FastAPI()\napp.include_router(users.router)\napp.include_router(auth.router)\n",
+  "tests/test_users.py": "def test_get_user_by_email(client):\n    r = client.get(\"/users\", params={\"email\": \"a@b.com\"})\n    assert r.status_code == 200\n",
+  "README.md": "# acme/backend\n\nInternal API service.\n",
+  "requirements.txt": "fastapi\nuvicorn\npyjwt\npsycopg\n"
+}

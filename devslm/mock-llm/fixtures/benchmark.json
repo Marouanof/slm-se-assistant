@@ -1,0 +1,10 @@
+{
+  "lastRun": "2026-11-28T10:00:00Z",
+  "dataset": "swesmith-v1",
+  "tasks": ["code-gen", "completion", "bug-detect", "explain", "refactor", "test-gen"],
+  "models": [
+    {"name": "Qwen2.5-7B", "params": "7B", "code": 92, "tests": 88, "bugs": 85, "latencyMs": 1200, "vramGB": 8.4, "costPerTask": 0.11, "best": true},
+    {"name": "Qwen2.5-1.5B", "params": "1.5B", "code": 76, "tests": 71, "bugs": 70, "latencyMs": 400, "vramGB": 2.1, "costPerTask": 0.03, "best": false},
+    {"name": "Phi-3.5-mini", "params": "3.8B", "code": 84, "tests": 79, "bugs": 77, "latencyMs": 800, "vramGB": 4.2, "costPerTask": 0.07, "best": false}
+  ]
+}
