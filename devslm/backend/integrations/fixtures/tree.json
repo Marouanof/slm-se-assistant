@@ -1,23 +1,64 @@
 {
-  "name": "src",
+  "name": "backend",
   "type": "dir",
   "children": [
     {
-      "name": "api",
+      "name": "src",
       "type": "dir",
       "children": [
-        {"name": "users.py", "type": "file", "path": "src/api/users.py"},
-        {"name": "auth.py", "type": "file", "path": "src/api/auth.py"}
+        {
+          "name": "api",
+          "type": "dir",
+          "children": [
+            {"name": "users.py", "type": "file", "path": "src/api/users.py"},
+            {"name": "auth.py", "type": "file", "path": "src/api/auth.py"},
+            {"name": "middleware.py", "type": "file", "path": "src/api/middleware.py"}
+          ]
+        },
+        {
+          "name": "services",
+          "type": "dir",
+          "children": [
+            {"name": "billing.py", "type": "file", "path": "src/services/billing.py"},
+            {"name": "notify.py", "type": "file", "path": "src/services/notify.py"},
+            {"name": "search.py", "type": "file", "path": "src/services/search.py"}
+          ]
+        },
+        {
+          "name": "models",
+          "type": "dir",
+          "children": [
+            {"name": "user.py", "type": "file", "path": "src/models/user.py"},
+            {"name": "session.py", "type": "file", "path": "src/models/session.py"}
+          ]
+        },
+        {"name": "main.py", "type": "file", "path": "src/main.py"},
+        {"name": "config.py", "type": "file", "path": "src/config.py"}
       ]
     },
     {
-      "name": "services",
+      "name": "tests",
       "type": "dir",
       "children": [
-        {"name": "billing.py", "type": "file", "path": "src/services/billing.py"},
-        {"name": "notify.py", "type": "file", "path": "src/services/notify.py"}
+        {"name": "test_users.py", "type": "file", "path": "tests/test_users.py"},
+        {"name": "test_billing.py", "type": "file", "path": "tests/test_billing.py"}
       ]
     },
-    {"name": "main.py", "type": "file", "path": "src/main.py"}
+    {
+      "name": ".github",
+      "type": "dir",
+      "children": [
+        {
+          "name": "workflows",
+          "type": "dir",
+          "children": [
+            {"name": "ci.yml", "type": "file", "path": ".github/workflows/ci.yml"}
+          ]
+        }
+      ]
+    },
+    {"name": "README.md", "type": "file", "path": "README.md"},
+    {"name": "requirements.txt", "type": "file", "path": "requirements.txt"},
+    {"name": "pyproject.toml", "type": "file", "path": "pyproject.toml"}
   ]
 }

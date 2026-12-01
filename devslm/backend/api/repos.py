@@ -66,7 +66,10 @@ def file_content(repo_id: int, path: str):
 @router.get("/{repo_id}/pulls")
 def pulls(repo_id: int, limit: int = 5, session: Session = Depends(get_session)):
     rows = session.exec(
-        select(PullRequest).where(PullRequest.repo_id == repo_id).limit(limit)
+        select(PullRequest)
+        .where(PullRequest.repo_id == repo_id)
+        .order_by(PullRequest.created_at.desc())
+        .limit(limit)
     ).all()
     return [
         {

@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
 from agents import graph as agent_graph
 from agents.graph import AGENTS_BY_ID, AGENTS
 from agents.llm_client import stream_chat
+from db.models import AgentRun
+from db.session import get_session
 from llmops import tracing
 from security import audit, input_filter
 from security import allowlist as allowlist_mod
@@ -41,8 +44,23 @@ def list_agents():
 
 
 @router.get("/status")
-def status():
-    return [{"id": a["id"], "status": "idle", "lastSeen": None} for a in AGENTS]
+def status(session: Session = Depends(get_session)):
+    """Per-agent status derived from the most recent `AgentRun` row."""
+    runs = session.exec(select(AgentRun).order_by(AgentRun.updated_at.desc())).all()
+    latest: dict[str, AgentRun] = {}
+    for run in runs:
+        latest.setdefault(run.agent_id, run)
+
+    out = []
+    for agent in AGENTS:
+        run = latest.get(agent["id"])
+        state = "running" if run and run.status == "running" else "idle"
+        out.append({
+            "id": agent["id"],
+            "status": state,
+            "lastSeen": run.updated_at.isoformat() if run else None,
+        })
+    return out
 
 
 @router.post("/workflow/run")

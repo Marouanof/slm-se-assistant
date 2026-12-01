@@ -71,6 +71,7 @@ class AgentRun(SQLModel, table=True):
     pr_number: Optional[int] = None
     status: str = "idle"  # idle | running | done | error
     node: str = "done"
+    tests_generated: int = 0  # tests produced by this run (feeds the Dashboard KPI)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
