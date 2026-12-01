@@ -16,6 +16,7 @@ from api.deploy import apply_promotion
 from security import approval as approval_mod, audit
 from security import input_filter
 from security.flags import FLAG_NAMES, all_flags, set_flag
+from security.pipeline import secure_tool_call
 
 router = APIRouter(prefix="/api/security", tags=["security"])
 
@@ -145,3 +146,22 @@ class CheckInputBody(BaseModel):
 def check_input(body: CheckInputBody):
     found = input_filter.scan(body.text)
     return {"safe": not found, "threats": found}
+
+
+class ToolTriggerBody(BaseModel):
+    agent_id: str = "devops"
+    tool: str = "deploy"
+    payload: dict = {}
+
+
+@router.post("/simulate-tool")
+async def simulate_tool(body: ToolTriggerBody):
+    """Run a tool call through the whole middleware pipeline.
+
+    This is what makes the safeguard toggles observable: with Human-in-the-loop
+    on, a destructive tool returns APPROVAL_REQUIRED (409) and leaves a pending
+    approval; with it off, the tool executes in the sandbox and returns its
+    result.
+    """
+    result = await secure_tool_call(body.agent_id, body.tool, body.payload, wait_timeout=0)
+    return {"status": "executed", "tool": body.tool, "result": result}

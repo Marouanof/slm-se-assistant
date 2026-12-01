@@ -18,6 +18,10 @@ router = APIRouter(prefix="/api", tags=["tests"])
 # In-memory generated suites keyed by "file::type".
 SUITES: dict[str, list[dict]] = {}
 
+# Latest measured coverage per file (updated by each run so the bar moves).
+LAST_COVERAGE: dict[str, float] = {}
+BASE_COVERAGE = 0.87
+
 
 def _suite(file: str, type_: str) -> list[dict]:
     key = f"{file}::{type_}"
@@ -36,7 +40,10 @@ def _suite(file: str, type_: str) -> list[dict]:
 
 @router.get("/coverage")
 def coverage(file: str = "src/api/users.py"):
-    return {"file": file, "coverage": 0.87, "target": 0.80, "delta": 0.06}
+    value = LAST_COVERAGE.get(file, BASE_COVERAGE)
+    target = 0.80
+    return {"file": file, "coverage": round(value, 4), "target": target,
+            "delta": round(value - target, 4)}
 
 
 @router.get("/tests")
@@ -75,8 +82,10 @@ class RunBody(BaseModel):
 async def run(body: RunBody):
     code = "\n".join(t["code"] for t in _suite(body.file, body.type))
     result = await sandbox.run_test_file(code)
+    if "coverage" in result:
+        LAST_COVERAGE[body.file] = float(result["coverage"])
     audit.log("tests_run", "test-gen", "run_tests", {"file": body.file})
-    return result
+    return {**result, "coverage": LAST_COVERAGE.get(body.file, BASE_COVERAGE)}
 
 
 class CommitBody(BaseModel):
@@ -101,7 +110,11 @@ async def run_stream(body: RunBody):
             yield {"data": json.dumps({"progress": percent, "step": f"running batch {i + 1}"})}
         code = "\n".join(t["code"] for t in _suite(body.file, body.type))
         result = await sandbox.run_test_file(code)
-        yield {"data": json.dumps({"done": True, **result})}
+        if "coverage" in result:
+            LAST_COVERAGE[body.file] = float(result["coverage"])
+        yield {"data": json.dumps(
+            {"done": True, **result, "coverage": LAST_COVERAGE.get(body.file, BASE_COVERAGE)}
+        )}
         yield {"data": "[DONE]"}
 
     return EventSourceResponse(gen())
