@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card } from "../components/Card";
+import { EmptyState } from "../components/EmptyState";
 import { KpiTile } from "../components/KpiTile";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
+import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import {
   useAgentStatus,
@@ -87,7 +89,8 @@ export default function Dashboard() {
               className="col-span-2"
               actions={<Pill label={`${pulls?.length ?? 0} open`} />}
             >
-              <ul className="divide-y divide-neutral-100">
+              {pulls == null && <SkeletonRows rows={5} />}
+              <ul className={`divide-y divide-neutral-100 ${pulls == null ? "hidden" : ""}`}>
                 {(pulls ?? []).map((pr) => (
                   <li key={pr.id} className="flex items-center justify-between gap-3 py-2">
                     <button
@@ -103,13 +106,16 @@ export default function Dashboard() {
                   </li>
                 ))}
                 {pulls != null && !pulls.length && (
-                  <li className="py-6 text-center text-xs text-neutral-400">No pull requests in this repo</li>
+                  <li>
+                    <EmptyState title="No pull requests in this repo" />
+                  </li>
                 )}
               </ul>
             </Card>
 
             <Card title="Agents" subtitle="polls every 10s">
-              <ul className="flex flex-col gap-2">
+              {statuses == null && <SkeletonRows rows={4} />}
+              <ul className={`flex flex-col gap-2 ${statuses == null ? "hidden" : ""}`}>
                 {(statuses ?? []).map((s) => (
                   <li
                     key={s.id}

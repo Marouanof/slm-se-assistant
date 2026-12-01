@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
+import { EmptyState } from "../components/EmptyState";
+import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useAgents } from "../api/queries";
 import { apiPost, streamPost } from "../api/client";
@@ -136,7 +138,8 @@ export default function Agents() {
     <div className="grid h-full grid-cols-4 gap-4">
       <div className="col-span-1 flex flex-col gap-4">
         <Card title="Agents">
-          <ul className="flex flex-col gap-1">
+          {agents == null && <SkeletonRows rows={4} />}
+          <ul className={`flex flex-col gap-1 ${agents == null ? "hidden" : ""}`}>
             {(agents ?? []).map((a) => (
               <li key={a.id}>
                 <button
@@ -164,6 +167,9 @@ export default function Agents() {
 
       <Card title={agent?.name ?? "Chat"} className="col-span-3 flex flex-col">
         <div className="flex h-[460px] flex-col gap-3 overflow-auto pr-1">
+          {messages.length === 0 && (
+            <EmptyState title="No messages yet" hint="Ask the agent to review this PR." />
+          )}
           {messages.map((m, i) =>
             m.role === "user" ? (
               <div key={i} className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-neutral-900 px-3 py-2 text-sm text-white">

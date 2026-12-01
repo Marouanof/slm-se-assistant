@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "../components/Card";
+import { EmptyState } from "../components/EmptyState";
 import { Modal } from "../components/Modal";
+import { SkeletonRows } from "../components/Skeleton";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
 import { apiGet, apiPost, apiPut, sseUrl } from "../api/client";
@@ -73,7 +75,8 @@ export default function DevOps() {
   return (
     <div className="flex flex-col gap-5">
       <Card title="Pipeline" subtitle={`${runId} · ${pipeline?.run.branch ?? ""}`}>
-        <div className="flex flex-wrap items-center gap-1">
+        {pipeline == null && <SkeletonRows rows={2} className="h-6" />}
+        <div className={`flex flex-wrap items-center gap-1 ${pipeline == null ? "hidden" : ""}`}>
           {steps.map((s, i) => (
             <div key={s.name} className="flex items-center gap-1">
               <button
@@ -161,7 +164,8 @@ export default function DevOps() {
         </Card>
 
         <Card title="Recent runs" className="col-span-2">
-          <table className="w-full text-left text-sm">
+          {runs == null && <SkeletonRows rows={4} />}
+          <table className={`w-full text-left text-sm ${runs == null ? "hidden" : ""}`}>
             <thead>
               <tr className="text-[10px] uppercase tracking-[0.16em] text-neutral-500">
                 <th className="py-2">Run</th>
@@ -187,6 +191,13 @@ export default function DevOps() {
                   </td>
                 </tr>
               ))}
+              {runs != null && !runs.runs.length && (
+                <tr>
+                  <td colSpan={4} className="py-6">
+                    <EmptyState title="No recent runs" />
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </Card>

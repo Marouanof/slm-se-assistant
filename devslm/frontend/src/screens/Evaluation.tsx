@@ -12,8 +12,10 @@ import {
 } from "recharts";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
+import { EmptyState } from "../components/EmptyState";
 import { KpiTile } from "../components/KpiTile";
 import { Modal } from "../components/Modal";
+import { SkeletonChart, SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useEvalRuns } from "../api/queries";
 import { API_BASE } from "../api/client";
@@ -80,7 +82,32 @@ export default function Evaluation() {
     toast("Report downloaded", "success");
   }
 
-  if (!latest) return <div className="text-sm text-neutral-400">Loading runs…</div>;
+  if (!data) {
+    return (
+      <div className="flex flex-col gap-5">
+        <SkeletonRows rows={1} className="h-20" />
+        <div className="grid grid-cols-4 gap-4">
+          <SkeletonRows rows={1} className="h-20" />
+          <SkeletonRows rows={1} className="h-20" />
+          <SkeletonRows rows={1} className="h-20" />
+          <SkeletonRows rows={1} className="h-20" />
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <SkeletonRows rows={4} className="h-8" />
+          <SkeletonChart className="h-48" />
+        </div>
+        <SkeletonRows rows={6} />
+      </div>
+    );
+  }
+
+  if (!runs.length) {
+    return (
+      <Card title="Evaluation">
+        <EmptyState title="No evaluation runs" hint="Run an evaluation to populate this view." />
+      </Card>
+    );
+  }
 
   const ablationFilter = stage ? STAGE_ABLATION[stage] : null;
   const ablations = Object.entries(latest.ablations).filter(([name]) => !ablationFilter || name === ablationFilter);
@@ -205,6 +232,13 @@ export default function Evaluation() {
                 ))}
               </tr>
             ))}
+            {!runs.length && (
+              <tr>
+                <td colSpan={2 + cols.length} className="py-6 text-center text-xs text-neutral-400">
+                  No runs
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </Card>

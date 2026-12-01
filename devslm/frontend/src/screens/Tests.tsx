@@ -2,7 +2,9 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
+import { EmptyState } from "../components/EmptyState";
 import { KpiTile } from "../components/KpiTile";
+import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { apiGet, apiPost, streamPost } from "../api/client";
 
@@ -170,15 +172,11 @@ export default function Tests() {
           ))}
         </div>
 
-        {generating && !data?.tests?.length ? (
-          <ul className="flex flex-col gap-2">
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="h-8 animate-pulse rounded-lg bg-neutral-100" />
-            ))}
-          </ul>
+        {data == null || (generating && !data.tests.length) ? (
+          <SkeletonRows rows={3} />
         ) : (
           <ul className="divide-y divide-neutral-100">
-            {(data?.tests ?? []).map((t) => (
+            {(data.tests ?? []).map((t) => (
               <li key={t.id} className="py-2">
                 <button
                   className="flex w-full items-center justify-between text-left text-sm"
@@ -195,9 +193,12 @@ export default function Tests() {
                 {expanded === t.id && <CodeBlock code={t.code} />}
               </li>
             ))}
-            {!data?.tests?.length && (
-              <li className="py-8 text-center text-xs text-neutral-400">
-                {tab === "regression" ? "No regression tests yet — apply a fix first." : "No tests"}
+            {!data.tests?.length && (
+              <li className="py-8">
+                <EmptyState
+                  title={tab === "regression" ? "No regression tests yet" : "No tests"}
+                  hint={tab === "regression" ? "Apply a fix first." : undefined}
+                />
               </li>
             )}
           </ul>

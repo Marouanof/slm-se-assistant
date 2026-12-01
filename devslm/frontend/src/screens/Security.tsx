@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "../components/Card";
+import { EmptyState } from "../components/EmptyState";
 import { KpiTile } from "../components/KpiTile";
 import { Pill } from "../components/Pill";
+import { SkeletonRows } from "../components/Skeleton";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
 import { ApiError, apiPost, apiPut, sseUrl } from "../api/client";
@@ -193,7 +195,8 @@ export default function Security() {
 
       <div className="grid grid-cols-2 gap-4">
         <Card title="Pending approvals">
-          <ul className="flex flex-col gap-2">
+          {approvals == null && <SkeletonRows rows={3} />}
+          <ul className={`flex flex-col gap-2 ${approvals == null ? "hidden" : ""}`}>
             {(approvals ?? []).map((a) => (
               <li key={a.id} className="rounded-lg border border-neutral-200 p-3 text-xs">
                 <div className="flex items-center justify-between">
@@ -215,12 +218,17 @@ export default function Security() {
                 </div>
               </li>
             ))}
-            {!approvals?.length && <li className="py-6 text-center text-xs text-neutral-400">None pending</li>}
+            {approvals != null && !approvals.length && (
+              <li>
+                <EmptyState title="None pending" />
+              </li>
+            )}
           </ul>
         </Card>
 
         <Card title="Audit log" subtitle="latest 20">
-          <ul className="flex flex-col gap-1 text-xs">
+          {audit == null && <SkeletonRows rows={6} className="h-6" />}
+          <ul className={`flex flex-col gap-1 text-xs ${audit == null ? "hidden" : ""}`}>
             {(audit ?? []).map((a) => (
               <li key={a.id} className="flex items-center justify-between border-b border-neutral-50 py-1">
                 <span className="truncate">

@@ -3,8 +3,10 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useLocation } from "react-router-dom";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Card } from "../components/Card";
+import { EmptyState } from "../components/EmptyState";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
+import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { apiPost, sseUrl } from "../api/client";
 import {
@@ -186,7 +188,7 @@ export default function CodeAnalysis() {
     }
   };
 
-  const { events: findings } = useSSE(sseUrl(`/api/analyze/stream?pr=${pr}`));
+  const { events: findings, done: findingsDone } = useSSE(sseUrl(`/api/analyze/stream?pr=${pr}`));
   const findingList = useMemo(
     () => (findings as Array<Finding | { done: boolean }>).filter((f) => "severity" in (f as Finding)) as Finding[],
     [findings],
@@ -237,6 +239,7 @@ export default function CodeAnalysis() {
           tabIndex={0}
           onKeyDown={onTreeKeyDown}
         >
+          {tree == null && <SkeletonRows rows={8} className="h-6" />}
           {tree && (
             <TreeBranch
               node={tree}
@@ -313,7 +316,8 @@ export default function CodeAnalysis() {
         </div>
 
         <Card title="Static analysis" subtitle="adapters">
-          <ul className="divide-y divide-neutral-100">
+          {adapters == null && <SkeletonRows rows={3} />}
+          <ul className={`divide-y divide-neutral-100 ${adapters == null ? "hidden" : ""}`}>
             {(adapters ?? []).map((a) => (
               <li key={a.tool}>
                 <button
@@ -328,7 +332,6 @@ export default function CodeAnalysis() {
                 </button>
               </li>
             ))}
-            {!adapters?.length && <li className="py-3 text-center text-xs text-neutral-400">Running…</li>}
           </ul>
         </Card>
       </div>
@@ -353,7 +356,15 @@ export default function CodeAnalysis() {
               </button>
             </li>
           ))}
-          {!findingList.length && <li className="text-xs text-neutral-400">AI reviewing…</li>}
+          {!findingList.length && (
+            <li>
+              {findingsDone ? (
+                <EmptyState title="No findings" hint="This PR looks clean." />
+              ) : (
+                <SkeletonRows rows={4} />
+              )}
+            </li>
+          )}
         </ul>
       </Card>
 

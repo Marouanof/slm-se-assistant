@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card } from "../components/Card";
+import { EmptyState } from "../components/EmptyState";
 import { Modal } from "../components/Modal";
+import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useBenchmark, useGpu, useJobs } from "../api/queries";
 import { useSSE } from "../lib/sse";
@@ -138,7 +140,8 @@ export default function Models() {
                 </button>
               )}
             </div>
-            <table className="w-full text-left text-sm">
+            {bench == null && <SkeletonRows rows={5} />}
+            <table className={`w-full text-left text-sm ${bench == null ? "hidden" : ""}`}>
               <thead>
                 <tr className="text-[10px] uppercase tracking-[0.16em] text-neutral-500">
                   <th className="py-2">Model</th>
@@ -189,7 +192,8 @@ export default function Models() {
               </button>
             }
           >
-            <ul className="divide-y divide-neutral-100">
+            {jobs == null && <SkeletonRows rows={3} />}
+            <ul className={`divide-y divide-neutral-100 ${jobs == null ? "hidden" : ""}`}>
               {(jobs?.jobs ?? []).map((j) => (
                 <li key={j.id} className="flex items-center justify-between py-2">
                   <button
@@ -208,6 +212,11 @@ export default function Models() {
                   </span>
                 </li>
               ))}
+              {jobs != null && !jobs.jobs.length && (
+                <li>
+                  <EmptyState title="No fine-tuning jobs" />
+                </li>
+              )}
             </ul>
           </Card>
 
