@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "./client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiGet, apiPost } from "./client";
 import type {
   Agent,
   AgentStatus,
@@ -11,11 +11,14 @@ import type {
   GpuStats,
   Job,
   KpiSummary,
+  PullDiff,
   PullRequest,
+  QualityAdapter,
   QualitySummary,
   Repo,
   Safeguards,
   SecurityCounts,
+  TreeNode,
 } from "./types";
 
 export const useMetrics = () =>
@@ -87,3 +90,39 @@ export const useAudit = (limit = 100) =>
     queryKey: ["audit", limit],
     queryFn: () => apiGet<AuditEntry[]>(`/api/security/audit?limit=${limit}`),
   });
+
+export const useRepoTree = (repoId?: number, ref = "main") =>
+  useQuery({
+    queryKey: ["tree", repoId, ref],
+    queryFn: () => apiGet<TreeNode>(`/api/repos/${repoId}/tree?ref=${ref}`),
+    enabled: repoId != null,
+  });
+
+export const useFileContent = (repoId?: number, path?: string | null) =>
+  useQuery({
+    queryKey: ["file", repoId, path],
+    queryFn: () => apiGet<{ path: string; content: string }>(`/api/repos/${repoId}/files/${path}`),
+    enabled: repoId != null && !!path,
+  });
+
+export const usePullDiff = (repoId?: number, pr?: number | null) =>
+  useQuery({
+    queryKey: ["diff", repoId, pr],
+    queryFn: () => apiGet<PullDiff>(`/api/repos/${repoId}/pulls/${pr}/diff`),
+    enabled: repoId != null && pr != null,
+  });
+
+export const useQualityAdapters = () =>
+  useQuery({
+    queryKey: ["quality-adapters"],
+    queryFn: () => apiGet<QualityAdapter[]>("/api/quality/adapters"),
+  });
+
+/** Seeds the mock repos for a brand-new user (Dashboard empty-state CTA). */
+export const useConnectRepo = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiPost<{ connected: boolean; repos: number }>("/api/repos/connect"),
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+};

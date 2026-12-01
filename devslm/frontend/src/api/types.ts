@@ -64,6 +64,31 @@ export interface QualitySummary {
   issues: number;
 }
 
+export interface TreeNode {
+  name: string;
+  type: "dir" | "file";
+  path?: string;
+  children?: TreeNode[];
+}
+
+export interface QualityIssue {
+  line: number;
+  rule: string;
+  message: string;
+  severity: string;
+}
+
+export interface QualityAdapter {
+  tool: string;
+  issues?: QualityIssue[];
+  raw?: string;
+}
+
+export interface PullDiff {
+  pr: number;
+  diff: string;
+}
+
 export interface BenchmarkModel {
   name: string;
   params: string;
