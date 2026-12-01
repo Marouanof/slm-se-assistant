@@ -52,7 +52,7 @@ The boundary between `backend` and `mock-llm` is frozen in
 ```
 devslm/
 ├── docker-compose.yml     # frontend, backend, mock-llm, postgres
-├── Makefile               # make dev | mock-check | test | e2e
+├── Makefile               # make dev | mock-check | test | e2e | screenshots
 ├── docs/contract.md       # the /v1/* contract (frozen)
 ├── frontend/              # React app, 8 screens
 ├── backend/               # FastAPI app (api, agents, security, mcp, llmops, db)
@@ -63,6 +63,33 @@ devslm/
 ## Screens
 
 Dashboard · Code Analysis · AI Agents · Tests · Models · Evaluation · DevOps · Security.
+
+### Screenshots
+
+Full-page screenshots of every screen live in
+[`docs/screenshots/`](docs/screenshots/). With the app running, regenerate them
+with:
+
+```bash
+make screenshots
+```
+
+| | |
+| --- | --- |
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Code Analysis](docs/screenshots/code-analysis.png) |
+| ![AI Agents](docs/screenshots/agents.png) | ![Tests](docs/screenshots/tests.png) |
+| ![Models](docs/screenshots/models.png) | ![Evaluation](docs/screenshots/evaluation.png) |
+| ![DevOps](docs/screenshots/devops.png) | ![Security](docs/screenshots/security.png) |
+
+## End-to-end demo
+
+`make e2e` runs the 5-minute demo script (Playwright) against a running stack —
+the same path a reviewer clicks through by hand:
+
+```bash
+docker compose up -d
+make e2e
+```
 
 ## Configuration
 

@@ -1,4 +1,4 @@
-.PHONY: dev up down logs build test e2e mock-check clean
+.PHONY: dev up down logs build test e2e screenshots mock-check clean
 
 ## Bring the full stack up (frontend, backend, mock-llm, postgres)
 dev up:
@@ -29,9 +29,13 @@ test:
 	cd backend && python -m pytest -q || true
 	cd frontend && npm run typecheck
 
-## Playwright end-to-end demo script (phase 7)
+## Playwright end-to-end demo script (requires the stack to be up)
 e2e:
-	cd frontend && npx playwright test || true
+	cd frontend && npx playwright test
+
+## Capture README screenshots into docs/screenshots/
+screenshots:
+	cd frontend && npx playwright test e2e/screenshots.spec.ts
 
 clean:
 	docker compose down -v --remove-orphans
