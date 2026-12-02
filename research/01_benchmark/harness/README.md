@@ -1,119 +1,66 @@
-# Benchmark Preparation (Mission 01) + Kaggle Baseline (Mission 02.2)
+# Benchmark harness — current
 
-This directory contains the reproducible dataset and prompt layer for the six-task
-SLM benchmark. It deliberately contains **no model weights, inference code,
-quantisation code or GPU code**. Mission 01 prepares data and prompts only.
-Mission 02.2 adds the **Kaggle-only** baseline notebook and local result
-handling; it does not change the datasets or prompts.
+This directory contains the reproducible prompt, data-preparation, sandbox and
+aggregation layer for the six-task SLM benchmark. It contains **no model
+weights, adapters, checkpoints, benchmark datasets or private tests**.
 
-## Baseline results - Kaggle only (Mission 02.2)
+The canonical current results are in [`../current/`](../current/). Start with
+[`../current/final_report.md`](../current/final_report.md) and
+[`../current/execution_eval_results.md`](../current/execution_eval_results.md).
 
-`notebooks/baseline_benchmark.ipynb` + `configs/baseline_config.yaml` run on
-Kaggle with **no Google Drive, no Drive mount, no Colab and no cloud
-synchronisation**. Benchmark data is read-only under
-`/kaggle/input/<dataset-slug>/benchmark/`; temporary files, checkpoints,
-results and the export ZIP live under `/kaggle/working/`. Checkpoints go to a
-versioned `results/` tree (`smoke_test/` separate from `baseline/`, one
-`<RUN_ID>` directory per session/account) and are exported as a ZIP downloaded
-from the Kaggle Output pane to `%USERPROFILE%\Downloads\slm-benchmark\`.
-
-- `MODE="full"` - official run, all 670 examples, stored under
-  `results/baseline/`.
-- `MODE="smoke_test"` - first `SMOKE_PER_TASK` rows per task, stored under
-  `results/smoke_test/`.
-- One model at a time, one T4 16 GB (`device_map={"": 0}`).
-- Generated code is **never executed**; `code_generation`,
-  `code_refactoring` and `unit_test_generation` are marked `skipped` until a
-  real isolated backend exists.
-
-Local merging/validation:
-
-```powershell
-$base = "$env:USERPROFILE\Downloads\slm-benchmark"
-python benchmark\scripts\merge_results.py --source "$base\session-01\results" --dest "$base\merged\results"
-python benchmark\scripts\validate_baseline_results.py --results "$base\merged\results\baseline" --check-sha256
-python benchmark\scripts\aggregate_baseline.py --results "$base\merged\results\baseline"
-```
-
-Full procedure: `docs/KAGGLE_SETUP.md`; download/merge:
-`docs/RESULTS_DOWNLOAD_AND_MERGE.md`; protocol:
-`reports/baseline_protocol.md`; Kaggle MCP capability inventory:
-`reports/kaggle_mcp_inspection.md`.
-
-## Prepared Kaggle bundle
-
-```powershell
-python benchmark\scripts\prepare_kaggle_dataset.py --owner <kaggle-username>
-python benchmark\scripts\verify_kaggle_readiness.py
-```
-
-The bundle is written to `kaggle_upload/slm-benchmark-baseline/` and must be
-uploaded as a **private** Kaggle Dataset. It contains hidden references under
-`benchmark/datasets/private/test/`; never make it public.
-
-## Structure
+## Layout
 
 ```text
-benchmark/
-  configs/benchmark_config.yaml
-  configs/baseline_config.yaml
-  datasets/
-    raw/            Official artefacts (pinned revisions) + MANIFEST.json
-    processed/      Full records, including hidden references
-    development/    Prompt-safe development JSONL (references hidden)
-    test/           Prompt-safe evaluation JSONL (references hidden)
-    private/        Hidden references: answers, tests, mutants
-  prompts/          Six prompt templates + prompt_registry.py
-  scripts/          Download, preparation, validation, leakage checks,
-                    Kaggle packaging and readiness checks
-  notebooks/        baseline_benchmark.ipynb (Kaggle-only)
-  docs/             Kaggle setup and result merge procedures
-  metadata/         Dataset sources and licences
-  reports/          Validation, leakage and preparation reports
+harness/
+  configs/       Baseline generation configuration
+  prompts/       Six prompt templates + prompt_registry.py
+  scripts/       Data preparation, sandbox, evaluation and aggregation
+  notebooks/     Canonical baseline Kaggle notebook
+  reports/       Protocol and sandbox reports
+  docs/          Kaggle setup and result download/merge notes
+  datasets/      Local/private only; ignored by Git
 ```
 
-## Quick start (CPU only, no GPU)
+## Current evaluation path
 
-```bash
-cd C:\LF\DLP
-python -m venv .venv-benchmark
-.venv-benchmark\Scripts\python.exe -m pip install -r benchmark\requirements.txt
-.venv-benchmark\Scripts\python.exe benchmark\scripts\download_datasets.py
-.venv-benchmark\Scripts\python.exe benchmark\scripts\audit_canonical.py
-.venv-benchmark\Scripts\python.exe benchmark\scripts\prepare_datasets.py
-.venv-benchmark\Scripts\python.exe benchmark\scripts\validate_datasets.py
-.venv-benchmark\Scripts\python.exe benchmark\scripts\check_leakage.py
+- Prompts: `prompts/prompt_registry.py`
+- Isolated execution: `scripts/sandbox_runner.py`
+- Replay of saved outputs: `scripts/eval_saved_outputs.py`
+- Multi-run comparison: `scripts/compare_runs.py`
+- Baseline aggregation: `scripts/aggregate_baseline.py`
+- SFT v3 data builder: `scripts/build_sft_v3.py`
+
+Execution tasks are scored in a fresh `python -I` subprocess with resource
+limits, a wall-clock timeout and a static pre-check rejecting dangerous imports
+and calls. The Kaggle evaluations reported `sandbox_subprocess`; results are
+not static-only.
+
+## Local commands
+
+Run from the repository root:
+
+```powershell
+python research/01_benchmark/harness/scripts/compare_runs.py --help
+python research/01_benchmark/harness/scripts/eval_saved_outputs.py --help
+python research/01_benchmark/harness/scripts/sandbox_runner.py --help
 ```
+
+Data preparation and Kaggle packaging require the private benchmark data,
+which is not committed. See `docs/KAGGLE_SETUP.md` and
+`docs/RESULTS_DOWNLOAD_AND_MERGE.md`.
+
+## Historical notes
+
+`docs/KAGGLE_SETUP.md`, `reports/baseline_protocol.md` and
+`reports/kaggle_mcp_inspection.md` describe the earlier Mission 02.2 baseline
+setup. They are kept for reproducibility. Any statement there that generated
+code is “never executed” or marked `skipped` is historical and does not apply
+to the current execution-based evaluation.
 
 ## Fairness guarantees
 
-- The same JSONL rows, in the same order, are used for every model.
-- The same instruction text is used for every model.
-- Model-specific chat templates are applied only at the tokenizer boundary by
-  `benchmark/prompts/prompt_registry.py::apply_chat_template`.
-- Reference answers, tests, mutants and labels are stored in `datasets/private/`
-  and `datasets/processed/`, never in `datasets/development/` or `datasets/test/`.
-- The generation budget and decoding parameters are fixed by the baseline
-  configuration and are identical for every model.
-
-## Evaluation methods
-
-| Task | Method |
-|---|---|
-| Code generation | `pass@1` with hidden official tests, compilation and isolated subprocess |
-| Code explanation | ROUGE-L proxy plus a criteria rubric and human review on a sample |
-| Bug detection | Precision, recall and F1 on `has_bug` |
-| Code refactoring | Compilation and hidden reference-test preservation |
-| Unit test generation | pytest validity on the canonical solution plus mutation score |
-| Code completion | Whitespace-insensitive exact match and edit similarity |
-
-**Mission 02.2 safety gate:** the three execution-dependent methods above are
-not run in the Kaggle notebook. They are generated and marked `skipped`;
-their aggregate metrics are `null`. See `reports/baseline_protocol.md`.
-
-## What this directory does not contain
-
-- No model weights and no Hugging Face cache.
-- No inference, benchmarking or quantisation code.
-- No GPU code and no Colab/Kaggle runtime code beyond the Kaggle notebook.
-- No API secrets or tokens.
+- The same JSONL rows and order are used for every model.
+- The same instruction text and decoding budget are used for every model.
+- Model-specific chat templates are applied only at the tokenizer boundary.
+- Private references, tests and mutants are never in the prompt-safe splits.
+- The sandbox and metric code are shared by all current runs.

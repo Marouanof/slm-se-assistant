@@ -1,0 +1,68 @@
+# Current SLM benchmark — SFT v3
+
+**Status:** SFT v3 training and six-task evaluation are complete (2026-12-02).
+This directory is the canonical source of truth for the SLM results and the
+routing recommendation.
+
+Do not use the v1/v2 documents or notebooks for the final routing. They are kept
+in a local archive outside this Git repository for traceability only.
+
+## Reports
+
+| Document | Purpose |
+|---|---|
+| [`final_report.md`](final_report.md) | Consolidated report, results, limitations and CDC gaps |
+| [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
+| [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
+| [`phi4_sft_v3_findings.md`](phi4_sft_v3_findings.md) | Phi-4-mini SFT v3 setup, cost, results and negative conclusion |
+| [`qwen_v3_findings.md`](qwen_v3_findings.md) | Qwen2.5-Coder-1.5B SFT v3 setup and results |
+| [`qwen3_sft_v3_findings.md`](qwen3_sft_v3_findings.md) | Qwen2.5-Coder-3B SFT v3 setup and optional unit-test use |
+| [`qwen3_base_findings.md`](qwen3_base_findings.md) | Qwen2.5-Coder-3B base reference results |
+| [`sft_v3_data_card.md`](sft_v3_data_card.md) | SFT v3 dataset construction, counts and limitations |
+
+Machine-readable metrics are in [`metrics/`](metrics/).
+
+## Current routing
+
+| Task | Model |
+|---|---|
+| `code_generation` | Qwen2.5-Coder-3B base |
+| `bug_detection` | Qwen2.5-Coder-3B base |
+| `code_refactoring` | Qwen2.5-Coder-1.5B SFT v3 |
+| `code_explanation` | Qwen2.5-Coder-1.5B SFT v3 |
+| `unit_test_generation` | Qwen2.5-Coder-1.5B SFT v3 |
+| `code_completion` | Phi-4-mini base |
+
+Optional quality upgrade: Qwen2.5-Coder-3B SFT v3 for
+`unit_test_generation` only, if the backend can afford the larger model.
+
+Phi-4-mini SFT v3 is **not adopted**. Its explanation score is numerically the
+best, but the paired 95% confidence interval against Qwen 1.5B SFT v3 includes
+zero. It also regresses on code generation, unit tests and completion.
+
+## Current Kaggle notebooks
+
+The cleaned notebook sources and `kernel-metadata.json` files are in
+[`notebooks/`](notebooks/):
+
+- `qwen15_sft_v3/` and `qwen15_sft_v3_eval/`
+- `qwen3_sft_v3/` and `qwen3_sft_v3_eval/`
+- `phi4_sft_v3/` and `phi4_sft_v3_eval/`
+
+The baseline Kaggle notebooks remain under
+`../kaggle_runs/20261124/` and `../harness/notebooks/`.
+
+## Evaluation caveats
+
+The benchmark has 670 examples. One example can move a task score by roughly
+0.4–1.7 points depending on the task. Public-benchmark pretraining
+contamination is possible; the leakage audit is exact-match only. SFT labels
+are templated, the explanation metric is a ROUGE-L proxy, and there is one
+training seed and no human evaluation. Use these results for large gaps and
+default routing, not for definitive small-gap rankings.
+
+## What is not in Git
+
+Model weights, adapters, checkpoints, training ZIPs, benchmark datasets,
+private tests and hidden references are deliberately excluded. They stay on
+Kaggle, Hugging Face or private local storage.

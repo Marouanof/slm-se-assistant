@@ -1,7 +1,7 @@
 # Execution-based evaluation (sandbox) — Phi-4 and Qwen base vs SFT
 
 **Status:** computed locally on the saved model outputs (CPU only, no GPU quota used).
-The same `harness/scripts/sandbox_runner.py` runs unchanged on Kaggle.
+The same `../harness/scripts/sandbox_runner.py` runs unchanged on Kaggle.
 
 ## Why this replaces the static metrics
 
@@ -19,7 +19,7 @@ executes the generated code against the hidden reference tests.
 
 ## Sandbox design
 
-`harness/scripts/sandbox_runner.py`
+`../harness/scripts/sandbox_runner.py`
 
 - **Isolation:** every program runs in a fresh `python -I` subprocess, never in the host interpreter.
 - **Hard limits (POSIX / Kaggle):** `RLIMIT_CPU`, `RLIMIT_AS`, `RLIMIT_NPROC`,
@@ -116,7 +116,8 @@ SFT v2 fixes the v1 formatting problems but is **still not a net win**:
 - ⚪ `code_completion` / `code_explanation`: flat or slightly down.
 
 It is shippable only with **per-task routing**: base model for the five tasks,
-SFT v2 for `unit_test_generation`. See `sft_v2_findings.md`.
+SFT v2 for `unit_test_generation`. The v1/v2 details are kept in the local
+archive and are not published.
 
 ## Root causes (SFT v1)
 
@@ -133,7 +134,7 @@ SFT v2 for `unit_test_generation`. See `sft_v2_findings.md`.
 
 ## SFT v2 — dataset, training, evaluation
 
-`harness/scripts/build_sft_v2.py` + Kaggle dataset `merouanefaik/slm-sft-v2`:
+`../harness/scripts/build_sft_v2.py` + Kaggle dataset `merouanefaik/slm-sft-v2`:
 
 - Every row is rebuilt with the **exact** `SYSTEM_PROMPTS` / `USER_TEMPLATES`
   from `prompt_registry.py`.

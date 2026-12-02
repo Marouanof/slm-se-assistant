@@ -1,5 +1,10 @@
 # Baseline Protocol (Mission 02, updated for Mission 02.2)
 
+> **Historical note:** this protocol describes the earlier static baseline.
+> Current results use the execution sandbox and are in
+> `research/01_benchmark/current/execution_eval_results.md`. The “skipped”
+> execution metrics below are historical.
+
 ## Scope
 
 Mission 02.2 executes the baseline on **Kaggle only**. Google Colab and Google
