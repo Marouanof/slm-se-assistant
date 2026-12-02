@@ -1,5 +1,11 @@
 # Kaggle Setup - Mission 02.2 (Preparation Only)
 
+> **Historical note:** this guide describes the earlier Mission 02.2 baseline
+> setup. Its `benchmark/...` paths are historical; the current harness lives in
+> `research/01_benchmark/harness/`. Current execution-based results are in
+> `research/01_benchmark/current/`. Statements below saying generated code is
+> not executed are historical and do not apply to the current evaluation.
+
 This guide prepares the **Kaggle-only** baseline. Nothing in this guide was
 executed: no notebook was run, no model was downloaded or loaded, and no GPU
 was used.

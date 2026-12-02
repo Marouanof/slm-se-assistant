@@ -2,7 +2,7 @@
 
 Same prompts, same private tests and the same `sandbox_runner.py` for every run.
 The first five model columns were recomputed locally with
-`harness/scripts/compare_runs.py` on the saved outputs. The Qwen 3B SFT v3 and
+`../harness/scripts/compare_runs.py` on the saved outputs. The Qwen 3B SFT v3 and
 Phi-4 SFT v3 columns are their Kaggle eval runs, which used the same harness and
 sandbox; their metrics were not recomputed locally.
 

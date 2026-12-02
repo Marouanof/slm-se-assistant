@@ -3,13 +3,13 @@
 ## Rôle
 
 Le benchmark doit mesurer si le code généré **fonctionne**, pas seulement s'il
-compile. `harness/scripts/sandbox_runner.py` exécute le code généré contre les
+compile. `../scripts/sandbox_runner.py` exécute le code généré contre les
 tests de référence cachés, dans un sous-processus isolé, puis renvoie un verdict
 `pass@1` / `valid_suite` / `mutation_kill_rate`.
 
 Il est utilisé de deux façons :
 
-1. **Post-hoc local** (`harness/scripts/eval_saved_outputs.py`) : recalcule les
+1. **Post-hoc local** (`../scripts/eval_saved_outputs.py`) : recalcule les
    métriques d'exécution sur les sorties déjà sauvegardées des runs baseline
    (`EXECUTION_BACKEND="none"` à l'époque). Aucun GPU.
 2. **Pendant l'évaluation** (notebook `phi4-sft-v2-eval`) : le sandbox est

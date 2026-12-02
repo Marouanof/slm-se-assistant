@@ -102,7 +102,7 @@ faits. Reste, dans l'ordre du CDC et compatible avec la contrainte Kaggle-only :
 4. **Rapport final consolidé** et **démo ≤ 5 min** des étapes SLM.
 
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
-`research/01_benchmark/final_report.md`.
+`research/01_benchmark/current/final_report.md`.
 
 > Règle : toute étape GPU = notebook Kaggle. Local = données + merge + rapport.
 
@@ -110,7 +110,7 @@ Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 
 ### Sandbox d'exécution — FAIT
 
-`harness/scripts/sandbox_runner.py` : exécution isolée (subprocess `python -I`,
+`research/01_benchmark/harness/scripts/sandbox_runner.py` : exécution isolée (subprocess `python -I`,
 `RLIMIT_CPU/AS/NPROC/FSIZE`, timeout wall-clock, pré-check AST des imports/appels
 dangereux, fichier temporaire supprimé). CPU uniquement.
 
@@ -124,7 +124,7 @@ Résultats re-calculés **sur les sorties déjà sauvegardées** (aucun GPU) :
 | unit_test_generation (85) | mutation kill rate (suites valides) | **1.0000** (23/23) | 0.8871 (55/62) |
 
 ➡️ **SFT v1 est une régression** sur la génération et le refactoring. Détail et
-causes racines : `research/01_benchmark/execution_eval_results.md`.
+causes racines : `research/01_benchmark/current/execution_eval_results.md`.
 
 Causes racines identifiées : (1) les 900 complétions du dataset pilote finissent
 par un `|` parasite avant `<|endoftext|>` ; (2) prompt/template d'entraînement
@@ -133,7 +133,7 @@ différents de `prompt_registry.py` ; (3) complétions non fencées et sans impo
 
 ### SFT v2 — TERMINÉ (entraînement + évaluation)
 
-- Dataset `merouanefaik/slm-sft-v2` généré par `harness/scripts/build_sft_v2.py` :
+- Dataset `merouanefaik/slm-sft-v2` généré par `research/01_benchmark/harness/scripts/build_sft_v2.py` :
   796 train / 89 val, prompts **exactement** alignés sur le harness, rendu par
   `tokenizer.apply_chat_template`, `|` supprimé, code fencé, imports conservés.
 - Notebook `phi4-sft-v2` : **COMPLETE** (2 epochs, LR 1e-4, 199 steps/epoch).
@@ -141,8 +141,7 @@ différents de `prompt_registry.py` ; (3) complétions non fencées et sans impo
 - **eval_loss** : epoch 1 = **0.3864**, epoch 2 = **0.3745** (meilleur).
   Checkpoints : `checkpoint-199`, `checkpoint-398` (retenu), + `adapter/`.
 - Éval `phi4-sft-v2-eval` : **COMPLETE**, `kernel_sources` (0 MB de modèle),
-  sandbox d'exécution intégré. Détails : `sft_v2_findings.md`,
-  `comparison_phi4_v2.md`.
+  sandbox d'exécution intégré. Détails : archive locale v1/v2 (non publiée).
 
 | tâche | métrique | base | SFT v1 | SFT v2 |
 |---|---|---|---|---|
@@ -168,7 +167,7 @@ ou ré-entraînement moins agressif.
   (sur-apprentissage) → checkpoint retenu = **checkpoint-199**.
 - Éval `qwen15-sft-v2-eval` : **COMPLETE** en **57 min** (corrigée : `sdpa` au
   lieu de `eager`, `eos_token_id` explicite, checkpoint-199 auto-sélectionné).
-  Résultats : `comparison_qwen_v2.md`.
+  Résultats v2 conservés dans l'archive locale (non publiée).
 - Page : https://www.kaggle.com/code/merouanefaik/qwen15-sft-v2
 
 | tâche | métrique | Qwen SFT v2 |

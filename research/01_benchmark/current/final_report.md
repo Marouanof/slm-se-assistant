@@ -27,8 +27,8 @@ v2/v3; Qwen2.5-Coder-3B base and SFT v3.
 
 ## 2. Harness
 
-- Same prompts from `harness/prompts/prompt_registry.py` for every model.
-- Same private tests and `harness/scripts/sandbox_runner.py`.
+- Same prompts from `../harness/prompts/prompt_registry.py` for every model.
+- Same private tests and `../harness/scripts/sandbox_runner.py`.
 - Execution tasks are scored inside a fresh `python -I` subprocess with
   `RLIMIT_CPU/AS/NPROC/FSIZE`, a wall-clock timeout, and a static pre-check
   rejecting dangerous imports/calls.
@@ -278,7 +278,7 @@ the three adapters.
 - Detailed reports: `qwen_v3_findings.md`, `qwen3_sft_v3_findings.md`,
   `qwen3_base_findings.md`, `phi4_sft_v3_findings.md`,
   `comparison_sft_v3_all_models.md`, `execution_eval_results.md`,
-  `sft_v3_data_card.md`; machine-readable metrics in `*_v3_metrics.json`.
+  `sft_v3_data_card.md`; machine-readable metrics in `metrics/*_v3_metrics.json`.
 - Private tests and benchmark datasets stay out of git.
 
 ## 8. CDC gaps (not yet delivered)

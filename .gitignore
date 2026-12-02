@@ -42,3 +42,6 @@ LLM Software Engineering 2026 LSI.txt
 # -> ne jamais les committer (repo public). Garder en local / Kaggle prive.
 research/01_benchmark/harness/datasets/
 kaggle_upload/
+
+# Archives historiques v1/v2 (gardees hors du repo, ceinture de securite)
+archive/

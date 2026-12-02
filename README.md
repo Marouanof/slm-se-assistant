@@ -1,2 +1,90 @@
+# SLM software-engineering assistant — SLM research
 
-print("hello world")
+This repository contains the SLM part of the project: the six-task benchmark,
+prompts, Kaggle notebooks, SFT v3 reports and the final routing recommendation.
+Backend, frontend, infrastructure, agents and DevOps are outside this scope.
+
+**Current version: SFT v3 (2026-12-02).** The current reports and notebook
+sources are under [`research/01_benchmark/current/`](research/01_benchmark/current/).
+That directory is the canonical source of truth.
+
+## Current routing
+
+| Task | Model |
+|---|---|
+| `code_generation` | Qwen2.5-Coder-3B base |
+| `bug_detection` | Qwen2.5-Coder-3B base |
+| `code_refactoring` | Qwen2.5-Coder-1.5B SFT v3 |
+| `code_explanation` | Qwen2.5-Coder-1.5B SFT v3 |
+| `unit_test_generation` | Qwen2.5-Coder-1.5B SFT v3 |
+| `code_completion` | Phi-4-mini base |
+
+Optional quality upgrade: Qwen2.5-Coder-3B SFT v3 for
+`unit_test_generation` only.
+
+Phi-4-mini SFT v3 is documented as a negative result and is not deployed. Its
+explanation gain is not statistically robust, and it regresses on code
+generation, unit tests and completion.
+
+## Key documents
+
+- [Current results index](research/01_benchmark/current/README.md)
+- [Consolidated final report](research/01_benchmark/current/final_report.md)
+- [Execution-based metrics and final routing](research/01_benchmark/current/execution_eval_results.md)
+- [Seven-model comparison](research/01_benchmark/current/comparison_sft_v3_all_models.md)
+- [SFT v3 data card](research/01_benchmark/current/sft_v3_data_card.md)
+- [SLM scope and CDC status](SLM_SCOPE.md)
+
+## Repository layout
+
+```text
+research/01_benchmark/
+  current/            Current SFT v3 reports, metrics and notebook sources
+  harness/            Prompts, data preparation, sandbox and aggregation
+  results/            Small baseline result artefacts
+  kaggle_runs/        Baseline Kaggle notebooks
+SLM_SCOPE.md          SLM scope, status and CDC gaps
+```
+
+Historical v1/v2 documents and notebooks are **not published here**. They are
+kept in a local archive outside the Git repository, and older commits remain in
+Git history. Do not use them for the final routing.
+
+## Reproduce the evaluation
+
+All GPU work ran on Kaggle T4. Local work is limited to data preparation,
+aggregation, sandbox replay and reporting.
+
+```powershell
+# Local replay of saved outputs (CPU only)
+python research/01_benchmark/harness/scripts/compare_runs.py --help
+
+# Sandbox execution backend
+python research/01_benchmark/harness/scripts/sandbox_runner.py --help
+```
+
+The canonical prompts are in
+`research/01_benchmark/harness/prompts/prompt_registry.py`. The current
+notebooks are under `research/01_benchmark/current/notebooks/`.
+
+## Data and safety
+
+This public repository must never contain:
+
+- benchmark datasets, private tests or hidden references;
+- model weights, adapters, checkpoints or training ZIPs;
+- notebook outputs or large result archives;
+- secrets, tokens or credentials.
+
+The benchmark has 670 examples. A single example can move a task score by
+roughly 0.4–1.7 points. Public-benchmark contamination is possible, the leakage
+audit is exact-match only, and the explanation metric is a ROUGE-L proxy. Treat
+the results as reliable for large gaps and default routing, not for definitive
+small-gap rankings.
+
+## Status
+
+SFT v3 training and six-task evaluation are complete. Quantization, GGUF,
+pass@k, coverage, security, quality, energy and the demo are not yet delivered.
+The CDC deadline is 01/01/2027. See `SLM_SCOPE.md` and the final report for the
+remaining gaps.
