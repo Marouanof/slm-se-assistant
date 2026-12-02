@@ -1,7 +1,8 @@
 # Quantization for Ollama deployment
 
-**Status:** package prepared; a first CPU build was launched, and future Kaggle
-runs use a T4. The deployment target is still the CPU-only laptop.
+**Status:** both deployment models are imported in Ollama and pass a CPU smoke
+test. See [`smoke_test_results.md`](smoke_test_results.md). The full quantized
+benchmark is still pending. Future Kaggle runs use a T4.
 **Target:** Ollama on a CPU-only laptop (AMD Ryzen 3 3250U, 2 cores / 4 threads,
 18 GB RAM, no NVIDIA CUDA). The quantization build runs on Kaggle with a T4;
 the deployment target is still the CPU-only laptop.
