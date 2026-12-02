@@ -1,8 +1,10 @@
 # Quantization for Ollama deployment
 
-**Status:** package prepared; the custom GGUF build has not been run yet.
+**Status:** package prepared; a first CPU build was launched, and future Kaggle
+runs use a T4. The deployment target is still the CPU-only laptop.
 **Target:** Ollama on a CPU-only laptop (AMD Ryzen 3 3250U, 2 cores / 4 threads,
-18 GB RAM, no NVIDIA CUDA).
+18 GB RAM, no NVIDIA CUDA). The quantization build runs on Kaggle with a T4;
+the deployment target is still the CPU-only laptop.
 
 This directory contains the deployment-oriented quantization path. It is
 separate from the benchmark reports in `../`. It does not change the measured
@@ -66,6 +68,13 @@ The custom model needs a merge and GGUF conversion:
 Notebook source:
 
 - `kaggle/qwen15_sft_v3_gguf/`
+
+Kaggle notebook:
+
+- https://www.kaggle.com/code/merouanefaik/qwen15-sft-v3-gguf
+- Push/run with T4: `kaggle kernels push -p research/01_benchmark/current/quantization/kaggle/qwen15_sft_v3_gguf -t 32400`
+- Status: `kaggle kernels status merouanefaik/qwen15-sft-v3-gguf`
+- Download output: `kaggle kernels output merouanefaik/qwen15-sft-v3-gguf -p .\quantization_out`
 
 Output files expected under `/kaggle/working/`:
 
