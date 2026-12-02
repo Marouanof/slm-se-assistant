@@ -52,6 +52,17 @@ The cleaned notebook sources and `kernel-metadata.json` files are in
 The baseline Kaggle notebooks remain under
 `../kaggle_runs/20261124/` and `../harness/notebooks/`.
 
+## Deployment quantization
+
+The Ollama deployment package is in [`quantization/`](quantization/). It targets
+a CPU-only laptop with the two-model profile:
+
+- Qwen2.5-Coder-3B base Q4_K_M for code generation, bug detection and completion;
+- Qwen2.5-Coder-1.5B SFT v3 Q4_K_M for refactoring, explanation and unit tests.
+
+The custom 1.5B SFT v3 GGUF is built on Kaggle from `checkpoint-968`; the 3B
+base uses the official Ollama tag. GGUF files are not committed to Git.
+
 ## Evaluation caveats
 
 The benchmark has 670 examples. One example can move a task score by roughly

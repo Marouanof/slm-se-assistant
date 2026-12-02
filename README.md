@@ -33,13 +33,14 @@ generation, unit tests and completion.
 - [Execution-based metrics and final routing](research/01_benchmark/current/execution_eval_results.md)
 - [Seven-model comparison](research/01_benchmark/current/comparison_sft_v3_all_models.md)
 - [SFT v3 data card](research/01_benchmark/current/sft_v3_data_card.md)
+- [Ollama quantization package](research/01_benchmark/current/quantization/README.md)
 - [SLM scope and CDC status](SLM_SCOPE.md)
 
 ## Repository layout
 
 ```text
 research/01_benchmark/
-  current/            Current SFT v3 reports, metrics and notebook sources
+  current/            Current SFT v3 reports, metrics, notebooks and Ollama quantization
   harness/            Prompts, data preparation, sandbox and aggregation
   results/            Small baseline result artefacts
   kaggle_runs/        Baseline Kaggle notebooks

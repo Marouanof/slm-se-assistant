@@ -1,0 +1,141 @@
+# Quantization for Ollama deployment
+
+**Status:** package prepared; the custom GGUF build has not been run yet.
+**Target:** Ollama on a CPU-only laptop (AMD Ryzen 3 3250U, 2 cores / 4 threads,
+18 GB RAM, no NVIDIA CUDA).
+
+This directory contains the deployment-oriented quantization path. It is
+separate from the benchmark reports in `../`. It does not change the measured
+SFT v3 results.
+
+## Deployment profile
+
+The full benchmark routing is too heavy for this hardware. The deployable
+two-model profile is:
+
+| Task | Model | Quantization |
+|---|---|---|
+| `code_generation` | Qwen2.5-Coder-3B base | Q4_K_M |
+| `bug_detection` | Qwen2.5-Coder-3B base | Q4_K_M |
+| `code_completion` | Qwen2.5-Coder-3B base | Q4_K_M |
+| `code_refactoring` | Qwen2.5-Coder-1.5B SFT v3 | Q4_K_M |
+| `code_explanation` | Qwen2.5-Coder-1.5B SFT v3 | Q4_K_M |
+| `unit_test_generation` | Qwen2.5-Coder-1.5B SFT v3 | Q4_K_M |
+
+Q8_0 is produced for the custom SFT model as a quality reference. It is not the
+recommended deployment variant on this CPU.
+
+## Why these two models
+
+- Qwen 3B base is the only model with useful `code_generation` (0.7438) and
+  `bug_detection` (F1 0.5470). It is also close to Phi-4 base on completion
+  (0.3253 vs 0.3494), so Phi-4 is dropped to keep the deployment to two models.
+- Qwen 1.5B SFT v3 is the best practical model for refactoring (0.9833),
+  explanation (0.2092) and unit tests (0.5412). Phi-4 SFT v3's explanation gain
+  is not statistically robust, and the 3B SFT unit-test gain is not worth a
+  third model on this hardware.
+- Q4_K_M is the best size/quality trade-off for CPU inference. Q8_0 is too slow
+  for this laptop.
+
+## Qwen 3B base
+
+Qwen2.5-Coder-3B is available as an official Ollama model. The first deployment
+step is to pull and inspect it:
+
+```powershell
+ollama pull qwen2.5-coder:3b
+ollama show qwen2.5-coder:3b
+```
+
+Use the official tag if its template and behaviour match the benchmark prompts.
+If exact HF-checkpoint reproducibility is required, build a GGUF from
+`Qwen/Qwen2.5-Coder-3B-Instruct` with the same procedure as the custom model.
+
+## Qwen 1.5B SFT v3
+
+The custom model needs a merge and GGUF conversion:
+
+1. Attach the Kaggle training kernel `merouanefaik/qwen15-sft-v3` as a kernel
+   source.
+2. Select `checkpoint-968` from `train_history.json` by lowest `eval_loss`.
+3. Merge the PEFT adapter into `Qwen/Qwen2.5-Coder-1.5B-Instruct`.
+4. Convert the merged model to GGUF F16.
+5. Quantize to Q4_K_M and Q8_0.
+6. Record sizes, SHA256 and the adapter choice.
+
+Notebook source:
+
+- `kaggle/qwen15_sft_v3_gguf/`
+
+Output files expected under `/kaggle/working/`:
+
+```text
+qwen15-sft-v3-q4_k_m.gguf
+qwen15-sft-v3-q8_0.gguf
+quantization_manifest.json
+```
+
+The F16 intermediate is deleted after quantization to keep the Kaggle output
+small.
+
+## Ollama import
+
+After downloading the GGUF files:
+
+```powershell
+ollama create slm-qwen15-sft-v3:q4_k_m -f ollama/Modelfile.qwen15-sft-v3
+ollama create slm-qwen15-sft-v3:q8_0 -f ollama/Modelfile.qwen15-sft-v3-q8
+ollama create slm-qwen3-base:q4_k_m -f ollama/Modelfile.qwen3-base
+```
+
+The Modelfiles pin:
+
+- `temperature 0`
+- `top_p 1.0`
+- `repeat_penalty 1.0`
+- `num_predict 512`
+- `num_ctx 8192`
+- Qwen chat-template stop tokens
+
+`num_ctx 8192` is required to avoid silent truncation of the longer benchmark
+prompts. Ollama's default context can be lower.
+
+## Smoke test
+
+```powershell
+python quantization/scripts/smoke_test_ollama.py `
+  --model slm-qwen15-sft-v3:q4_k_m `
+  --prompt "Write a Python function that returns the sum of two integers."
+```
+
+The script prints the response and Ollama timing fields (`eval_count`,
+`eval_duration`, tokens/s). Run it once per model before connecting the backend.
+
+## Evaluation plan
+
+After the GGUF files exist:
+
+1. Smoke test 3 examples per task in Ollama.
+2. Run the full 670-example evaluation with the same prompts, private tests and
+   sandbox. Use Kaggle/llama.cpp for the full batch if Ollama on the laptop is
+   too slow.
+3. Compare FP16 vs Q4_K_M vs Q8_0 on the six task metrics, latency, memory and
+   file size.
+4. Document any template or tokenizer mismatch. Do not claim exact parity if
+   the Ollama template differs.
+
+## Artifact policy
+
+Do **not** commit GGUF files, merged models or Kaggle ZIPs to GitHub. Keep them
+on Hugging Face, Kaggle private storage or a local drive. The repository only
+keeps notebook sources, Modelfiles, manifests and small evaluation reports.
+
+## Honest limitations
+
+- The laptop has 2 CPU cores. Expect roughly 35–100 s per 512-token response
+  for 1.5B Q4 and 1.5–4 min for 3B Q4. Measure before promising latency.
+- Only one request at a time is realistic. This is not a multi-user deployment.
+- Q4 quantization can change outputs. The smoke test and the FP16 comparison
+  must be run before claiming the quantized model is equivalent.
+- The official Ollama 3B tag may not be byte-identical to the HF checkpoint used
+  in the benchmark. Validate it, or build the exact GGUF.
