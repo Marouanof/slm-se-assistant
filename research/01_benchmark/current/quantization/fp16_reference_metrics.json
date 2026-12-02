@@ -1,0 +1,53 @@
+{
+  "source": [
+    "research/01_benchmark/current/execution_eval_results.md",
+    "research/01_benchmark/current/comparison_sft_v3_all_models.md"
+  ],
+  "note": "FP16 reference metrics from the full execution-based benchmark. Q4 comparison must use the same prompts, private tests and sandbox.",
+  "profiles": {
+    "qwen3_base_q4_k_m": {
+      "model_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "fp16_label": "Qwen 3B base (FP16)",
+      "tasks": {
+        "code_generation": {
+          "n": 242,
+          "pass@1": 0.7438,
+          "compile_rate": 1.0
+        },
+        "bug_detection": {
+          "n": 100,
+          "f1": 0.547,
+          "accuracy": 0.4646
+        },
+        "code_completion": {
+          "n": 83,
+          "exact_match_rate": 0.3253,
+          "edit_similarity_mean": 0.6893
+        }
+      }
+    },
+    "qwen15_sft_v3_q4_k_m": {
+      "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct + SFT v3 checkpoint-968",
+      "fp16_label": "Qwen 1.5B SFT v3 (FP16)",
+      "tasks": {
+        "code_refactoring": {
+          "n": 60,
+          "pass@1": 0.9833,
+          "compile_rate": 1.0
+        },
+        "code_explanation": {
+          "n": 100,
+          "rouge_l_mean": 0.2092,
+          "headings_ok_rate": 0.98
+        },
+        "unit_test_generation": {
+          "n": 85,
+          "valid_suite_rate": 0.5412,
+          "valid_and_kill_all_rate": 0.4824,
+          "mutation_kill_rate_mean": 0.9286,
+          "syntax_ok_rate": 0.9882
+        }
+      }
+    }
+  }
+}

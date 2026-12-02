@@ -121,6 +121,33 @@ python quantization/scripts/smoke_test_ollama.py `
 The script prints the response and Ollama timing fields (`eval_count`,
 `eval_duration`, tokens/s). Run it once per model before connecting the backend.
 
+## Full Q4 evaluation (Kaggle T4)
+
+The full 670-example evaluation runs in
+[`kaggle/qwen_gguf_eval/`](kaggle/qwen_gguf_eval/). It attaches the private
+benchmark dataset and the custom 1.5B GGUF kernel output, downloads the official
+Qwen 3B Q4_K_M GGUF, and uses `llama-cpp-python` with the same prompts, private
+tests and embedded sandbox as the FP16 runs.
+
+```powershell
+kaggle kernels push -p research/01_benchmark/current/quantization/kaggle/qwen_gguf_eval
+kaggle kernels status merouanefaik/qwen-gguf-q4-eval
+kaggle kernels output merouanefaik/qwen-gguf-q4-eval -p .\qwen_gguf_eval_out
+```
+
+The run writes `results/quantization/quantization_summary.json` and `.csv`, plus
+per-task JSONL and a ZIP with a SHA256 sidecar. The public repository keeps only
+the notebook, scripts and small reports; GGUF files stay on Kaggle or the local
+drive.
+
+To compare the measured Q4 metrics with the FP16 reference:
+
+```powershell
+python scripts/augment_summary.py <downloaded>/results/quantization/quantization_summary.json
+python scripts/compare_q4_fp16.py <downloaded>/results/quantization/quantization_summary_augmented.json
+python scripts/build_quantized_report.py <downloaded>/results/quantization/quantization_summary_augmented.json
+```
+
 ## Evaluation plan
 
 After the GGUF files exist:
