@@ -104,6 +104,9 @@ faits. Reste, dans l'ordre du CDC et compatible avec la contrainte Kaggle-only :
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 `research/01_benchmark/current/final_report.md`.
 
+Le kit de quantization Ollama (profil CPU 2 modèles) est dans
+`research/01_benchmark/current/quantization/`.
+
 > Règle : toute étape GPU = notebook Kaggle. Local = données + merge + rapport.
 
 ## 7. État actuel

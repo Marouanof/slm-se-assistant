@@ -1,0 +1,15 @@
+{
+  "id": "merouanefaik/qwen15-sft-v3-gguf",
+  "title": "Qwen15 SFT v3 GGUF",
+  "code_file": "qwen15-sft-v3-gguf.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [
+    "merouanefaik/qwen15-sft-v3"
+  ]
+}
