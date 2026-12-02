@@ -32,9 +32,10 @@ Pipeline:
 4. quantize to **Q4_K_M** and **Q8_0**;
 5. write sizes and SHA256 in `quantization_manifest.json`.
 
-No GPU is required. The F16 intermediate and the merged HF model are deleted
-after quantization so the Kaggle output only contains the two GGUF files and the
-manifest.
+The build runs on Kaggle with a T4 when available. The merge can use the GPU;
+the GGUF conversion and quantization remain CPU-bound. The F16 intermediate and
+the merged HF model are deleted after quantization so the Kaggle output only
+contains the two GGUF files and the manifest.
 
 **Do not commit the GGUF files to GitHub.**
 """))
@@ -125,7 +126,7 @@ print("base:", BASE_DIR)
 print("files:", len(list(BASE_DIR.rglob("*"))))
 """))
 
-cells.append(code("""# ---- Merge the adapter into the base model (CPU, FP32) ----
+cells.append(code("""# ---- Merge the adapter into the base model (GPU when available) ----
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from peft import PeftModel
@@ -134,15 +135,19 @@ if MERGED_DIR.exists():
     shutil.rmtree(MERGED_DIR)
 MERGED_DIR.mkdir(parents=True, exist_ok=True)
 
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DTYPE = torch.float16 if DEVICE == "cuda" else torch.float32
+print("merge device:", DEVICE, "dtype:", DTYPE)
+
 tokenizer = AutoTokenizer.from_pretrained(ADAPTER_SOURCE, trust_remote_code=False)
 base = AutoModelForCausalLM.from_pretrained(
     BASE_DIR,
-    torch_dtype=torch.float32,
-    device_map="cpu",
+    torch_dtype=DTYPE,
+    device_map=DEVICE,
     trust_remote_code=False,
     low_cpu_mem_usage=True,
 )
-model = PeftModel.from_pretrained(base, ADAPTER_SOURCE, torch_dtype=torch.float32)
+model = PeftModel.from_pretrained(base, ADAPTER_SOURCE, torch_dtype=DTYPE)
 model = model.merge_and_unload()
 model.eval()
 
