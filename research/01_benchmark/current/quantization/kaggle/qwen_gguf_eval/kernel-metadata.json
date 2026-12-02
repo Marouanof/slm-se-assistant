@@ -1,0 +1,17 @@
+{
+  "id": "merouanefaik/qwen-gguf-q4-eval",
+  "title": "Qwen GGUF Q4 Eval",
+  "code_file": "qwen-gguf-eval.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "merouanefaik/slm-benchmark-baseline"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [
+    "merouanefaik/qwen15-sft-v3-gguf"
+  ]
+}
