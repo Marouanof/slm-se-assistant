@@ -103,9 +103,11 @@ Kaggle-only :
    cache/batching et mesures complètes de latence, throughput, mémoire et coût
    par tâche. L'audit et le pilote sont dans
    `research/01_benchmark/current/optimization/`.
-2. **Métriques manquantes** : pass@k, couverture des branches et couverture hors
-   tests unitaires, qualité de code, énergie si mesurable. La sécurité est
-   partiellement couverte par un smoke test, pas par un audit complet.
+2. **Métriques manquantes** : pass@k ciblé (`code_generation` et
+   `code_refactoring`, k=5) en cours sur Kaggle T4 ; couverture des branches et
+   couverture hors tests unitaires, qualité de code, énergie si mesurable. La
+   sécurité est partiellement couverte par un smoke test, pas par un audit
+   complet.
 3. **Rapport final consolidé** et **démo ≤ 5 min** des étapes SLM.
 
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
@@ -114,7 +116,8 @@ Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 sécurité dans `research/01_benchmark/current/security/security_report.md`.
 
 Le kit de quantization Ollama (profil CPU 2 modèles) et le rapport Q4_K_M sont
-dans `research/01_benchmark/current/quantization/`.
+dans `research/01_benchmark/current/quantization/`. Le pass@k ciblé et son
+kernel Kaggle sont dans `research/01_benchmark/current/passk/`.
 
 > Règle : toute étape GPU = notebook Kaggle. Local = données + merge + rapport.
 
