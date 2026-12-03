@@ -5,8 +5,8 @@ prompts, private tests and isolated execution sandbox as the FP16 runs.
 `670/670` examples completed, `0` errors, `0` truncated inputs.
 **Deployment target:** Ollama on the CPU-only laptop
 (AMD Ryzen 3 3250U, 2 cores / 4 threads, 18 GB RAM, no NVIDIA CUDA).
-**Verdict:** Q4_K_M is within noise of FP16 on all six tasks. The routing is
-unchanged.
+**Verdict:** Q4_K_M is within noise of FP16 on all six tasks. The laptop routing
+is unchanged.
 
 Q4_K_M is the deployment quantization. This is the **CPU laptop profile**, not
 the quality-optimal benchmark routing: the benchmark default still uses Phi-4
@@ -100,7 +100,7 @@ T4 GPU, batch size 1. These are not laptop numbers.
 ## Verdict
 
 - **Accepted for deployment.** Q4_K_M is within noise of FP16 on all six tasks;
-  no routing change is justified by these deltas.
+  no laptop routing change is justified by these deltas.
 - Negative primary deltas are small and mixed:
   `code_generation` `-0.0083` (2 examples) and `code_completion`
   `-0.0241` (2 examples).
