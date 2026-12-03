@@ -70,7 +70,11 @@ Unit-test line coverage is measured separately in
 [`unit_test_coverage_report.md`](unit_test_coverage_report.md). Q4_K_M has
 `48/85` valid suites vs `46/85` for FP16 and `98.5%` mean line coverage on
 valid suites vs `97.6%`. Aggregate mutation kill is slightly lower (`90.8%`,
-`99/109`, vs `92.9%`, `104/112`), so this is not a uniform quality win.
+`99/109`, vs `92.9%`, `104/112`), so this is not a uniform quality win. The
+opt-in branch pass is limited to `7/48` Q4 valid suites with branch arcs:
+`26/32` branches covered (`81.25%`); this is a small-denominator diagnostic, not
+a model-level branch score. Machine-readable result:
+[`unit_test_branch_coverage.json`](unit_test_branch_coverage.json).
 
 The security smoke test is in
 [`../security/security_report.md`](../security/security_report.md). Both Q4_K_M

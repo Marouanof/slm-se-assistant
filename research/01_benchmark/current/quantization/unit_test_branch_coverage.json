@@ -1,0 +1,23 @@
+{
+  "qwen15_sft_v3_q4": {
+    "n": 85,
+    "valid_suites": 48,
+    "valid_suite_rate": 0.5647,
+    "coverage_measured": 48,
+    "coverage_mean_valid": 98.4894,
+    "coverage_median_valid": 100.0,
+    "coverage_mean_all": 55.6175,
+    "full_coverage_suites": 45,
+    "mutants_total_valid": 109,
+    "mutants_killed_valid": 99,
+    "mutation_kill_rate_aggregate": 0.9083,
+    "branch_coverage_measured": 7,
+    "branch_coverage_mean_valid": 80.3571,
+    "branch_coverage_median_valid": 100.0,
+    "branch_coverage_mean_all": 6.6176,
+    "branch_full_suites": 4,
+    "branches_total_valid": 32,
+    "branches_covered_valid": 26,
+    "branch_coverage_aggregate": 81.25
+  }
+}

@@ -2,13 +2,13 @@
 
 **Status: baseline, SFT v2/v3, six-task execution evaluation, the Q4_K_M
 GGUF deployment evaluation and targeted pass@k are complete, including the
-Phi-4-mini SFT v3 run. Unit-test line coverage, a security smoke evaluation, a
+Phi-4-mini SFT v3 run. Unit-test line and branch coverage, a security smoke evaluation, a
 prompt/token audit, a pilot prompt A/B, a guarded standalone CPU demo, a local
 TTFT/throughput/memory profile and a static code-quality profile of the Q4
 outputs are done. No canonical prompt was adopted from the pilot. Reference-aware
-or linter-based code quality, branch/non-unit coverage, KV-cache/batching,
-energy and the final app-integrated demo are not yet done.** This report does
-not claim those missing deliverables.
+or linter-based code quality, branch coverage outside unit tests,
+KV-cache/batching, energy and the final app-integrated demo are not yet done.**
+This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
 aggregation, sandbox replay and writing. The private benchmark tests and hidden
@@ -214,6 +214,15 @@ Q4_K_M has `48/85` valid suites vs `46/85` for FP16 and `98.5%` mean line
 coverage on valid suites vs `97.6%`, but aggregate mutation kill is slightly
 lower (`90.8%`, `99/109`, vs `92.9%`, `104/112`). This is not a uniform quality
 win; the valid+kill-all rate is the primary metric and improves by `+2/85`.
+
+An opt-in branch-coverage pass on the same Q4_K_M suites found branch arcs in
+only `7/48` valid suites: `26/32` branches covered (`81.25%` aggregate,
+`80.4%` mean on the measured subset, four suites fully covered). The three
+partial suites are `mbpp_plus__113`, `129` and `244`, the same problems with
+line-coverage gaps. Line coverage is therefore optimistic for branch behaviour,
+but the branch denominator is too small to change routing; mutation kill and
+valid-suite rate remain primary. Full method and per-problem table:
+[`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md).
 
 ### Static code-quality profile (Q4_K_M)
 
@@ -499,7 +508,7 @@ the three adapters.
 
 Completed since the previous report: Q4_K_M GGUF deployment and the FP16 vs
 Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`),
-unit-test line coverage for FP16 vs Q4_K_M
+unit-test line coverage for FP16 vs Q4_K_M and a Q4_K_M branch pass
 (`quantization/unit_test_coverage_report.md`), a static plus 10-prompt
 security smoke evaluation (`security/security_report.md`), and a prompt/token
 audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
@@ -521,9 +530,10 @@ audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
 2. **Metrics**: targeted pass@k is done for `code_generation` and
    `code_refactoring` (`passk/passk_summary.md`), but it is not global. A static
    AST code-quality profile is done (`quality/README.md`), but it is descriptive
-   only: reference-aware/linter-based quality, branch coverage, coverage outside
-   unit tests and energy are still missing. Unit-test line coverage and a small
-   security smoke test are partially covered; neither is a full deliverable.
+   only: reference-aware/linter-based quality, branch coverage outside unit
+   tests and energy are still missing. Unit-test line and branch coverage are
+   done; the branch result is limited to `7/48` valid suites with branch arcs.
+   A security smoke test is partial, not a full audit.
 3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
    (`demo/README.md`): the default path took about 70 s of model time and left
    at least 7.69 GiB of available physical RAM. The final demo integrated with
