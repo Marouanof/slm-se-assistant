@@ -4,9 +4,10 @@ This repository contains the SLM part of the project: the six-task benchmark,
 prompts, Kaggle notebooks, SFT v3 reports and the final routing recommendation.
 Backend, frontend, infrastructure, agents and DevOps are outside this scope.
 
-**Current version: SFT v3 (2026-12-02).** The current reports and notebook
-sources are under [`research/01_benchmark/current/`](research/01_benchmark/current/).
-That directory is the canonical source of truth.
+**Current version: SFT v3 (2026-12-02; CPU demo added 2026-12-03).** The
+current reports and notebook sources are under
+[`research/01_benchmark/current/`](research/01_benchmark/current/). That
+directory is the canonical source of truth.
 
 ## Current routing
 
@@ -34,13 +35,14 @@ generation, unit tests and completion.
 - [Seven-model comparison](research/01_benchmark/current/comparison_sft_v3_all_models.md)
 - [SFT v3 data card](research/01_benchmark/current/sft_v3_data_card.md)
 - [Ollama quantization package](research/01_benchmark/current/quantization/README.md)
+- [Guarded 5-minute CPU demo](research/01_benchmark/current/demo/README.md)
 - [SLM scope and CDC status](SLM_SCOPE.md)
 
 ## Repository layout
 
 ```text
 research/01_benchmark/
-  current/            Current SFT v3 reports, metrics, notebooks and Ollama quantization
+  current/            Current SFT v3 reports, metrics, notebooks, quantization and demo
   harness/            Prompts, data preparation, sandbox and aggregation
   results/            Small baseline result artefacts
   kaggle_runs/        Baseline Kaggle notebooks
@@ -85,7 +87,8 @@ small-gap rankings.
 
 ## Status
 
-SFT v3 training and six-task evaluation are complete. Quantization, GGUF,
-pass@k, coverage, security, quality, energy and the demo are not yet delivered.
-The CDC deadline is 01/01/2027. See `SLM_SCOPE.md` and the final report for the
-remaining gaps.
+SFT v3 training, six-task evaluation, Q4_K_M quantization, targeted pass@k,
+unit-test coverage, the security smoke test and a guarded CPU demo are
+complete. Code quality, branch coverage outside unit tests, energy, a larger
+prompt A/B and the final app-integrated demo remain. The CDC deadline is
+01/01/2027. See `SLM_SCOPE.md` and the final report for the remaining gaps.

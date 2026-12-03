@@ -110,7 +110,16 @@ Kaggle-only :
    `code_generation` (191/242) et `0,9833` sur `code_refactoring` (59/60), sans
    pass@k global. La sécurité est partiellement couverte par un smoke test, pas
    par un audit complet.
-3. **Rapport final consolidé** et **démo ≤ 5 min** des étapes SLM.
+3. **Rapport final consolidé** : fait. **Démo ≤ 5 min** : le kit SLM autonome
+   est fait et a été exécuté sur le laptop ; la démo finale intégrée à l'app de
+   l'équipe reste à faire.
+
+Le kit de démo est dans `research/01_benchmark/current/demo/`. Le chemin par
+défaut (tests unitaires, refactoring, génération de code) a pris environ 70 s
+de temps modèle, avec au moins 7,69 GiB de RAM physique libre. C'est une démo
+de vivacité/exploitabilité, pas un benchmark : le refactoring 1.5B expose un
+comportement conservateur (parfois aucun changement réel) et les sorties ne
+sont pas exécutées par le script.
 
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 `research/01_benchmark/current/final_report.md`. La couverture est dans
@@ -118,7 +127,8 @@ Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 sécurité dans `research/01_benchmark/current/security/security_report.md`.
 
 Le kit de quantization Ollama (profil CPU 2 modèles) et le rapport Q4_K_M sont
-dans `research/01_benchmark/current/quantization/`. Le pass@k ciblé, ses
+dans `research/01_benchmark/current/quantization/`. Le kit de démo et son
+runbook sont dans `research/01_benchmark/current/demo/`. Le pass@k ciblé, ses
 résultats et son kernel Kaggle sont dans
 `research/01_benchmark/current/passk/`.
 
