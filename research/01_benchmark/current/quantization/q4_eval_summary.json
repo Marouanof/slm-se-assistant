@@ -1,0 +1,127 @@
+{
+  "mode": "full",
+  "results_mode_dir": "quantization",
+  "created_utc": "2026-12-03T00:13:18.936759+00:00",
+  "profiles": [
+    {
+      "profile": "qwen3_base_q4_k_m",
+      "model_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "short": "qwen2.5-coder-3b-q4km",
+      "model_dir": "qwen3_gguf",
+      "gguf_path": "/kaggle/working/gguf/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+      "quantization": "Q4_K_M",
+      "deployment_role": "base",
+      "tasks": [
+        "code_generation",
+        "bug_detection",
+        "code_completion"
+      ],
+      "run_dir": "/kaggle/working/results/quantization/qwen3_gguf/qwen3_gguf_full_20261202-235750_327d39512305_dc52a828",
+      "metrics": {
+        "code_generation": {
+          "n": 242,
+          "errors": 0,
+          "latency_s_mean": 1.5743,
+          "tokens_per_s_mean": 80.6938,
+          "input_tokens_mean": 180.5702,
+          "output_tokens_mean": 127.1942,
+          "input_truncated": 0,
+          "pass@1": 0.7355,
+          "n_passed": 178,
+          "compile_rate": 0.9959,
+          "n_compile_ok": 241
+        },
+        "bug_detection": {
+          "n": 100,
+          "errors": 0,
+          "latency_s_mean": 0.9711,
+          "tokens_per_s_mean": 64.5826,
+          "input_tokens_mean": 674.35,
+          "output_tokens_mean": 62.12,
+          "input_truncated": 0,
+          "tp": 32,
+          "fp": 32,
+          "tn": 17,
+          "fn": 18,
+          "precision": 0.5,
+          "recall": 0.64,
+          "f1": 0.5614,
+          "accuracy": 0.4949,
+          "parse_rate": 0.99
+        },
+        "code_completion": {
+          "n": 83,
+          "errors": 0,
+          "latency_s_mean": 0.1994,
+          "tokens_per_s_mean": 69.9749,
+          "input_tokens_mean": 130.2289,
+          "output_tokens_mean": 14.6265,
+          "input_truncated": 0,
+          "exact_match_rate": 0.3012,
+          "n_exact_match": 25,
+          "edit_similarity_mean": 0.6736
+        }
+      }
+    },
+    {
+      "profile": "qwen15_sft_v3_q4_k_m",
+      "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "short": "qwen2.5-coder-1.5b-sft-v3-q4km",
+      "model_dir": "qwen15_gguf",
+      "gguf_path": "/kaggle/input/notebooks/merouanefaik/qwen15-sft-v3-gguf/gguf/qwen15-sft-v3-q4_k_m.gguf",
+      "quantization": "Q4_K_M",
+      "deployment_role": "sft-v3",
+      "tasks": [
+        "code_refactoring",
+        "code_explanation",
+        "unit_test_generation"
+      ],
+      "run_dir": "/kaggle/working/results/quantization/qwen15_gguf/qwen15_gguf_full_20261203-000828_327d39512305_79266ec6",
+      "metrics": {
+        "code_refactoring": {
+          "n": 60,
+          "errors": 0,
+          "latency_s_mean": 0.6089,
+          "tokens_per_s_mean": 132.396,
+          "input_tokens_mean": 202.9,
+          "output_tokens_mean": 80.0667,
+          "input_truncated": 0,
+          "pass@1": 0.9833,
+          "n_passed": 59,
+          "compile_rate": 1.0,
+          "n_compile_ok": 60,
+          "changed_rate": 1.0
+        },
+        "code_explanation": {
+          "n": 100,
+          "errors": 0,
+          "latency_s_mean": 0.5122,
+          "tokens_per_s_mean": 125.8394,
+          "input_tokens_mean": 273.73,
+          "output_tokens_mean": 64.97,
+          "input_truncated": 0,
+          "rouge_l_mean": 0.2123,
+          "headings_ok_rate": 1.0,
+          "n_headings_ok": 100
+        },
+        "unit_test_generation": {
+          "n": 85,
+          "errors": 0,
+          "latency_s_mean": 0.7518,
+          "tokens_per_s_mean": 124.932,
+          "input_tokens_mean": 222.6941,
+          "output_tokens_mean": 94.1882,
+          "input_truncated": 0,
+          "valid_suite_rate": 0.5647,
+          "n_valid_suite": 48,
+          "valid_and_kill_all_rate": 0.5059,
+          "n_valid_and_kill_all": 43,
+          "mutation_kill_rate_mean": 0.9627,
+          "syntax_ok_rate": 0.9882,
+          "n_syntax_ok": 84,
+          "n_tests_mean": 1.0
+        }
+      }
+    }
+  ]
+}

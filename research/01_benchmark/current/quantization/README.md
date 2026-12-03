@@ -1,8 +1,12 @@
 # Quantization for Ollama deployment
 
 **Status:** both deployment models are imported in Ollama and pass a CPU smoke
-test. See [`smoke_test_results.md`](smoke_test_results.md). The full quantized
-benchmark is still pending. Future Kaggle runs use a T4.
+test. See [`smoke_test_results.md`](smoke_test_results.md). The full 670-example
+Q4_K_M evaluation is complete on Kaggle T4: see
+[`quantized_report.md`](quantized_report.md). Q8_0 for the custom 1.5B SFT v3
+was generated on Kaggle but is not fully downloaded or evaluated; no Q8_0
+metrics are claimed.
+
 **Target:** Ollama on a CPU-only laptop (AMD Ryzen 3 3250U, 2 cores / 4 threads,
 18 GB RAM, no NVIDIA CUDA). The quantization build runs on Kaggle with a T4;
 the deployment target is still the CPU-only laptop.
@@ -25,8 +29,9 @@ two-model profile is:
 | `code_explanation` | Qwen2.5-Coder-1.5B SFT v3 | Q4_K_M |
 | `unit_test_generation` | Qwen2.5-Coder-1.5B SFT v3 | Q4_K_M |
 
-Q8_0 is produced for the custom SFT model as a quality reference. It is not the
-recommended deployment variant on this CPU.
+Q8_0 was produced for the custom SFT model as a quality reference, but it was
+not fully downloaded or evaluated in the full run. It is not the recommended
+deployment variant on this CPU, and no Q8_0 quality or latency claims are made.
 
 ## Why these two models
 
@@ -37,8 +42,29 @@ recommended deployment variant on this CPU.
   explanation (0.2092) and unit tests (0.5412). Phi-4 SFT v3's explanation gain
   is not statistically robust, and the 3B SFT unit-test gain is not worth a
   third model on this hardware.
-- Q4_K_M is the best size/quality trade-off for CPU inference. Q8_0 is too slow
-  for this laptop.
+- Q4_K_M is the best size/quality trade-off for CPU inference. Q8_0 is not
+  recommended for this laptop and was not benchmarked.
+
+## Measured Q4_K_M results
+
+The full run used the same prompts, private tests and `sandbox_subprocess` as the
+FP16 benchmark. All `670/670` examples completed with `0` errors and `0`
+truncated inputs. The table shows the deployment Q4_K_M values and the delta
+versus FP16; the detailed report is
+[`quantized_report.md`](quantized_report.md).
+
+| Task | Metric | Q4_K_M | FP16 | Delta |
+|---|---|---:|---:|---:|
+| `code_generation` | pass@1 | 0.7355 | 0.7438 | -0.0083 |
+| `bug_detection` | F1 | 0.5614 | 0.5470 | +0.0144 |
+| `code_completion` | exact_match | 0.3012 | 0.3253 | -0.0241 |
+| `code_refactoring` | pass@1 | 0.9833 | 0.9833 | 0.0000 |
+| `code_explanation` | ROUGE-L | 0.2123 | 0.2092 | +0.0031 |
+| `unit_test_generation` | valid + kill all | 0.5059 | 0.4824 | +0.0235 |
+
+Q4_K_M is accepted for deployment because the deltas are small and mixed, not
+because every task improved. The negative deltas are two examples each. The 3B
+file is the official HF Q4_K_M, not a byte-identical copy of the Ollama tag.
 
 ## Qwen 3B base
 
@@ -161,6 +187,11 @@ After the GGUF files exist:
 4. Document any template or tokenizer mismatch. Do not claim exact parity if
    the Ollama template differs.
 
+Steps 2 and 3 are complete for Q4_K_M on Kaggle T4; see
+[`quantized_report.md`](quantized_report.md). Q8_0 remains unevaluated. Step 4
+is documented in the report: the 3B file is the official HF Q4_K_M, not a
+byte-identical copy of the Ollama tag.
+
 ## Artifact policy
 
 Do **not** commit GGUF files, merged models or Kaggle ZIPs to GitHub. Keep them
@@ -172,7 +203,8 @@ keeps notebook sources, Modelfiles, manifests and small evaluation reports.
 - The laptop has 2 CPU cores. Expect roughly 35–100 s per 512-token response
   for 1.5B Q4 and 1.5–4 min for 3B Q4. Measure before promising latency.
 - Only one request at a time is realistic. This is not a multi-user deployment.
-- Q4 quantization can change outputs. The smoke test and the FP16 comparison
-  must be run before claiming the quantized model is equivalent.
+- Q4 quantization can change outputs. The Q4 smoke test and the FP16 comparison
+  are done; see [`quantized_report.md`](quantized_report.md). They show small,
+  mixed deltas, not exact equivalence.
 - The official Ollama 3B tag may not be byte-identical to the HF checkpoint used
   in the benchmark. Validate it, or build the exact GGUF.

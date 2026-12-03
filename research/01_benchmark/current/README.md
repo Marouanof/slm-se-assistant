@@ -60,8 +60,21 @@ a CPU-only laptop with the two-model profile:
 - Qwen2.5-Coder-3B base Q4_K_M for code generation, bug detection and completion;
 - Qwen2.5-Coder-1.5B SFT v3 Q4_K_M for refactoring, explanation and unit tests.
 
-The custom 1.5B SFT v3 GGUF is built on Kaggle from `checkpoint-968`; the 3B
-base uses the official Ollama tag. GGUF files are not committed to Git.
+This is the laptop profile, not the quality-optimal benchmark default. The
+benchmark default in `final_report.md` still uses Phi-4 base for completion and
+the 3B SFT adapter for unit tests.
+
+The custom 1.5B SFT v3 GGUF is built on Kaggle from `checkpoint-968`; the laptop
+3B base uses the official Ollama tag. The Q4 evaluation used the official HF
+Q4_K_M GGUF, which is not claimed to be byte-identical to the Ollama tag. GGUF
+files are not committed to Git.
+
+The full 670-example Q4_K_M evaluation is complete on Kaggle T4 and is within
+noise of FP16 on all six tasks: see
+[`quantization/quantized_report.md`](quantization/quantized_report.md). The
+only negative primary deltas are `code_generation` `-0.0083` and
+`code_completion` `-0.0241` (two examples each); `bug_detection`, explanation
+and unit tests are equal or slightly better. Q8_0 was not evaluated.
 
 ## Evaluation caveats
 

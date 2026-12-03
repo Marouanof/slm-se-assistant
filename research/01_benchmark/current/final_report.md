@@ -1,9 +1,9 @@
 # SLM software-engineering benchmark — evaluation report
 
-**Status: baseline, SFT v2/v3 and six-task execution evaluation complete,
-including the Phi-4-mini SFT v3 run. Quantization, GGUF, pass@k, coverage,
-security, quality, energy and the demo are not yet done.** This report does not
-claim those missing deliverables.
+**Status: baseline, SFT v2/v3, six-task execution evaluation and the Q4_K_M
+GGUF deployment evaluation are complete, including the Phi-4-mini SFT v3 run.
+Pass@k, coverage, security, quality, energy and the demo are not yet done.**
+This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
 aggregation, sandbox replay and writing. The private benchmark tests and hidden
@@ -151,6 +151,32 @@ Phi-4 base wins exact match; Phi-4 SFT v3 ties its v2 on exact match (one
 example below base) and has slightly higher edit similarity. The 3B SFT has
 better edit similarity than the 3B base but does not beat Phi-4 base.
 
+### Quantized deployment (Q4_K_M, 670 examples)
+
+The deployment profile was evaluated with the same prompts, private tests and
+sandbox on Kaggle T4: Qwen 3B base Q4_K_M for generation/bug/completion and Qwen
+1.5B SFT v3 Q4_K_M for refactoring/explanation/unit tests. All `670/670`
+examples completed with `0` errors and `0` truncated inputs.
+
+| task | metric | FP16 | Q4_K_M | delta |
+|---|---|---:|---:|---:|
+| `code_generation` | pass@1 | 0.7438 | 0.7355 | -0.0083 |
+| `bug_detection` | F1 | 0.5470 | 0.5614 | +0.0144 |
+| `code_completion` | exact match | 0.3253 | 0.3012 | -0.0241 |
+| `code_refactoring` | pass@1 | 0.9833 | 0.9833 | 0.0000 |
+| `code_explanation` | ROUGE-L | 0.2092 | 0.2123 | +0.0031 |
+| `unit_test_generation` | valid + kill all | 0.4824 | 0.5059 | +0.0235 |
+
+Q4_K_M is within noise of FP16. The only negative primary deltas are
+`code_generation` and `code_completion` (two examples each); bug detection,
+explanation and unit tests are equal or slightly better. The routing is
+unchanged. This is the **laptop deployment profile**, not the quality-optimal
+benchmark routing in section 4: the benchmark default still uses Phi-4 base for
+completion and the 3B SFT adapter for unit tests. Full report:
+[`quantization/quantized_report.md`](quantization/quantized_report.md).
+Q8_0 was not evaluated. The 3B file is the official HF Q4_K_M, not a
+byte-identical copy of the Ollama tag.
+
 ## 4. Routing
 
 Selected model per task (numeric best unless noted; cost/robustness tie-break):
@@ -272,25 +298,33 @@ the three adapters.
 - Phi-4 v3 eval ZIP SHA256:
   `d8715eedf23d57cff927b89fa2f41a2f27b5ce4b7bf7bb9be17f8fc0e4f7442e`
   (104,728 bytes, 14 internal checksums).
+- Q4_K_M deployment eval ZIP SHA256:
+  `51a3427dc5552fd78042e6cd9681763ff45467d6a75ed89ddbd4a2b5d0060ea3`
+  (114,413 bytes, 18 internal checksums). The run used
+  `merouanefaik/qwen-gguf-q4-eval`, version 3.
 - Kaggle kernels: `merouanefaik/qwen15-sft-v3`,
   `qwen15-sft-v3-eval`, `qwen3-sft-v3`, `qwen3-sft-v3-eval`, `phi4-sft-v3`,
-  `phi4-sft-v3-eval`.
+  `phi4-sft-v3-eval`, `qwen-gguf-q4-eval`.
 - Detailed reports: `qwen_v3_findings.md`, `qwen3_sft_v3_findings.md`,
   `qwen3_base_findings.md`, `phi4_sft_v3_findings.md`,
   `comparison_sft_v3_all_models.md`, `execution_eval_results.md`,
-  `sft_v3_data_card.md`; machine-readable metrics in `metrics/*_v3_metrics.json`.
+  `sft_v3_data_card.md`, `quantization/quantized_report.md`; machine-readable
+  metrics in `metrics/*_v3_metrics.json` and
+  `quantization/q4_eval_summary.json`.
 - Private tests and benchmark datasets stay out of git.
 
 ## 8. CDC gaps (not yet delivered)
 
-1. **Quantization + weights**: INT8/INT4 quantized adapters/merged models and
-   GGUF; FP16 vs quantized ablation. Not done.
-2. **Token/prompt optimization**: optimized prompts, reduced context, KV cache,
+Completed since the previous report: Q4_K_M GGUF deployment and the FP16 vs
+Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`).
+Q8_0 was not evaluated.
+
+1. **Token/prompt optimization**: optimized prompts, reduced context, KV cache,
    batching, latency/throughput/memory and cost per task. Not done.
-3. **Metrics**: pass@k beyond pass@1, test coverage, security (prompt injection,
+2. **Metrics**: pass@k beyond pass@1, test coverage, security (prompt injection,
    dangerous-code refusal, secret leakage), code-quality metrics, energy. Not
    done.
-4. **Final demo ≤ 5 min** of the SLM steps. Not done.
+3. **Final demo ≤ 5 min** of the SLM steps. Not done.
 
 These are required for the full CDC deliverable and must not be inferred from
 the current results.

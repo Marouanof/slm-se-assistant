@@ -1,0 +1,158 @@
+# Quantized deployment evaluation - Q4_K_M
+
+**Status:** full 670-example evaluation completed on Kaggle T4 with the same
+prompts, private tests and isolated execution sandbox as the FP16 runs.
+`670/670` examples completed, `0` errors, `0` truncated inputs.
+**Deployment target:** Ollama on the CPU-only laptop
+(AMD Ryzen 3 3250U, 2 cores / 4 threads, 18 GB RAM, no NVIDIA CUDA).
+**Verdict:** Q4_K_M is within noise of FP16 on all six tasks. The routing is
+unchanged.
+
+Q4_K_M is the deployment quantization. This is the **CPU laptop profile**, not
+the quality-optimal benchmark routing: the benchmark default still uses Phi-4
+base for completion and the 3B SFT adapter for unit tests. Q8_0 for the custom
+1.5B SFT v3 was generated on Kaggle as an optional quality reference, but it was
+**not fully** downloaded or evaluated here; no Q8_0 metrics are claimed. The T4
+numbers below measure quality and GPU throughput, not laptop latency.
+
+## Deployment profile
+
+| Task | Model | Quantization |
+|---|---|---|
+| `code_generation` | Qwen2.5-Coder-3B-Instruct | Q4_K_M |
+| `bug_detection` | Qwen2.5-Coder-3B-Instruct | Q4_K_M |
+| `code_completion` | Qwen2.5-Coder-3B-Instruct | Q4_K_M |
+| `code_refactoring` | Qwen2.5-Coder-1.5B-Instruct + SFT v3 `checkpoint-968` | Q4_K_M |
+| `code_explanation` | Qwen2.5-Coder-1.5B-Instruct + SFT v3 `checkpoint-968` | Q4_K_M |
+| `unit_test_generation` | Qwen2.5-Coder-1.5B-Instruct + SFT v3 `checkpoint-968` | Q4_K_M |
+
+## Artifacts
+
+| Profile | GGUF | Size | SHA256 |
+|---|---|---:|---|
+| `qwen3_base_q4_k_m` | `qwen2.5-coder-3b-instruct-q4_k_m.gguf` | 1.960 GiB | `724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7` |
+| `qwen15_sft_v3_q4_k_m` | `qwen15-sft-v3-q4_k_m.gguf` | 0.918 GiB | `929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f` |
+
+- The 3B file is the official
+  `Qwen/Qwen2.5-Coder-3B-Instruct-GGUF` Q4_K_M. The Ollama tag is the same model
+  family but may not be byte-identical; this report does not claim exact Ollama
+  parity.
+- The 1.5B file is the project's custom SFT v3 `checkpoint-968` Q4_K_M GGUF. Its
+  SHA256 matches the quantization manifest.
+
+## FP16 vs Q4_K_M
+
+Delta = Q4_K_M - FP16. FP16 values are the full execution-based benchmark from
+`../execution_eval_results.md` and `../comparison_sft_v3_all_models.md`.
+
+### Qwen 3B base (FP16) -> Q4_K_M
+
+| Task | Metric | FP16 | Q4_K_M | Delta |
+|---|---|---:|---:|---:|
+| `code_generation` | pass@1 | 0.7438 | 0.7355 | -0.0083 |
+| `code_generation` | compile_rate | 1.0000 | 0.9959 | -0.0041 |
+| `bug_detection` | F1 | 0.5470 | 0.5614 | +0.0144 |
+| `bug_detection` | accuracy | 0.4646 | 0.4949 | +0.0303 |
+| `code_completion` | exact_match_rate | 0.3253 | 0.3012 | -0.0241 |
+| `code_completion` | edit_similarity_mean | 0.6893 | 0.6736 | -0.0157 |
+
+### Qwen 1.5B SFT v3 (FP16) -> Q4_K_M
+
+| Task | Metric | FP16 | Q4_K_M | Delta |
+|---|---|---:|---:|---:|
+| `code_refactoring` | pass@1 | 0.9833 | 0.9833 | 0.0000 |
+| `code_refactoring` | compile_rate | 1.0000 | 1.0000 | 0.0000 |
+| `code_explanation` | ROUGE-L | 0.2092 | 0.2123 | +0.0031 |
+| `code_explanation` | headings_ok_rate | 0.9800 | 1.0000 | +0.0200 |
+| `unit_test_generation` | valid_suite_rate | 0.5412 | 0.5647 | +0.0235 |
+| `unit_test_generation` | valid_and_kill_all_rate | 0.4824 | 0.5059 | +0.0235 |
+| `unit_test_generation` | mutation_kill_rate_mean | 0.9286 | 0.9627 | +0.0341 |
+| `unit_test_generation` | syntax_ok_rate | 0.9882 | 0.9882 | 0.0000 |
+
+## Measured counts
+
+| Profile | Task | n | Errors | Passed | Compile OK | Valid suites | Valid + kill all | Syntax OK | Exact match |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `qwen3_base_q4_k_m` | `code_generation` | 242 | 0 | 178 | 241 | n/a | n/a | n/a | n/a |
+| `qwen3_base_q4_k_m` | `bug_detection` | 100 | 0 | n/a | n/a | n/a | n/a | n/a | n/a |
+| `qwen3_base_q4_k_m` | `code_completion` | 83 | 0 | n/a | n/a | n/a | n/a | n/a | 25 |
+| `qwen15_sft_v3_q4_k_m` | `code_refactoring` | 60 | 0 | 59 | 60 | n/a | n/a | n/a | n/a |
+| `qwen15_sft_v3_q4_k_m` | `code_explanation` | 100 | 0 | n/a | n/a | n/a | n/a | n/a | n/a |
+| `qwen15_sft_v3_q4_k_m` | `unit_test_generation` | 85 | 0 | n/a | n/a | 48 | 43 | 84 | n/a |
+
+Bug detection: TP 32, FP 32, TN 17, FN 18 on the 99 parsed examples (parse
+rate 0.99). The F1 gain is `+0.0144` and the accuracy gain is `+0.0303`, but
+the task remains weak in absolute terms.
+
+## Throughput and size
+
+T4 GPU, batch size 1. These are not laptop numbers.
+
+| Profile | Task | n | Mean latency (s) | Tokens/s | Input tok | Output tok |
+|---|---|---:|---:|---:|---:|---:|
+| `qwen3_base_q4_k_m` | `code_generation` | 242 | 1.5743 | 80.6938 | 180.5702 | 127.1942 |
+| `qwen3_base_q4_k_m` | `bug_detection` | 100 | 0.9711 | 64.5826 | 674.3500 | 62.1200 |
+| `qwen3_base_q4_k_m` | `code_completion` | 83 | 0.1994 | 69.9749 | 130.2289 | 14.6265 |
+| `qwen15_sft_v3_q4_k_m` | `code_refactoring` | 60 | 0.6089 | 132.3960 | 202.9000 | 80.0667 |
+| `qwen15_sft_v3_q4_k_m` | `code_explanation` | 100 | 0.5122 | 125.8394 | 273.7300 | 64.9700 |
+| `qwen15_sft_v3_q4_k_m` | `unit_test_generation` | 85 | 0.7518 | 124.9320 | 222.6941 | 94.1882 |
+
+## Verdict
+
+- **Accepted for deployment.** Q4_K_M is within noise of FP16 on all six tasks;
+  no routing change is justified by these deltas.
+- Negative primary deltas are small and mixed:
+  `code_generation` `-0.0083` (2 examples) and `code_completion`
+  `-0.0241` (2 examples).
+- `bug_detection` improves by `+0.0144` F1 and `+0.0303` accuracy; it remains
+  weak in absolute terms.
+- `code_explanation` improves by `+0.0031` ROUGE-L and `+0.0200` headings.
+- `unit_test_generation` improves by `+0.0235` valid suites and
+  `+0.0235` valid-and-kill-all (`43/85` vs `41/85`); mutation-kill mean is
+  `+0.0341`.
+- `code_refactoring` is unchanged at `0.9833` (`59/60`).
+
+## Provenance
+
+- Kaggle notebook: `merouanefaik/qwen-gguf-q4-eval`, version 3, `COMPLETE`.
+- Run IDs:
+  - `qwen3_gguf_full_20261202-235750_327d39512305_dc52a828`
+  - `qwen15_gguf_full_20261203-000828_327d39512305_79266ec6`
+- GPU: Tesla T4 x2, 29,823 MiB total VRAM; CUDA 13.0;
+  `llama.cpp GPU offload: True`.
+- Execution backend: `sandbox_subprocess`; generated code was executed in the
+  isolated subprocess sandbox, not scored statically.
+- Export ZIP SHA256:
+  `51a3427dc5552fd78042e6cd9681763ff45467d6a75ed89ddbd4a2b5d0060ea3`.
+- `SHA256SUMS.txt`: 18/18 files verified.
+- Machine-readable metrics: [`q4_eval_summary.json`](q4_eval_summary.json).
+- Provenance: [`q4_eval_provenance.json`](q4_eval_provenance.json).
+
+## Caveats
+
+- One example moves a 242-example task by about 0.41 points; small deltas are
+  not statistically robust.
+- Quantization can change outputs and failure modes. The sandbox executes
+  generated code, but the benchmark still has one seed and no human evaluation.
+- Public-benchmark contamination is possible; the leakage audit is exact-match
+  only.
+- T4 latency is not laptop latency. The laptop has 2 CPU cores, no CUDA, and
+  only one request at a time is realistic. No multi-user concurrency is claimed.
+- Q8_0 was not evaluated. The partial local Q8_0 download is not used as
+  evidence.
+
+## Remaining CDC gaps
+
+Pass@k, test coverage, security (prompt injection / dangerous code), code
+quality, energy measurement and the 5-minute demo are still open. This report
+does not claim those deliverables.
+
+## Reproduction
+
+```powershell
+kaggle kernels push -p research/01_benchmark/current/quantization/kaggle/qwen_gguf_eval
+kaggle kernels status merouanefaik/qwen-gguf-q4-eval
+kaggle kernels output merouanefaik/qwen-gguf-q4-eval -p .\qwen_gguf_eval_out
+python research/01_benchmark/current/quantization/scripts/build_quantized_report.py `
+  .\qwen_gguf_eval_out\results\quantization\quantization_summary.json
+```

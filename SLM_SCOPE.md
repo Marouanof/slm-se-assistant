@@ -90,22 +90,21 @@ Exclus de ce document (gérés par l'ami) :
 
 ## 6. Prochaine étape logique (next step)
 
-Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B) et l'évaluation six tâches sont
-faits. Reste, dans l'ordre du CDC et compatible avec la contrainte Kaggle-only :
+Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B), l'évaluation six tâches et
+l'ablation FP16 vs Q4_K_M sont faits. Reste, dans l'ordre du CDC et compatible
+avec la contrainte Kaggle-only :
 
-1. **Quantization** INT8/INT4 sur Kaggle, export des poids quantifiés et GGUF,
-   puis ablation FP16 vs quantifié (métriques + latence/mémoire).
-2. **Optimisation tokens/prompts** (prompt optimisé, contexte réduit, KV cache,
+1. **Optimisation tokens/prompts** (prompt optimisé, contexte réduit, KV cache,
    batching) avec mesures de latence, throughput, mémoire et coût par tâche.
-3. **Métriques manquantes** : pass@k, couverture des tests, sécurité
+2. **Métriques manquantes** : pass@k, couverture des tests, sécurité
    (prompt injection / code dangereux), qualité de code, énergie si mesurable.
-4. **Rapport final consolidé** et **démo ≤ 5 min** des étapes SLM.
+3. **Rapport final consolidé** et **démo ≤ 5 min** des étapes SLM.
 
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 `research/01_benchmark/current/final_report.md`.
 
-Le kit de quantization Ollama (profil CPU 2 modèles) est dans
-`research/01_benchmark/current/quantization/`.
+Le kit de quantization Ollama (profil CPU 2 modèles) et le rapport Q4_K_M sont
+dans `research/01_benchmark/current/quantization/`.
 
 > Règle : toute étape GPU = notebook Kaggle. Local = données + merge + rapport.
 

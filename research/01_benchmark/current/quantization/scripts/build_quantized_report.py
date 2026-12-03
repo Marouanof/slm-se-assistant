@@ -45,7 +45,23 @@ def delta_text(fp16: float | int | None, q4: float | int | None) -> str:
     return f"{delta:+.4f}"
 
 
-def read_run_metadata(run_dir: str | None) -> dict:
+def resolve_run_dir(summary_path: Path, run_dir: str | None) -> Path | None:
+    if not run_dir:
+        return None
+    path = Path(run_dir)
+    if path.exists():
+        return path
+    normalized = run_dir.replace("\\", "/")
+    marker = "results/quantization/"
+    if marker in normalized:
+        rel = normalized.split(marker, 1)[1]
+        candidate = summary_path.parent / rel
+        if candidate.exists():
+            return candidate
+    return path
+
+
+def read_run_metadata(run_dir: str | Path | None) -> dict:
     if not run_dir:
         return {}
     path = Path(run_dir) / "metadata.json"
@@ -77,9 +93,15 @@ def build(summary_path: Path) -> str:
     lines.append("| Task | Model | Quantization |")
     lines.append("|---|---|---|")
     for profile in summary.get("profiles", []):
+        if profile.get("deployment_role") == "sft-v3":
+            model_label = "Qwen2.5-Coder-1.5B-Instruct + SFT v3 checkpoint-968"
+        elif profile.get("deployment_role") == "base":
+            model_label = "Qwen2.5-Coder-3B-Instruct"
+        else:
+            model_label = profile.get("model_id", "")
         for task in profile.get("tasks", []):
             lines.append(
-                f"| `{task}` | {profile.get('model_id', '')} | {profile.get('quantization', '')} |"
+                f"| `{task}` | {model_label} | {profile.get('quantization', '')} |"
             )
     lines.append("")
 
@@ -88,7 +110,7 @@ def build(summary_path: Path) -> str:
     lines.append("| Profile | GGUF | Size (GiB) | SHA256 |")
     lines.append("|---|---|---:|---|")
     for profile in summary.get("profiles", []):
-        meta = read_run_metadata(profile.get("run_dir"))
+        meta = read_run_metadata(resolve_run_dir(summary_path, profile.get("run_dir")))
         size = meta.get("model_size_bytes")
         size_gib = f"{size / (1024 ** 3):.3f}" if isinstance(size, int) else "n/a"
         sha = meta.get("model_sha256") or "n/a"
@@ -124,6 +146,71 @@ def build(summary_path: Path) -> str:
                     f"{fmt(q4_value)} | {delta_text(fp16_value, q4_value)} |"
                 )
         lines.append("")
+
+    primary = {
+        "code_generation": "pass@1",
+        "bug_detection": "f1",
+        "code_completion": "exact_match_rate",
+        "code_refactoring": "pass@1",
+        "code_explanation": "rouge_l_mean",
+        "unit_test_generation": "valid_and_kill_all_rate",
+    }
+    deltas = []
+    for profile in summary.get("profiles", []):
+        ref = reference.get(profile.get("profile", ""))
+        if not ref:
+            continue
+        for task, metric in primary.items():
+            fp16_value = (ref.get("tasks", {}).get(task) or {}).get(metric)
+            q4_value = (profile.get("metrics", {}).get(task) or {}).get(metric)
+            if isinstance(fp16_value, (int, float)) and isinstance(q4_value, (int, float)):
+                deltas.append((task, metric, q4_value - fp16_value))
+    lines.append("## Verdict")
+    lines.append("")
+    if deltas:
+        worst = min(deltas, key=lambda item: item[2])
+        if worst[2] < -0.00005:
+            lines.append(
+                f"- Largest primary-metric regression: `{worst[0]}` `{worst[1]}` "
+                f"{worst[2]:+.4f}."
+            )
+        else:
+            lines.append("- No primary metric regressed below its FP16 value.")
+        negatives = [item for item in deltas if item[2] < -0.00005]
+        if negatives:
+            lines.append(
+                "- Negative primary deltas: "
+                + ", ".join(
+                    f"`{task}` {delta:+.4f}" for task, _, delta in negatives
+                )
+                + "."
+            )
+        lines.append(
+            "- The deployment routing is unchanged: Q4_K_M is accepted because "
+            "the measured deltas are small and mixed, not because every task "
+            "improved."
+        )
+    else:
+        lines.append("- No comparable primary metrics were found.")
+    lines.append("")
+
+    lines.append("## Measured counts")
+    lines.append("")
+    lines.append("| Profile | Task | n | Errors | Passed | Compile OK | Valid suites | Valid + kill all | Syntax OK | Exact match |")
+    lines.append("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for profile in summary.get("profiles", []):
+        for task, m in (profile.get("metrics") or {}).items():
+            def c(key: str) -> str:
+                value = m.get(key)
+                return str(value) if isinstance(value, int) else "n/a"
+
+            lines.append(
+                f"| {profile.get('profile', '')} | `{task}` | {m.get('n', 'n/a')} | "
+                f"{m.get('errors', 'n/a')} | {c('n_passed')} | {c('n_compile_ok')} | "
+                f"{c('n_valid_suite')} | {c('n_valid_and_kill_all')} | "
+                f"{c('n_syntax_ok')} | {c('n_exact_match')} |"
+            )
+    lines.append("")
 
     lines.append("## Throughput and size")
     lines.append("")
