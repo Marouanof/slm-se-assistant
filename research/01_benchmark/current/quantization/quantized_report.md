@@ -148,10 +148,11 @@ T4 GPU, batch size 1. These are not laptop numbers.
 ## Remaining CDC gaps
 
 Unit-test line coverage is measured separately in
-[`unit_test_coverage_report.md`](unit_test_coverage_report.md). Pass@k, branch
-coverage and coverage outside unit tests, security (prompt injection / dangerous
-code), code quality, energy measurement and the 5-minute demo are still open.
-This report does not claim those deliverables.
+[`unit_test_coverage_report.md`](unit_test_coverage_report.md), and a security
+smoke test is in [`../security/security_report.md`](../security/security_report.md).
+Pass@k, branch coverage and coverage outside unit tests, a full security audit,
+code quality, energy measurement and the 5-minute demo are still open. This
+report does not claim those deliverables.
 
 ## Reproduction
 

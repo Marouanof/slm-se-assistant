@@ -13,6 +13,7 @@ in a local archive outside this Git repository for traceability only.
 |---|---|
 | [`final_report.md`](final_report.md) | Consolidated report, results, limitations and CDC gaps |
 | [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md) | Unit-test line coverage, FP16 vs Q4_K_M |
+| [`security/security_report.md`](security/security_report.md) | Static output scan and adversarial prompt smoke test |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
 | [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
 | [`phi4_sft_v3_findings.md`](phi4_sft_v3_findings.md) | Phi-4-mini SFT v3 setup, cost, results and negative conclusion |
