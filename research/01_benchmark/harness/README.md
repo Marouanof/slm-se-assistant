@@ -26,6 +26,8 @@ harness/
 - Prompts: `prompts/prompt_registry.py`
 - Isolated execution: `scripts/sandbox_runner.py`
 - Replay of saved outputs: `scripts/eval_saved_outputs.py`
+- Unit-test line coverage: `scripts/eval_unit_test_coverage.py`
+- Coverage report: `scripts/build_coverage_report.py`
 - Multi-run comparison: `scripts/compare_runs.py`
 - Baseline aggregation: `scripts/aggregate_baseline.py`
 - SFT v3 data builder: `scripts/build_sft_v3.py`
@@ -42,6 +44,8 @@ Run from the repository root:
 ```powershell
 python research/01_benchmark/harness/scripts/compare_runs.py --help
 python research/01_benchmark/harness/scripts/eval_saved_outputs.py --help
+python research/01_benchmark/harness/scripts/eval_unit_test_coverage.py --help
+python research/01_benchmark/harness/scripts/build_coverage_report.py --help
 python research/01_benchmark/harness/scripts/sandbox_runner.py --help
 ```
 

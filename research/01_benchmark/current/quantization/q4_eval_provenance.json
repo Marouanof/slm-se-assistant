@@ -38,6 +38,7 @@
   "notes": [
     "Q4_K_M is the deployment quantization; Q8_0 is not evaluated in this run.",
     "The 3B file is the official Qwen HF GGUF Q4_K_M, not a byte-identical copy of the Ollama tag.",
-    "T4 latency is not laptop latency; the target laptop is CPU-only."
+    "T4 latency is not laptop latency; the target laptop is CPU-only.",
+    "Unit-test mutation kill is aggregated over valid suites only. The all-row mean is kept in q4_eval_summary.json as provenance, not as a comparison metric."
   ]
 }

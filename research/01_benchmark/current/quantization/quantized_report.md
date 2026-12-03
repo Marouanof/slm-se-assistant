@@ -66,7 +66,8 @@ Delta = Q4_K_M - FP16. FP16 values are the full execution-based benchmark from
 | `code_explanation` | headings_ok_rate | 0.9800 | 1.0000 | +0.0200 |
 | `unit_test_generation` | valid_suite_rate | 0.5412 | 0.5647 | +0.0235 |
 | `unit_test_generation` | valid_and_kill_all_rate | 0.4824 | 0.5059 | +0.0235 |
-| `unit_test_generation` | mutation_kill_rate_mean | 0.9286 | 0.9627 | +0.0341 |
+| `unit_test_generation` | mutation_kill_rate_aggregate | 0.9286 | 0.9083 | -0.0203 |
+| `unit_test_generation` | mutation_kill_rate_mean_valid | 0.9587 | 0.9500 | -0.0087 |
 | `unit_test_generation` | syntax_ok_rate | 0.9882 | 0.9882 | 0.0000 |
 
 ## Measured counts
@@ -108,8 +109,11 @@ T4 GPU, batch size 1. These are not laptop numbers.
   weak in absolute terms.
 - `code_explanation` improves by `+0.0031` ROUGE-L and `+0.0200` headings.
 - `unit_test_generation` improves by `+0.0235` valid suites and
-  `+0.0235` valid-and-kill-all (`43/85` vs `41/85`); mutation-kill mean is
-  `+0.0341`.
+  `+0.0235` valid-and-kill-all (`43/85` vs `41/85`). Aggregate mutation kill
+  is slightly lower (`0.9083`, `99/109`, vs `0.9286`, `104/112`); the mean per
+  valid suite is `0.9500` vs `0.9587`. The earlier `+0.0341` figure compared a
+  Q4 mean over all rows with a rate to an FP16 valid-suite aggregate and is
+  superseded by this table.
 - `code_refactoring` is unchanged at `0.9833` (`59/60`).
 
 ## Provenance
@@ -143,9 +147,11 @@ T4 GPU, batch size 1. These are not laptop numbers.
 
 ## Remaining CDC gaps
 
-Pass@k, test coverage, security (prompt injection / dangerous code), code
-quality, energy measurement and the 5-minute demo are still open. This report
-does not claim those deliverables.
+Unit-test line coverage is measured separately in
+[`unit_test_coverage_report.md`](unit_test_coverage_report.md). Pass@k, branch
+coverage and coverage outside unit tests, security (prompt injection / dangerous
+code), code quality, energy measurement and the 5-minute demo are still open.
+This report does not claim those deliverables.
 
 ## Reproduction
 

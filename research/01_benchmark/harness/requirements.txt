@@ -7,3 +7,5 @@ requests>=2.31
 # Kaggle images usually include it; install it explicitly if the environment
 # cell reports it as MISSING.
 rouge-score>=0.1.2
+# Line coverage for generated unit tests against the canonical solution.
+coverage>=7.0

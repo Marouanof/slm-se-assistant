@@ -116,7 +116,11 @@
           "n_valid_suite": 48,
           "valid_and_kill_all_rate": 0.5059,
           "n_valid_and_kill_all": 43,
-          "mutation_kill_rate_mean": 0.9627,
+          "mutants_total_valid": 109,
+          "mutants_killed_valid": 99,
+          "mutation_kill_rate_aggregate": 0.9083,
+          "mutation_kill_rate_mean_valid": 0.95,
+          "mutation_kill_rate_mean_all_with_rate": 0.9627,
           "syntax_ok_rate": 0.9882,
           "n_syntax_ok": 84,
           "n_tests_mean": 1.0

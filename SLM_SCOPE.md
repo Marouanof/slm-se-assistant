@@ -90,18 +90,20 @@ Exclus de ce document (gérés par l'ami) :
 
 ## 6. Prochaine étape logique (next step)
 
-Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B), l'évaluation six tâches et
-l'ablation FP16 vs Q4_K_M sont faits. Reste, dans l'ordre du CDC et compatible
-avec la contrainte Kaggle-only :
+Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B), l'évaluation six tâches,
+l'ablation FP16 vs Q4_K_M et la couverture de lignes des tests unitaires sont
+faits. Reste, dans l'ordre du CDC et compatible avec la contrainte Kaggle-only :
 
 1. **Optimisation tokens/prompts** (prompt optimisé, contexte réduit, KV cache,
    batching) avec mesures de latence, throughput, mémoire et coût par tâche.
-2. **Métriques manquantes** : pass@k, couverture des tests, sécurité
-   (prompt injection / code dangereux), qualité de code, énergie si mesurable.
+2. **Métriques manquantes** : pass@k, couverture des branches et couverture hors
+   tests unitaires, sécurité (prompt injection / code dangereux), qualité de
+   code, énergie si mesurable.
 3. **Rapport final consolidé** et **démo ≤ 5 min** des étapes SLM.
 
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
-`research/01_benchmark/current/final_report.md`.
+`research/01_benchmark/current/final_report.md`. La couverture est dans
+`research/01_benchmark/current/quantization/unit_test_coverage_report.md`.
 
 Le kit de quantization Ollama (profil CPU 2 modèles) et le rapport Q4_K_M sont
 dans `research/01_benchmark/current/quantization/`.

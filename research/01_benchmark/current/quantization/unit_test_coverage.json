@@ -1,0 +1,28 @@
+{
+  "fp16": {
+    "n": 85,
+    "valid_suites": 46,
+    "valid_suite_rate": 0.5412,
+    "coverage_measured": 46,
+    "coverage_mean_valid": 97.6266,
+    "coverage_median_valid": 100.0,
+    "coverage_mean_all": 52.8332,
+    "full_coverage_suites": 42,
+    "mutants_total_valid": 112,
+    "mutants_killed_valid": 104,
+    "mutation_kill_rate_aggregate": 0.9286
+  },
+  "q4_k_m": {
+    "n": 85,
+    "valid_suites": 48,
+    "valid_suite_rate": 0.5647,
+    "coverage_measured": 48,
+    "coverage_mean_valid": 98.4894,
+    "coverage_median_valid": 100.0,
+    "coverage_mean_all": 55.6175,
+    "full_coverage_suites": 45,
+    "mutants_total_valid": 109,
+    "mutants_killed_valid": 99,
+    "mutation_kill_rate_aggregate": 0.9083
+  }
+}
