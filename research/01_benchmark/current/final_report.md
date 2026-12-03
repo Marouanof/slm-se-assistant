@@ -3,9 +3,10 @@
 **Status: baseline, SFT v2/v3, six-task execution evaluation, the Q4_K_M
 GGUF deployment evaluation and targeted pass@k are complete, including the
 Phi-4-mini SFT v3 run. Unit-test line coverage, a security smoke evaluation, a
-prompt/token audit and a pilot prompt A/B are done. No canonical prompt was
-adopted from the pilot. Code quality, branch/non-unit coverage, energy and the
-demo are not yet done.** This report does not claim those missing deliverables.
+prompt/token audit, a pilot prompt A/B and a guarded standalone CPU demo are
+done. No canonical prompt was adopted from the pilot. Code quality,
+branch/non-unit coverage, energy and the final app-integrated demo are not yet
+done.** This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
 aggregation, sandbox replay and writing. The private benchmark tests and hidden
@@ -452,8 +453,9 @@ unit-test line coverage for FP16 vs Q4_K_M
 (`quantization/unit_test_coverage_report.md`), a static plus 10-prompt
 security smoke evaluation (`security/security_report.md`), and a prompt/token
 audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
-`optimization/prompt_ab.md`), and targeted pass@k on `code_generation` and
-`code_refactoring` (`passk/passk_summary.md`). Q8_0 was not evaluated.
+`optimization/prompt_ab.md`), targeted pass@k on `code_generation` and
+`code_refactoring` (`passk/passk_summary.md`), and a guarded standalone CPU demo
+(`demo/README.md`). Q8_0 was not evaluated.
 
 1. **Token/prompt optimization**: the prompt/token audit and a 3-example/task
    pilot A/B are done (`optimization/prompt_audit.md`,
@@ -468,7 +470,10 @@ audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
    coverage and coverage outside unit tests, code-quality metrics and energy are
    not done. Unit-test line coverage and a small security smoke test are
    partially covered; neither is a full deliverable.
-3. **Final demo ≤ 5 min** of the SLM steps. Not done.
+3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
+   (`demo/README.md`): the default path took about 70 s of model time and left
+   at least 7.69 GiB of available physical RAM. The final demo integrated with
+   the team application is still missing.
 
 These are required for the full CDC deliverable and must not be inferred from
 the current results.

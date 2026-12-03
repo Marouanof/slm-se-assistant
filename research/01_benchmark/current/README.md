@@ -2,9 +2,11 @@
 
 **Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
 smoke, prompt/token audit, a pilot prompt A/B and targeted pass@k are complete.
-No canonical prompt was adopted from the pilot. Code quality, branch coverage
-outside unit tests, energy and the demo remain. This directory is the canonical
-source of truth for the SLM results and the routing recommendation.
+A guarded 5-minute Ollama demo is also ready and was run end-to-end on the
+laptop. No canonical prompt was adopted from the pilot. Code quality, branch
+coverage outside unit tests, energy and the final integrated demo remain. This
+directory is the canonical source of truth for the SLM results and the routing
+recommendation.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
 in a local archive outside this Git repository for traceability only.
@@ -20,6 +22,7 @@ in a local archive outside this Git repository for traceability only.
 | [`optimization/prompt_ab.md`](optimization/prompt_ab.md) | Pilot A/B of current vs concise prompts |
 | [`passk/README.md`](passk/README.md) | Targeted pass@k method, results and limitations |
 | [`passk/passk_summary.md`](passk/passk_summary.md) | Targeted pass@k aggregate results |
+| [`demo/README.md`](demo/README.md) | Guarded 5-minute CPU demo, observed timings and integration contract |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
 | [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
 | [`phi4_sft_v3_findings.md`](phi4_sft_v3_findings.md) | Phi-4-mini SFT v3 setup, cost, results and negative conclusion |
@@ -94,6 +97,12 @@ noise of FP16 on all six tasks: see
 only negative primary deltas are `code_generation` `-0.0083` and
 `code_completion` `-0.0241` (two examples each); `bug_detection`, explanation
 and unit tests are equal or slightly better. Q8_0 was not evaluated.
+
+The standalone CPU demo is in [`demo/`](demo/). Its default three-task path
+(unit tests, refactoring, code generation) took about 70 s of model time and
+left at least 7.69 GiB of available physical RAM. It is a liveness/usability
+demo, not a new benchmark; the refactoring segment exposes the conservative
+no-op behaviour of the 1.5B SFT model.
 
 ## Evaluation caveats
 
