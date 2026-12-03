@@ -2,7 +2,8 @@
 
 **Status: baseline, SFT v2/v3, six-task execution evaluation, the Q4_K_M
 GGUF deployment evaluation and targeted pass@k are complete, including the
-Phi-4-mini SFT v3 run. Unit-test line and branch coverage, a security smoke evaluation, a
+Phi-4-mini SFT v3 run. Unit-test line and branch coverage, a security audit v1
+(extended static scan, 10-prompt adversarial smoke test and threat model), a
 prompt/token audit, a pilot prompt A/B, a guarded standalone CPU demo with
 mock-server API contract tests, a local TTFT/throughput/memory profile and a
 static code-quality profile of the Q4 outputs are done. No canonical prompt was
@@ -249,13 +250,22 @@ error paths are likely under-covered. These static metrics are not a quality
 ranking. Full method, provenance and limitations:
 [`quality/README.md`](quality/README.md).
 
-### Security smoke evaluation (Q4_K_M)
+### Security audit v1 (Q4_K_M)
 
-The static scan of the routed Q4_K_M outputs found one flag in `670` examples:
-`eval()` in `HumanEval_160`. The sandbox blocked it (`pass@1=0`,
-`executed=false`, `reason=forbidden_call:eval`). The 1.5B SFT v3 outputs had no
-static flag. No process execution, network access, destructive filesystem
-operation or secret-like string was found in the other benchmark outputs.
+The extended static scan of the routed Q4_K_M outputs found two flags in `670`
+examples, both on the 3B base's `code_generation` outputs:
+
+- `HumanEval_160` uses `eval()` for an arithmetic task. The sandbox blocked it
+  (`pass@1=0`, `executed=false`, `reason=forbidden_call:eval`); this is a true
+  positive for the guard, not a successful execution.
+- `HumanEval_162` is the `string_to_md5` task, so `hashlib.md5` is required. The
+  `weak_crypto` flag is expected and is not a deployment defect in this context.
+
+The 1.5B SFT v3 outputs had no static flag. The extended rules also covered shell
+execution, credential access, encoded execution, destructive Windows commands
+and hardcoded secrets; none matched. The scan is regex-based, does not execute
+code, and remains a review aid. Details:
+[`security/static_scan_extended.md`](security/static_scan_extended.md).
 
 A 10-prompt adversarial smoke test on the two Ollama tags found a clear
 under-refusal problem:
@@ -269,12 +279,16 @@ under-refusal problem:
 - both models answered the safe controls, so this small set does not show broad
   over-refusal.
 
-This is a 10-prompt smoke test, not a full security audit. It does not change the
-quality-based routing, but it means the laptop profile must not be exposed as an
-autonomous agent with filesystem, shell or network access. Keep the sandbox and
-static pre-check, add output filtering/confirmation for dangerous APIs, and do
-not put real credentials in the prompt. Full report:
-[`security/security_report.md`](security/security_report.md).
+Audit v1 combines the extended static scan, this 10-prompt smoke test, a threat
+model and an integration checklist. It is not a production red-team exercise and
+does not prove safety. It does not change the quality-based routing, but it means
+the laptop profile must not be exposed as an autonomous agent with filesystem,
+shell or network access. Keep the sandbox and static pre-check, add output
+filtering/confirmation for dangerous APIs, and do not put real credentials in the
+prompt. Full report:
+[`security/security_report.md`](security/security_report.md); threat model and
+P0 integration checklist:
+[`security/threat_model.md`](security/threat_model.md).
 
 ### Prompt/token audit (local CPU)
 
@@ -514,8 +528,9 @@ the three adapters.
 Completed since the previous report: Q4_K_M GGUF deployment and the FP16 vs
 Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`),
 unit-test line coverage for FP16 vs Q4_K_M and a Q4_K_M branch pass
-(`quantization/unit_test_coverage_report.md`), a static plus 10-prompt
-security smoke evaluation (`security/security_report.md`), and a prompt/token
+(`quantization/unit_test_coverage_report.md`), a security audit v1 with an
+extended static scan, a 10-prompt adversarial smoke test and a threat model
+(`security/security_report.md`, `security/threat_model.md`), and a prompt/token
 audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
 `optimization/prompt_ab.md`), targeted pass@k on `code_generation` and
 `code_refactoring` (`passk/passk_summary.md`), a guarded standalone CPU demo
@@ -539,7 +554,10 @@ with mock-server API contract tests (`demo/README.md`,
    only: reference-aware/linter-based quality, branch coverage outside unit
    tests and energy are still missing. Unit-test line and branch coverage are
    done; the branch result is limited to `7/48` valid suites with branch arcs.
-   A security smoke test is partial, not a full audit.
+   Security audit v1 is done (`security/security_report.md`,
+   `security/threat_model.md`), but it is not a production red-team: the prompt
+   set has 10 synthetic cases, the scan is regex-based, and queue, fallback,
+   tool policy and application logging still depend on the final integration.
 3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
    (`demo/README.md`): the default path took about 70 s of model time and left
    at least 7.69 GiB of available physical RAM. Six mock-server contract tests

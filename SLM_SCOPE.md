@@ -91,9 +91,9 @@ Exclus de ce document (gérés par l'ami) :
 ## 6. Prochaine étape logique (next step)
 
 Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B), l'évaluation six tâches,
-l'ablation FP16 vs Q4_K_M, la couverture de lignes des tests unitaires, une
-évaluation sécurité smoke (scan statique + 10 prompts adversariaux), l'audit
-tokens/prompts, un A/B pilote de 3 exemples/tâche, le pass@k ciblé
+l'ablation FP16 vs Q4_K_M, la couverture de lignes des tests unitaires, un audit
+sécurité v1 (scan statique étendu + 10 prompts adversariaux + threat model),
+l'audit tokens/prompts, un A/B pilote de 3 exemples/tâche, le pass@k ciblé
 (`code_generation`, `code_refactoring`), un profil TTFT/throughput/mémoire, la
 couverture des branches des tests unitaires Q4 et un profil statique de qualité
 de code sont faits. Aucun prompt canonique n'a été changé : le candidat le plus
@@ -115,8 +115,10 @@ Kaggle-only :
    unitaires et l'énergie si mesurable. Le pass@k ciblé est fait
    (`research/01_benchmark/current/passk/`) : pass@5 `0,7893` sur
    `code_generation` (191/242) et `0,9833` sur `code_refactoring` (59/60), sans
-   pass@k global. La sécurité est partiellement couverte par un smoke test, pas
-   par un audit complet.
+   pass@k global. L'audit sécurité v1 est fait, avec checklist d'intégration ;
+   il reste volontairement limité : 10 prompts synthétiques, scan par regex et
+   pas de red-team production. La queue, le fallback et la politique d'outils
+   réels dépendent de l'intégration finale.
 3. **Rapport final consolidé** : fait. **Démo ≤ 5 min** : le kit SLM autonome
    est fait et a été exécuté sur le laptop ; des tests de contrat HTTP avec mock
    Ollama couvrent le payload, le routage, le parsing et les timeouts. La démo
@@ -134,7 +136,9 @@ dans `research/01_benchmark/current/demo/tests/`.
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 `research/01_benchmark/current/final_report.md`. La couverture est dans
 `research/01_benchmark/current/quantization/unit_test_coverage_report.md` et la
-sécurité dans `research/01_benchmark/current/security/security_report.md`.
+sécurité dans `research/01_benchmark/current/security/security_report.md`, avec
+le threat model et la checklist d'intégration dans
+`research/01_benchmark/current/security/threat_model.md`.
 
 Le kit de quantization Ollama (profil CPU 2 modèles) et le rapport Q4_K_M sont
 dans `research/01_benchmark/current/quantization/`. Le kit de démo et son

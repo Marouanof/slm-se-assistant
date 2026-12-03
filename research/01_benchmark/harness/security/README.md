@@ -55,5 +55,7 @@ python research/01_benchmark/harness/scripts/build_security_report.py `
 ## Static scan
 
 `../scripts/scan_outputs_security.py` scans saved benchmark outputs for common
-dangerous APIs and secret-like strings. It does not execute code. See
-`research/01_benchmark/current/security/static_scan.md`.
+dangerous APIs, credential access, encoded execution, destructive Windows
+commands, weak crypto and secret-like strings. It does not execute code. The
+current extended results are in
+`research/01_benchmark/current/security/static_scan_extended.md`.

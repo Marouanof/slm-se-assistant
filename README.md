@@ -35,6 +35,7 @@ generation, unit tests and completion.
 - [Seven-model comparison](research/01_benchmark/current/comparison_sft_v3_all_models.md)
 - [SFT v3 data card](research/01_benchmark/current/sft_v3_data_card.md)
 - [Ollama quantization package](research/01_benchmark/current/quantization/README.md)
+- [Security audit and threat model](research/01_benchmark/current/security/security_report.md)
 - [Static code-quality profile](research/01_benchmark/current/quality/README.md)
 - [Local CPU TTFT/throughput profile](research/01_benchmark/current/performance/README.md)
 - [Guarded 5-minute CPU demo](research/01_benchmark/current/demo/README.md)
@@ -90,8 +91,9 @@ small-gap rankings.
 ## Status
 
 SFT v3 training, six-task evaluation, Q4_K_M quantization, targeted pass@k,
-unit-test line and branch coverage, the security smoke test, a guarded CPU demo
-with mock-server API contract tests, a local TTFT/throughput/memory profile and a
+unit-test line and branch coverage, the security audit v1 (extended static scan,
+adversarial prompt smoke test and threat model), a guarded CPU demo with
+mock-server API contract tests, a local TTFT/throughput/memory profile and a
 static code-quality profile are complete.
 Reference-aware/linter quality, branch coverage outside unit tests,
 KV-cache/batching, energy, a larger prompt A/B and the final app-integrated demo
