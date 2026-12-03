@@ -1,0 +1,74 @@
+{
+  "code_generation": {
+    "qwen3_base_q4": {
+      "run_id": "qwen3_gguf_full_20261202-235750_327d39512305_dc52a828",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "profile": "qwen3_base_q4_k_m",
+      "quantization": "Q4_K_M",
+      "model_sha256": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+      "n": 242,
+      "syntax_ok": 241,
+      "syntax_ok_rate": 0.9959,
+      "nonblank_lines_mean": 12.3223,
+      "nonblank_lines_median": 11.0,
+      "functions_mean": 1.0992,
+      "function_length_mean": 12.659,
+      "function_length_max": 48,
+      "complexity_mean": 3.2911,
+      "complexity_max": 14,
+      "docstring_rate_mean": 0.4896,
+      "test_functions_mean": 0.0041,
+      "asserts_mean": 0.0,
+      "pytest_raises_calls_mean": 0.0,
+      "imports_pytest_rate": 0.0
+    }
+  },
+  "code_refactoring": {
+    "qwen15_sft_v3_q4": {
+      "run_id": "qwen15_gguf_full_20261203-000828_327d39512305_79266ec6",
+      "model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "profile": "qwen15_sft_v3_q4_k_m",
+      "quantization": "Q4_K_M",
+      "model_sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f",
+      "n": 60,
+      "syntax_ok": 60,
+      "syntax_ok_rate": 1.0,
+      "nonblank_lines_mean": 4.1833,
+      "nonblank_lines_median": 3.0,
+      "functions_mean": 1.0333,
+      "function_length_mean": 3.8833,
+      "function_length_max": 19,
+      "complexity_mean": 2.1167,
+      "complexity_max": 6,
+      "docstring_rate_mean": 0.0,
+      "test_functions_mean": 0.0,
+      "asserts_mean": 0.0,
+      "pytest_raises_calls_mean": 0.0,
+      "imports_pytest_rate": 0.0
+    }
+  },
+  "unit_test_generation": {
+    "qwen15_sft_v3_q4": {
+      "run_id": "qwen15_gguf_full_20261203-000828_327d39512305_79266ec6",
+      "model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "profile": "qwen15_sft_v3_q4_k_m",
+      "quantization": "Q4_K_M",
+      "model_sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f",
+      "n": 85,
+      "syntax_ok": 84,
+      "syntax_ok_rate": 0.9882,
+      "nonblank_lines_mean": 4.0118,
+      "nonblank_lines_median": 4.0,
+      "functions_mean": 0.9882,
+      "function_length_mean": 4,
+      "function_length_max": 4,
+      "complexity_mean": 1,
+      "complexity_max": 1,
+      "docstring_rate_mean": 0.0,
+      "test_functions_mean": 0.9882,
+      "asserts_mean": 2.9647,
+      "pytest_raises_calls_mean": 0.0,
+      "imports_pytest_rate": 0.0
+    }
+  }
+}

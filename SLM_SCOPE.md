@@ -93,9 +93,10 @@ Exclus de ce document (gérés par l'ami) :
 Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B), l'évaluation six tâches,
 l'ablation FP16 vs Q4_K_M, la couverture de lignes des tests unitaires, une
 évaluation sécurité smoke (scan statique + 10 prompts adversariaux), l'audit
-tokens/prompts, un A/B pilote de 3 exemples/tâche et le pass@k ciblé
-(`code_generation`, `code_refactoring`) sont faits. Aucun prompt
-canonique n'a été changé : le candidat le plus net est `unit_test_generation` ;
+tokens/prompts, un A/B pilote de 3 exemples/tâche, le pass@k ciblé
+(`code_generation`, `code_refactoring`), un profil TTFT/throughput/mémoire et un
+profil statique de qualité de code sont faits. Aucun prompt canonique n'a été
+changé : le candidat le plus net est `unit_test_generation` ;
 `code_completion` et `code_explanation` sont rejetés par le garde-fou qualité/
 coût du pilote. Reste, dans l'ordre du CDC et compatible avec la contrainte
 Kaggle-only :
@@ -105,8 +106,10 @@ Kaggle-only :
    (`research/01_benchmark/current/performance/`) ; restent KV cache/batching,
    peak RSS, coût complet par tâche et une campagne répétée p50/p95. L'audit et
    le pilote sont dans `research/01_benchmark/current/optimization/`.
-2. **Métriques manquantes** : couverture des branches et couverture hors tests
-   unitaires, qualité de code, énergie si mesurable. Le pass@k ciblé est fait
+2. **Métriques manquantes** : un profil statique de qualité de code (AST) est
+   fait (`research/01_benchmark/current/quality/`) ; restent une comparaison
+   référence/linter, la couverture des branches, la couverture hors tests
+   unitaires et l'énergie si mesurable. Le pass@k ciblé est fait
    (`research/01_benchmark/current/passk/`) : pass@5 `0,7893` sur
    `code_generation` (191/242) et `0,9833` sur `code_refactoring` (59/60), sans
    pass@k global. La sécurité est partiellement couverte par un smoke test, pas
@@ -130,7 +133,8 @@ sécurité dans `research/01_benchmark/current/security/security_report.md`.
 Le kit de quantization Ollama (profil CPU 2 modèles) et le rapport Q4_K_M sont
 dans `research/01_benchmark/current/quantization/`. Le kit de démo et son
 runbook sont dans `research/01_benchmark/current/demo/`. Le profil
-TTFT/throughput/mémoire est dans `research/01_benchmark/current/performance/`.
+TTFT/throughput/mémoire est dans `research/01_benchmark/current/performance/` et
+le profil statique de qualité dans `research/01_benchmark/current/quality/`.
 Le pass@k ciblé, ses résultats et son kernel Kaggle sont dans
 `research/01_benchmark/current/passk/`.
 

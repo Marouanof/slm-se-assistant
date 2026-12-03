@@ -3,9 +3,10 @@
 **Status: baseline, SFT v2/v3, six-task execution evaluation, the Q4_K_M
 GGUF deployment evaluation and targeted pass@k are complete, including the
 Phi-4-mini SFT v3 run. Unit-test line coverage, a security smoke evaluation, a
-prompt/token audit, a pilot prompt A/B, a guarded standalone CPU demo and a
-local TTFT/throughput/memory profile are done. No canonical prompt was adopted
-from the pilot. Code quality, branch/non-unit coverage, KV-cache/batching,
+prompt/token audit, a pilot prompt A/B, a guarded standalone CPU demo, a local
+TTFT/throughput/memory profile and a static code-quality profile of the Q4
+outputs are done. No canonical prompt was adopted from the pilot. Reference-aware
+or linter-based code quality, branch/non-unit coverage, KV-cache/batching,
 energy and the final app-integrated demo are not yet done.** This report does
 not claim those missing deliverables.
 
@@ -213,6 +214,30 @@ Q4_K_M has `48/85` valid suites vs `46/85` for FP16 and `98.5%` mean line
 coverage on valid suites vs `97.6%`, but aggregate mutation kill is slightly
 lower (`90.8%`, `99/109`, vs `92.9%`, `104/112`). This is not a uniform quality
 win; the valid+kill-all rate is the primary metric and improves by `+2/85`.
+
+### Static code-quality profile (Q4_K_M)
+
+A local AST-only profile analysed the final Q4 routing outputs. It extracts the
+first fenced Python block, parses it, and measures syntax validity, non-blank
+lines, function length, approximate cyclomatic complexity, docstring coverage
+and, for unit tests, test-function/assert counts. Generated code was not
+executed; this is descriptive, not a correctness score.
+
+| task | model | n | syntax OK | non-blank lines | function length | complexity | docstrings |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `code_generation` | Qwen 3B base Q4_K_M | 242 | 99.59% | 12.32 | 12.66 | 3.29 | 49.0% |
+| `code_refactoring` | Qwen 1.5B SFT v3 Q4_K_M | 60 | 100.00% | 4.18 | 3.88 | 2.12 | 0.0% |
+| `unit_test_generation` | Qwen 1.5B SFT v3 Q4_K_M | 85 | 98.82% | 4.01 | 4.00 | 1.00 | 0.0% |
+
+Syntax validity is high, but it does not imply correctness: code-generation
+pass@1 remains `0.7397`, and the unit-test valid-suite rate is `0.5647`.
+Refactoring outputs are very small (mean 4.18 non-blank lines, no docstrings),
+consistent with the observed identity/no-op behaviour; the high pass@1 measures
+behaviour preservation, not refactoring quality. Generated tests average about
+one test function and three `assert` statements, with no `pytest.raises`, so
+error paths are likely under-covered. These static metrics are not a quality
+ranking. Full method, provenance and limitations:
+[`quality/README.md`](quality/README.md).
 
 ### Security smoke evaluation (Q4_K_M)
 
@@ -479,8 +504,10 @@ unit-test line coverage for FP16 vs Q4_K_M
 security smoke evaluation (`security/security_report.md`), and a prompt/token
 audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
 `optimization/prompt_ab.md`), targeted pass@k on `code_generation` and
-`code_refactoring` (`passk/passk_summary.md`), and a guarded standalone CPU demo
-(`demo/README.md`). Q8_0 was not evaluated.
+`code_refactoring` (`passk/passk_summary.md`), a guarded standalone CPU demo
+(`demo/README.md`), a local TTFT/throughput/memory profile
+(`performance/README.md`) and a static code-quality profile
+(`quality/README.md`). Q8_0 was not evaluated.
 
 1. **Token/prompt optimization**: the prompt/token audit and a 3-example/task
    pilot A/B are done (`optimization/prompt_audit.md`,
@@ -492,10 +519,11 @@ audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
    done (`performance/README.md`), but KV-cache/batching, peak RSS and full
    per-task cost are still missing.
 2. **Metrics**: targeted pass@k is done for `code_generation` and
-   `code_refactoring` (`passk/passk_summary.md`), but it is not global. Branch
-   coverage and coverage outside unit tests, code-quality metrics and energy are
-   not done. Unit-test line coverage and a small security smoke test are
-   partially covered; neither is a full deliverable.
+   `code_refactoring` (`passk/passk_summary.md`), but it is not global. A static
+   AST code-quality profile is done (`quality/README.md`), but it is descriptive
+   only: reference-aware/linter-based quality, branch coverage, coverage outside
+   unit tests and energy are still missing. Unit-test line coverage and a small
+   security smoke test are partially covered; neither is a full deliverable.
 3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
    (`demo/README.md`): the default path took about 70 s of model time and left
    at least 7.69 GiB of available physical RAM. The final demo integrated with
