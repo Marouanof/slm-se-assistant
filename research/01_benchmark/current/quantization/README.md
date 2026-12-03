@@ -149,6 +149,13 @@ The Modelfiles pin:
 `num_ctx 8192` is required to avoid silent truncation of the longer benchmark
 prompts. Ollama's default context can be lower.
 
+The local prompt/token audit used `num_ctx=4096` only as a laptop safety cap. It
+successfully measured prompts up to 573 tokens, but one largest
+`bug_detection` sample timed out, so 4096 is **not** a deployment
+recommendation. The full Q4_K_M run with 8192 reports zero truncated inputs;
+keep 8192 until a full 4096 truncation check is done. See
+[`../optimization/prompt_audit.md`](../optimization/prompt_audit.md).
+
 ## Smoke test
 
 ```powershell

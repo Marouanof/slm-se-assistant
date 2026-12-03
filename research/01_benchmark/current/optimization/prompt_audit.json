@@ -1,0 +1,452 @@
+{
+  "generated_utc": "2026-12-03T01:44:39+00:00",
+  "ollama_url": "http://127.0.0.1:11434/api/chat",
+  "sample_per_task": 2,
+  "largest_per_task": 1,
+  "seed": 42,
+  "task_order": [
+    "code_generation",
+    "bug_detection",
+    "code_completion",
+    "code_refactoring",
+    "code_explanation",
+    "unit_test_generation"
+  ],
+  "settings": {
+    "num_ctx": 4096,
+    "num_thread": 2,
+    "num_predict": 1,
+    "keep_alive": "30s",
+    "pause_s": 1.0,
+    "min_free_gb": 3.0,
+    "unload_between_tasks": true,
+    "timeout_s": 300
+  },
+  "tasks": {
+    "code_generation": {
+      "model": "slm-qwen3-base:q4_k_m",
+      "n_records": 242,
+      "sample_ids": [
+        "code_generation__humaneval_plus__HumanEval_129",
+        "code_generation__humaneval_plus__HumanEval_28",
+        "code_generation__mbpp_plus__388"
+      ],
+      "chars": {
+        "system_chars": 200,
+        "user_chars": {
+          "mean": 527.2,
+          "median": 470.5,
+          "min": 259,
+          "max": 1540,
+          "p95": 989
+        }
+      },
+      "existing_q4": {
+        "profile": "qwen3_base_q4_k_m",
+        "input_tokens_mean": 180.5702,
+        "output_tokens_mean": 127.1942,
+        "latency_s_mean": 1.5743,
+        "tokens_per_s_mean": 80.6938,
+        "input_truncated": 0,
+        "n": 242
+      },
+      "errors": [],
+      "memory_before": {
+        "total_gb": 19.2,
+        "avail_gb": 11.25,
+        "percent_used": 41
+      },
+      "system_tokens": 49,
+      "tokens": {
+        "mean": 239.3,
+        "median": 132,
+        "p95": 471,
+        "min": 115,
+        "max": 471
+      },
+      "user_tokens_mean": 190.3,
+      "prompt_eval_ms": {
+        "mean": 15642.3,
+        "median": 5851,
+        "p95": 37070,
+        "min": 4006,
+        "max": 37070
+      },
+      "wall_ms": {
+        "mean": 15676.3,
+        "median": 5886,
+        "p95": 37112,
+        "min": 4031,
+        "max": 37112
+      },
+      "memory_after": {
+        "total_gb": 19.2,
+        "avail_gb": 9.02,
+        "percent_used": 52
+      },
+      "instruction_share": 0.2048,
+      "unload": {
+        "ok": true
+      }
+    },
+    "bug_detection": {
+      "model": "slm-qwen3-base:q4_k_m",
+      "n_records": 100,
+      "sample_ids": [
+        "bug_detection__defect_detection_test__20035",
+        "bug_detection__defect_detection_test__20908",
+        "bug_detection__defect_detection_test__26680"
+      ],
+      "chars": {
+        "system_chars": 214,
+        "user_chars": {
+          "mean": 2204.2,
+          "median": 1531.5,
+          "min": 569,
+          "max": 12539,
+          "p95": 6136
+        }
+      },
+      "existing_q4": {
+        "profile": "qwen3_base_q4_k_m",
+        "input_tokens_mean": 674.35,
+        "output_tokens_mean": 62.12,
+        "latency_s_mean": 0.9711,
+        "tokens_per_s_mean": 64.5826,
+        "input_truncated": 0,
+        "n": 100
+      },
+      "errors": [
+        {
+          "scope": "bug_detection__defect_detection_test__20035",
+          "error": "TimeoutError: timed out"
+        }
+      ],
+      "memory_before": {
+        "total_gb": 19.2,
+        "avail_gb": 9.14,
+        "percent_used": 52
+      },
+      "system_tokens": 56,
+      "tokens": {
+        "mean": 247,
+        "median": 247.0,
+        "p95": 297,
+        "min": 197,
+        "max": 297
+      },
+      "user_tokens_mean": 191,
+      "prompt_eval_ms": {
+        "mean": 7440,
+        "median": 7440.0,
+        "p95": 11419,
+        "min": 3461,
+        "max": 11419
+      },
+      "wall_ms": {
+        "mean": 12078.5,
+        "median": 12078.5,
+        "p95": 12700,
+        "min": 11457,
+        "max": 12700
+      },
+      "memory_after": {
+        "total_gb": 19.2,
+        "avail_gb": 10.62,
+        "percent_used": 44
+      },
+      "instruction_share": 0.2267,
+      "unload": {
+        "ok": true
+      }
+    },
+    "code_completion": {
+      "model": "slm-qwen3-base:q4_k_m",
+      "n_records": 83,
+      "sample_ids": [
+        "code_completion__mbpp_plus__271",
+        "code_completion__mbpp_plus__764",
+        "code_completion__mbpp_plus__771"
+      ],
+      "chars": {
+        "system_chars": 183,
+        "user_chars": {
+          "mean": 365.3,
+          "median": 322,
+          "min": 302,
+          "max": 788,
+          "p95": 514
+        }
+      },
+      "existing_q4": {
+        "profile": "qwen3_base_q4_k_m",
+        "input_tokens_mean": 130.2289,
+        "output_tokens_mean": 14.6265,
+        "latency_s_mean": 0.1994,
+        "tokens_per_s_mean": 69.9749,
+        "input_truncated": 0,
+        "n": 83
+      },
+      "errors": [],
+      "memory_before": {
+        "total_gb": 19.2,
+        "avail_gb": 10.64,
+        "percent_used": 44
+      },
+      "system_tokens": 49,
+      "tokens": {
+        "mean": 150.7,
+        "median": 111,
+        "p95": 233,
+        "min": 108,
+        "max": 233
+      },
+      "user_tokens_mean": 101.7,
+      "prompt_eval_ms": {
+        "mean": 6232.7,
+        "median": 5905,
+        "p95": 11586,
+        "min": 1207,
+        "max": 11586
+      },
+      "wall_ms": {
+        "mean": 6261,
+        "median": 5936,
+        "p95": 11613,
+        "min": 1234,
+        "max": 11613
+      },
+      "memory_after": {
+        "total_gb": 19.2,
+        "avail_gb": 10.75,
+        "percent_used": 43
+      },
+      "instruction_share": 0.3251,
+      "unload": {
+        "ok": true
+      }
+    },
+    "code_refactoring": {
+      "model": "slm-qwen15-sft-v3:q4_k_m",
+      "n_records": 60,
+      "sample_ids": [
+        "code_refactoring__mbpp_plus__274",
+        "code_refactoring__mbpp_plus__468",
+        "code_refactoring__mbpp_plus__82"
+      ],
+      "chars": {
+        "system_chars": 226,
+        "user_chars": {
+          "mean": 652.2,
+          "median": 628.5,
+          "min": 529,
+          "max": 1087,
+          "p95": 795
+        }
+      },
+      "existing_q4": {
+        "profile": "qwen15_sft_v3_q4_k_m",
+        "input_tokens_mean": 202.9,
+        "output_tokens_mean": 80.0667,
+        "latency_s_mean": 0.6089,
+        "tokens_per_s_mean": 132.396,
+        "input_truncated": 0,
+        "n": 60
+      },
+      "errors": [],
+      "memory_before": {
+        "total_gb": 19.2,
+        "avail_gb": 10.77,
+        "percent_used": 43
+      },
+      "system_tokens": 52,
+      "tokens": {
+        "mean": 236.3,
+        "median": 189,
+        "p95": 344,
+        "min": 176,
+        "max": 344
+      },
+      "user_tokens_mean": 184.3,
+      "prompt_eval_ms": {
+        "mean": 5480.7,
+        "median": 6068,
+        "p95": 8688,
+        "min": 1686,
+        "max": 8688
+      },
+      "wall_ms": {
+        "mean": 5512.3,
+        "median": 6102,
+        "p95": 8716,
+        "min": 1719,
+        "max": 8716
+      },
+      "memory_after": {
+        "total_gb": 19.2,
+        "avail_gb": 11.71,
+        "percent_used": 38
+      },
+      "instruction_share": 0.2201,
+      "unload": {
+        "ok": true
+      }
+    },
+    "code_explanation": {
+      "model": "slm-qwen15-sft-v3:q4_k_m",
+      "n_records": 100,
+      "sample_ids": [
+        "code_explanation__code_to_text_python_test__10641",
+        "code_explanation__code_to_text_python_test__3828",
+        "code_explanation__code_to_text_python_test__7888"
+      ],
+      "chars": {
+        "system_chars": 223,
+        "user_chars": {
+          "mean": 1007.3,
+          "median": 810.5,
+          "min": 510,
+          "max": 2750,
+          "p95": 2279
+        }
+      },
+      "existing_q4": {
+        "profile": "qwen15_sft_v3_q4_k_m",
+        "input_tokens_mean": 273.73,
+        "output_tokens_mean": 64.97,
+        "latency_s_mean": 0.5122,
+        "tokens_per_s_mean": 125.8394,
+        "input_truncated": 0,
+        "n": 100
+      },
+      "errors": [],
+      "memory_before": {
+        "total_gb": 19.2,
+        "avail_gb": 11.76,
+        "percent_used": 38
+      },
+      "system_tokens": 58,
+      "tokens": {
+        "mean": 411,
+        "median": 422,
+        "p95": 573,
+        "min": 238,
+        "max": 573
+      },
+      "user_tokens_mean": 353,
+      "prompt_eval_ms": {
+        "mean": 12358.3,
+        "median": 14999,
+        "p95": 17850,
+        "min": 4226,
+        "max": 17850
+      },
+      "wall_ms": {
+        "mean": 12396,
+        "median": 15035,
+        "p95": 17890,
+        "min": 4263,
+        "max": 17890
+      },
+      "memory_after": {
+        "total_gb": 19.2,
+        "avail_gb": 11.65,
+        "percent_used": 39
+      },
+      "instruction_share": 0.1411,
+      "unload": {
+        "ok": true
+      }
+    },
+    "unit_test_generation": {
+      "model": "slm-qwen15-sft-v3:q4_k_m",
+      "n_records": 85,
+      "sample_ids": [
+        "unit_test_generation__mbpp_plus__245",
+        "unit_test_generation__mbpp_plus__632",
+        "unit_test_generation__mbpp_plus__99"
+      ],
+      "chars": {
+        "system_chars": 243,
+        "user_chars": {
+          "mean": 739.3,
+          "median": 705,
+          "min": 617,
+          "max": 1187,
+          "p95": 959
+        }
+      },
+      "existing_q4": {
+        "profile": "qwen15_sft_v3_q4_k_m",
+        "input_tokens_mean": 222.6941,
+        "output_tokens_mean": 94.1882,
+        "latency_s_mean": 0.7518,
+        "tokens_per_s_mean": 124.932,
+        "input_truncated": 0,
+        "n": 85
+      },
+      "errors": [],
+      "memory_before": {
+        "total_gb": 19.2,
+        "avail_gb": 11.67,
+        "percent_used": 39
+      },
+      "system_tokens": 59,
+      "tokens": {
+        "mean": 279.3,
+        "median": 221,
+        "p95": 412,
+        "min": 205,
+        "max": 412
+      },
+      "user_tokens_mean": 220.3,
+      "prompt_eval_ms": {
+        "mean": 6492,
+        "median": 2720,
+        "p95": 14552,
+        "min": 2204,
+        "max": 14552
+      },
+      "wall_ms": {
+        "mean": 6524.7,
+        "median": 2754,
+        "p95": 14588,
+        "min": 2232,
+        "max": 14588
+      },
+      "memory_after": {
+        "total_gb": 19.2,
+        "avail_gb": 11.69,
+        "percent_used": 39
+      },
+      "instruction_share": 0.2112,
+      "unload": {
+        "ok": true
+      }
+    }
+  },
+  "observations": [
+    "`code_generation`: system+template is about 20.5% of the sampled prompt (49 tokens).",
+    "`code_generation`: output/input token ratio is 0.70 (127.2 output vs 180.6 input on the full Q4 run).",
+    "`code_generation`: full Q4 run reports `input_truncated=0`.",
+    "`bug_detection`: system+template is about 22.7% of the sampled prompt (56 tokens).",
+    "`bug_detection`: output/input token ratio is 0.09 (62.1 output vs 674.4 input on the full Q4 run).",
+    "`bug_detection`: full Q4 run reports `input_truncated=0`.",
+    "`code_completion`: system+template is about 32.5% of the sampled prompt (49 tokens).",
+    "`code_completion`: output/input token ratio is 0.11 (14.6 output vs 130.2 input on the full Q4 run).",
+    "`code_completion`: full Q4 run reports `input_truncated=0`.",
+    "`code_refactoring`: system+template is about 22.0% of the sampled prompt (52 tokens).",
+    "`code_refactoring`: output/input token ratio is 0.39 (80.1 output vs 202.9 input on the full Q4 run).",
+    "`code_refactoring`: full Q4 run reports `input_truncated=0`.",
+    "`code_explanation`: system+template is about 14.1% of the sampled prompt (58 tokens).",
+    "`code_explanation`: output/input token ratio is 0.24 (65.0 output vs 273.7 input on the full Q4 run).",
+    "`code_explanation`: full Q4 run reports `input_truncated=0`.",
+    "`unit_test_generation`: system+template is about 21.1% of the sampled prompt (59 tokens).",
+    "`unit_test_generation`: output/input token ratio is 0.42 (94.2 output vs 222.7 input on the full Q4 run).",
+    "`unit_test_generation`: full Q4 run reports `input_truncated=0`.",
+    "Full-dataset maximum user input is 12539 characters; the largest successfully measured prompt is 573 tokens. This audit used `num_ctx=4096`. The full Q4 run used 8192 and reports zero truncated inputs; if 4096 is kept, verify the longest prompt explicitly.",
+    "Local Ollama prompt-eval latency is CPU-only and much higher than the Kaggle T4 latency; use it for deployment planning, not as a quality metric.",
+    "1 call(s) timed out; the largest prompt may be missing from the sample, so the reported maximum is a lower bound.",
+    "Minimum free physical memory observed before a call was 9.14 GB; the guard threshold was 3.0 GB."
+  ]
+}
