@@ -1,7 +1,8 @@
 # Ollama smoke test — 2026-12-03
 
-First end-to-end validation of the CPU deployment profile. This is a smoke test,
-not the full 670-example benchmark.
+Initial end-to-end validation of the CPU deployment profile, plus a short
+post-Q4-evaluation recheck. These are smoke tests, not the full 670-example
+benchmark.
 
 ## Environment
 
@@ -54,6 +55,20 @@ def add_two_numbers(a, b):
     return a + b
 ```
 
+## Post-Q4-evaluation recheck (2026-12-03)
+
+After downloading and validating the full Q4 evaluation, both Ollama tags were
+called again through the local API with the same prompt and `num_predict=16`.
+This is a liveness check, not a benchmark.
+
+| Model | Tokens | Eval time | Wall time | Throughput |
+|---|---:|---:|---:|---:|
+| `slm-qwen15-sft-v3:q4_k_m` | 16 | 1.59 s | 9.88 s | ~10.1 tok/s |
+| `slm-qwen3-base:q4_k_m` | 16 | 2.63 s | 14.54 s | ~6.1 tok/s |
+
+Both returned valid Python snippets. The earlier 128-token smoke test remains
+the reference for longer responses.
+
 ## Interpretation
 
 - Both models load and generate through Ollama on CPU.
@@ -65,13 +80,16 @@ def add_two_numbers(a, b):
 
 ## What this does not prove
 
-- It does not measure the six benchmark metrics after quantization.
-- It does not compare FP16 vs Q4_K_M vs Q8_0.
+- This smoke test itself does not measure the six benchmark metrics; the full
+  670-example Q4_K_M run does, and is reported in
+  [`quantized_report.md`](quantized_report.md).
+- Q8_0 was not evaluated, so no Q8_0 quality or latency claim is made.
 - It does not validate multi-user concurrency.
 - The 3B model is the official Ollama build, not a byte-identical conversion of
   the HF checkpoint used in the benchmark.
 
 ## Next
 
-Run the full 670-example evaluation on Kaggle T4 with the same prompts, private
-tests and sandbox, then compare FP16 and Q4_K_M.
+The full 670-example Q4_K_M evaluation is complete on Kaggle T4. The remaining
+CDC work is token/prompt optimization, pass@k, test coverage, security,
+code-quality metrics, energy and the 5-minute demo.
