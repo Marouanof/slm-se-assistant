@@ -34,6 +34,10 @@ security_draft*.md
 # Raw prompt A/B generations (may contain private benchmark input)
 prompt_ab_raw*.jsonl
 
+# Raw pass@k generations and Kaggle output (may contain private benchmark input)
+passk_raw*.jsonl
+qwen_gguf_passk_out/
+
 # OS / IDE
 .DS_Store
 Thumbs.db
