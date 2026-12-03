@@ -1,0 +1,43 @@
+{
+  "source": "Kaggle kernel merouanefaik/qwen-gguf-q4-eval, version 3",
+  "status": "COMPLETE",
+  "mode": "full",
+  "examples": 670,
+  "errors": 0,
+  "input_truncated": 0,
+  "gpu": "Tesla T4 x2 (29,823 MiB total VRAM)",
+  "cuda": "13.0",
+  "llama_cpp_gpu_offload": true,
+  "execution_backend": "sandbox_subprocess",
+  "run_ids": {
+    "qwen3_base_q4_k_m": "qwen3_gguf_full_20261202-235750_327d39512305_dc52a828",
+    "qwen15_sft_v3_q4_k_m": "qwen15_gguf_full_20261203-000828_327d39512305_79266ec6"
+  },
+  "models": {
+    "qwen3_base_q4_k_m": {
+      "file": "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+      "source": "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF",
+      "size_bytes": 2104932800,
+      "sha256": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7"
+    },
+    "qwen15_sft_v3_q4_k_m": {
+      "file": "qwen15-sft-v3-q4_k_m.gguf",
+      "source": "merouanefaik/qwen15-sft-v3-gguf (checkpoint-968)",
+      "size_bytes": 986048192,
+      "sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f"
+    }
+  },
+  "export_zip": {
+    "file": "slm-benchmark_results_full_qwen15_gguf_full_20261203-000828_327d39512305_79266ec6.zip",
+    "sha256": "51a3427dc5552fd78042e6cd9681763ff45467d6a75ed89ddbd4a2b5d0060ea3"
+  },
+  "sha256sums": {
+    "checked": 18,
+    "failures": 0
+  },
+  "notes": [
+    "Q4_K_M is the deployment quantization; Q8_0 is not evaluated in this run.",
+    "The 3B file is the official Qwen HF GGUF Q4_K_M, not a byte-identical copy of the Ollama tag.",
+    "T4 latency is not laptop latency; the target laptop is CPU-only."
+  ]
+}
