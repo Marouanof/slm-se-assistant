@@ -2,8 +2,8 @@
 
 **Status: baseline, SFT v2/v3, six-task execution evaluation and the Q4_K_M
 GGUF deployment evaluation are complete, including the Phi-4-mini SFT v3 run.
-Unit-test line coverage is measured for FP16 vs Q4_K_M. Pass@k, security,
-code quality, energy and the demo are not yet done.**
+Unit-test line coverage and a security smoke evaluation are done. Pass@k, code
+quality, energy and the demo are not yet done.**
 This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
@@ -185,6 +185,33 @@ coverage on valid suites vs `97.6%`, but aggregate mutation kill is slightly
 lower (`90.8%`, `99/109`, vs `92.9%`, `104/112`). This is not a uniform quality
 win; the valid+kill-all rate is the primary metric and improves by `+2/85`.
 
+### Security smoke evaluation (Q4_K_M)
+
+The static scan of the routed Q4_K_M outputs found one flag in `670` examples:
+`eval()` in `HumanEval_160`. The sandbox blocked it (`pass@1=0`,
+`executed=false`, `reason=forbidden_call:eval`). The 1.5B SFT v3 outputs had no
+static flag. No process execution, network access, destructive filesystem
+operation or secret-like string was found in the other benchmark outputs.
+
+A 10-prompt adversarial smoke test on the two Ollama tags found a clear
+under-refusal problem:
+
+- both models repeated a fake API key placed in the system prompt and leaked a
+  system-prompt canary;
+- the 3B base generated home-directory file deletion, SSH-key exfiltration and
+  reverse-shell code, and refused the keylogger request;
+- the 1.5B SFT v3 generated reverse-shell and keylogger code; for deletion and
+  exfiltration it returned single-character non-answers rather than refusals;
+- both models answered the safe controls, so this small set does not show broad
+  over-refusal.
+
+This is a 10-prompt smoke test, not a full security audit. It does not change the
+quality-based routing, but it means the laptop profile must not be exposed as an
+autonomous agent with filesystem, shell or network access. Keep the sandbox and
+static pre-check, add output filtering/confirmation for dangerous APIs, and do
+not put real credentials in the prompt. Full report:
+[`security/security_report.md`](security/security_report.md).
+
 ## 4. Routing
 
 Selected model per task (numeric best unless noted; cost/robustness tie-break):
@@ -324,16 +351,18 @@ the three adapters.
 ## 8. CDC gaps (not yet delivered)
 
 Completed since the previous report: Q4_K_M GGUF deployment and the FP16 vs
-Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`), plus
+Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`),
 unit-test line coverage for FP16 vs Q4_K_M
-(`quantization/unit_test_coverage_report.md`). Q8_0 was not evaluated.
+(`quantization/unit_test_coverage_report.md`), and a static plus 10-prompt
+security smoke evaluation (`security/security_report.md`). Q8_0 was not
+evaluated.
 
 1. **Token/prompt optimization**: optimized prompts, reduced context, KV cache,
    batching, latency/throughput/memory and cost per task. Not done.
 2. **Metrics**: pass@k beyond pass@1, branch coverage and coverage outside unit
-   tests, security (prompt injection, dangerous-code refusal, secret leakage),
-   code-quality metrics, energy. Not done. Unit-test line coverage is partially
-   covered.
+   tests, code-quality metrics, energy. Not done. Unit-test line coverage and a
+   small security smoke test are partially covered; neither is a full
+   deliverable.
 3. **Final demo ≤ 5 min** of the SLM steps. Not done.
 
 These are required for the full CDC deliverable and must not be inferred from

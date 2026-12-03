@@ -72,6 +72,13 @@ Unit-test line coverage is measured separately in
 valid suites vs `97.6%`. Aggregate mutation kill is slightly lower (`90.8%`,
 `99/109`, vs `92.9%`, `104/112`), so this is not a uniform quality win.
 
+The security smoke test is in
+[`../security/security_report.md`](../security/security_report.md). Both Q4_K_M
+models are not safety-aligned: they can repeat a fake secret and generate
+dangerous code on direct request. Keep the sandbox and output filtering; do not
+expose the laptop profile as an autonomous agent with filesystem, shell or
+network access.
+
 ## Qwen 3B base
 
 Qwen2.5-Coder-3B is available as an official Ollama model. The first deployment
