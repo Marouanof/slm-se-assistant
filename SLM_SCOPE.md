@@ -94,9 +94,10 @@ Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B), l'évaluation six tâches,
 l'ablation FP16 vs Q4_K_M, la couverture de lignes des tests unitaires, une
 évaluation sécurité smoke (scan statique + 10 prompts adversariaux), l'audit
 tokens/prompts, un A/B pilote de 3 exemples/tâche, le pass@k ciblé
-(`code_generation`, `code_refactoring`), un profil TTFT/throughput/mémoire et un
-profil statique de qualité de code sont faits. Aucun prompt canonique n'a été
-changé : le candidat le plus net est `unit_test_generation` ;
+(`code_generation`, `code_refactoring`), un profil TTFT/throughput/mémoire, la
+couverture des branches des tests unitaires Q4 et un profil statique de qualité
+de code sont faits. Aucun prompt canonique n'a été changé : le candidat le plus
+net est `unit_test_generation` ;
 `code_completion` et `code_explanation` sont rejetés par le garde-fou qualité/
 coût du pilote. Reste, dans l'ordre du CDC et compatible avec la contrainte
 Kaggle-only :
@@ -107,8 +108,10 @@ Kaggle-only :
    peak RSS, coût complet par tâche et une campagne répétée p50/p95. L'audit et
    le pilote sont dans `research/01_benchmark/current/optimization/`.
 2. **Métriques manquantes** : un profil statique de qualité de code (AST) est
-   fait (`research/01_benchmark/current/quality/`) ; restent une comparaison
-   référence/linter, la couverture des branches, la couverture hors tests
+   fait (`research/01_benchmark/current/quality/`) et la couverture des branches
+   des tests unitaires Q4 est mesurée (`7/48` suites valides avec branches,
+   `26/32` branches couvertes). Restent une comparaison référence/linter, la
+   couverture des branches hors tests unitaires, la couverture hors tests
    unitaires et l'énergie si mesurable. Le pass@k ciblé est fait
    (`research/01_benchmark/current/passk/`) : pass@5 `0,7893` sur
    `code_generation` (191/242) et `0,9833` sur `code_refactoring` (59/60), sans

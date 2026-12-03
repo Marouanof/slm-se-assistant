@@ -17,7 +17,7 @@ in a local archive outside this Git repository for traceability only.
 | Document | Purpose |
 |---|---|
 | [`final_report.md`](final_report.md) | Consolidated report, results, limitations and CDC gaps |
-| [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md) | Unit-test line coverage, FP16 vs Q4_K_M |
+| [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md) | Unit-test line and branch coverage, FP16 vs Q4_K_M |
 | [`security/security_report.md`](security/security_report.md) | Static output scan and adversarial prompt smoke test |
 | [`optimization/prompt_audit.md`](optimization/prompt_audit.md) | Prompt/token audit and safe local-run settings |
 | [`optimization/prompt_ab.md`](optimization/prompt_ab.md) | Pilot A/B of current vs concise prompts |
@@ -120,6 +120,12 @@ and 84/85 for unit tests. Code-generation outputs average 12.3 non-blank lines
 and complexity 3.29; refactoring outputs average 4.18 lines, consistent with the
 identity/no-op behaviour. Generated tests average about three asserts and no
 `pytest.raises`. These are descriptive AST metrics, not correctness scores.
+
+The Q4 branch-coverage pass found branch arcs in only `7/48` valid unit-test
+suites: `26/32` branches covered (`81.25%`), with four suites fully covered.
+This small-denominator diagnostic is in
+[`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md).
+Branch coverage outside unit-test generation is still missing.
 
 ## Evaluation caveats
 

@@ -1,4 +1,4 @@
-"""Measure line coverage of canonical solutions by generated unit tests.
+"""Measure line and optional branch coverage of canonical solutions.
 
 This script scores saved model outputs only: it does not run a model. For each
 MBPP+ problem it combines the private canonical solution with the generated
@@ -9,6 +9,9 @@ The generated tests are first validated with the same isolated subprocess
 sandbox used by the benchmark. Coverage is only measured for suites that pass on
 the canonical solution, so an invalid suite is not credited with coverage.
 
+Branch coverage is opt-in with ``--branch``; the default remains line coverage
+so existing reports stay comparable.
+
 Usage:
     python eval_unit_test_coverage.py \
         --run-dir results/baseline/qwen15_sft_v3/<run_id> \
@@ -16,6 +19,12 @@ Usage:
         --labels fp16 q4_k_m \
         --private-dir datasets/private/test \
         --output-json unit_test_coverage.json
+
+    python eval_unit_test_coverage.py \
+        --run-dir results/quantization/qwen15_gguf/<run_id> \
+        --labels q4_k_m --branch \
+        --private-dir datasets/private/test \
+        --output-json unit_test_branch_coverage.json
 """
 
 from __future__ import annotations
@@ -66,7 +75,7 @@ def _write_program_files(tmp: Path, canonical: str, generated_tests: str) -> Non
     (tmp / "test_generated.py").write_text(program, encoding="utf-8")
 
 
-def _run_coverage(tmp: Path, timeout: int) -> dict:
+def _run_coverage(tmp: Path, timeout: int, branch: bool = False) -> dict:
     env = os.environ.copy()
     env["PYTHONHASHSEED"] = "0"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -75,6 +84,7 @@ def _run_coverage(tmp: Path, timeout: int) -> dict:
         "-m",
         "coverage",
         "run",
+        *(["--branch"] if branch else []),
         "--source=solution",
         "--data-file=.coverage",
         "test_generated.py",
@@ -127,21 +137,32 @@ def _run_coverage(tmp: Path, timeout: int) -> dict:
     files = data.get("files") or {}
     solution = files.get("solution.py") or {}
     summary = solution.get("summary") or {}
-    percent = summary.get("percent_covered")
-    if percent is None:
+    covered_lines = summary.get("covered_lines")
+    num_statements = summary.get("num_statements")
+    if not num_statements:
         return {"ok": False, "reason": "no_solution_coverage"}
+    line_percent = 100.0 * float(covered_lines or 0) / float(num_statements)
+    num_branches = summary.get("num_branches")
+    covered_branches = summary.get("covered_branches")
+    branch_percent = None
+    if num_branches:
+        branch_percent = 100.0 * float(covered_branches or 0) / float(num_branches)
     return {
         "ok": True,
         "tests_returncode": run.returncode,
-        "percent": round(float(percent), 4),
-        "covered_lines": summary.get("covered_lines"),
-        "num_statements": summary.get("num_statements"),
+        "percent": round(line_percent, 4),
+        "covered_lines": covered_lines,
+        "num_statements": num_statements,
         "missing_lines": solution.get("missing_lines", []),
+        "branch_percent": round(branch_percent, 4) if branch_percent is not None else None,
+        "covered_branches": covered_branches,
+        "num_branches": num_branches,
+        "missing_branches": solution.get("missing_branches", []),
     }
 
 
 def measure_one(
-    record: dict, generated_tests: str, timeout: int
+    record: dict, generated_tests: str, timeout: int, branch: bool = False
 ) -> dict:
     artifacts = record.get("private_artifacts") or {}
     canonical = artifacts.get("canonical_solution")
@@ -170,7 +191,7 @@ def measure_one(
     tmp = Path(tempfile.mkdtemp(prefix="slm-coverage-"))
     try:
         _write_program_files(tmp, canonical, generated_tests)
-        coverage = _run_coverage(tmp, timeout)
+        coverage = _run_coverage(tmp, timeout, branch=branch)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -183,16 +204,27 @@ def measure_one(
         "covered_lines": coverage.get("covered_lines"),
         "num_statements": coverage.get("num_statements"),
         "missing_lines": coverage.get("missing_lines", []),
+        "branch_coverage_percent": coverage.get("branch_percent"),
+        "covered_branches": coverage.get("covered_branches"),
+        "num_branches": coverage.get("num_branches"),
+        "missing_branches": coverage.get("missing_branches", []),
     }
 
 
-def score_run(run_dir: Path, private: dict[str, dict], timeout: int) -> tuple[dict, list[dict]]:
+def score_run(
+    run_dir: Path, private: dict[str, dict], timeout: int, branch: bool = False
+) -> tuple[dict, list[dict]]:
     rows = load_rows(run_dir, "unit_test_generation")
     details: list[dict] = []
     valid = 0
     measured = 0
     full = 0
     coverage_values: list[float] = []
+    branch_values: list[float] = []
+    branch_measured = 0
+    branch_full = 0
+    branches_total = 0
+    branches_covered = 0
     total_mutants = 0
     killed = 0
 
@@ -202,7 +234,7 @@ def score_run(run_dir: Path, private: dict[str, dict], timeout: int) -> tuple[di
             continue
         record = private[pid]
         tests = extract_code_block(strip_marker(row["output"]))
-        result = measure_one(record, tests, timeout)
+        result = measure_one(record, tests, timeout, branch=branch)
         if result.get("valid_suite"):
             valid += 1
             total_mutants += int(result.get("n_mutants") or 0)
@@ -213,6 +245,14 @@ def score_run(run_dir: Path, private: dict[str, dict], timeout: int) -> tuple[di
             coverage_values.append(value)
             if value >= 99.999:
                 full += 1
+            branch_value = result.get("branch_coverage_percent")
+            if branch_value is not None:
+                branch_measured += 1
+                branch_values.append(float(branch_value))
+                branches_total += int(result.get("num_branches") or 0)
+                branches_covered += int(result.get("covered_branches") or 0)
+                if float(branch_value) >= 99.999:
+                    branch_full += 1
         details.append({"id": pid, **result})
 
     n = len(details)
@@ -240,6 +280,33 @@ def score_run(run_dir: Path, private: dict[str, dict], timeout: int) -> tuple[di
             round(killed / total_mutants, 4) if total_mutants else None
         ),
     }
+    if branch:
+        summary.update(
+            {
+                "branch_coverage_measured": branch_measured,
+                "branch_coverage_mean_valid": (
+                    round(statistics.mean(branch_values), 4)
+                    if branch_values
+                    else None
+                ),
+                "branch_coverage_median_valid": (
+                    round(statistics.median(branch_values), 4)
+                    if branch_values
+                    else None
+                ),
+                "branch_coverage_mean_all": (
+                    round(sum(branch_values) / n, 4) if n else None
+                ),
+                "branch_full_suites": branch_full,
+                "branches_total_valid": branches_total,
+                "branches_covered_valid": branches_covered,
+                "branch_coverage_aggregate": (
+                    round(100.0 * branches_covered / branches_total, 4)
+                    if branches_total
+                    else None
+                ),
+            }
+        )
     return summary, details
 
 
@@ -249,6 +316,11 @@ def main() -> int:
     parser.add_argument("--labels", nargs="*", default=None)
     parser.add_argument("--private-dir", required=True)
     parser.add_argument("--timeout", type=int, default=10)
+    parser.add_argument(
+        "--branch",
+        action="store_true",
+        help="also collect branch coverage (coverage.py --branch)",
+    )
     parser.add_argument("--output-json", default=None)
     parser.add_argument("--details-json", default=None)
     args = parser.parse_args()
@@ -263,7 +335,9 @@ def main() -> int:
     details: dict[str, list[dict]] = {}
     for label, run_dir in zip(labels, run_dirs):
         print(f"[unit_test_coverage] {label} ({run_dir}) ...", flush=True)
-        summary[label], details[label] = score_run(run_dir, private, args.timeout)
+        summary[label], details[label] = score_run(
+            run_dir, private, args.timeout, branch=args.branch
+        )
         print(json.dumps(summary[label]), flush=True)
 
     if args.output_json:
