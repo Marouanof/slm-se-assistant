@@ -2,8 +2,9 @@
 
 **Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
 smoke, prompt/token audit and a pilot prompt A/B are complete. No canonical
-prompt was adopted from the pilot. This directory is the canonical source of
-truth for the SLM results and the routing recommendation.
+prompt was adopted from the pilot. Targeted pass@k is running on Kaggle T4;
+results are pending. This directory is the canonical source of truth for the
+SLM results and the routing recommendation.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
 in a local archive outside this Git repository for traceability only.
@@ -17,6 +18,7 @@ in a local archive outside this Git repository for traceability only.
 | [`security/security_report.md`](security/security_report.md) | Static output scan and adversarial prompt smoke test |
 | [`optimization/prompt_audit.md`](optimization/prompt_audit.md) | Prompt/token audit and safe local-run settings |
 | [`optimization/prompt_ab.md`](optimization/prompt_ab.md) | Pilot A/B of current vs concise prompts |
+| [`passk/README.md`](passk/README.md) | Targeted pass@k method and Kaggle kernel status |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
 | [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
 | [`phi4_sft_v3_findings.md`](phi4_sft_v3_findings.md) | Phi-4-mini SFT v3 setup, cost, results and negative conclusion |

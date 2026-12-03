@@ -24,6 +24,12 @@ def _fmt(value, digits: int = 4) -> str:
     return str(value)
 
 
+GREEDY_Q4_PASS1 = {
+    "code_generation": 0.7397,
+    "code_refactoring": 0.9833,
+}
+
+
 def build_markdown(summary: dict) -> str:
     lines: list[str] = []
     lines.append("# Targeted pass@k")
@@ -76,6 +82,16 @@ def build_markdown(summary: dict) -> str:
                 )
                 + " |"
             )
+    lines.append("")
+    lines.append("## Context")
+    lines.append("")
+    lines.append(
+        "Greedy Q4_K_M pass@1 in the main report is "
+        f"`{GREEDY_Q4_PASS1['code_generation']:.4f}` for `code_generation` and "
+        f"`{GREEDY_Q4_PASS1['code_refactoring']:.4f}` for `code_refactoring`. "
+        "The sampled pass@1 above is not directly comparable because it uses "
+        "non-zero temperature; the pass@5 column is the additional signal."
+    )
     lines.append("")
     lines.append("## Execution checks")
     lines.append("")
