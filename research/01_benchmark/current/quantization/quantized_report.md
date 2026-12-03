@@ -152,9 +152,11 @@ Unit-test line coverage is measured separately in
 smoke test is in [`../security/security_report.md`](../security/security_report.md),
 and the prompt/token audit plus pilot A/B are in
 [`../optimization/`](../optimization/). No prompt was adopted from the pilot.
-Pass@k, branch coverage and coverage outside unit tests, a larger A/B, a full
-security audit, code quality, energy measurement and the 5-minute demo are still
-open. This report does not claim those deliverables.
+Targeted pass@k is in
+[`../passk/passk_summary.md`](../passk/passk_summary.md) and is not global.
+Branch coverage and coverage outside unit tests, a larger A/B, a full security
+audit, code quality, energy measurement and the 5-minute demo are still open.
+This report does not claim those deliverables.
 
 ## Reproduction
 

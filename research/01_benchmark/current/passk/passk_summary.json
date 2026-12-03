@@ -1,0 +1,105 @@
+{
+  "mode": "passk",
+  "results_mode_dir": "passk",
+  "created_utc": "2026-12-03T03:23:01.252918+00:00",
+  "n_samples": 5,
+  "k": 5,
+  "seed": 42,
+  "gen_config": {
+    "temperature": 0.2,
+    "do_sample": true,
+    "top_p": 0.95,
+    "top_k": 40,
+    "max_new_tokens": 512,
+    "repetition_penalty": 1.0,
+    "stop": [
+      "<|im_end|>",
+      "<|endoftext|>"
+    ]
+  },
+  "tasks": [
+    "code_generation",
+    "code_refactoring"
+  ],
+  "profiles": [
+    {
+      "profile": "qwen3_base_q4_k_m",
+      "model_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "short": "qwen2.5-coder-3b-q4km",
+      "model_dir": "qwen3_gguf",
+      "gguf_path": "/kaggle/working/gguf/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+      "quantization": "Q4_K_M",
+      "deployment_role": "base",
+      "tasks": [
+        "code_generation"
+      ],
+      "run_dir": "/kaggle/working/results/passk/qwen3_gguf/qwen3_gguf_passk_n5_k5_seed42",
+      "metrics": {
+        "code_generation": {
+          "n_records_expected": 242,
+          "n_records_with_samples": 242,
+          "n_complete_records": 242,
+          "n_samples_ok": 1210,
+          "n_samples_expected": 1210,
+          "errors": 0,
+          "pass@1_sampled_mean": 0.7322,
+          "pass@5_mean": 0.7893,
+          "solved_records": 191,
+          "sample_pass_rate": 0.7322,
+          "compile_rate": 0.995,
+          "executed_rate": 0.9909,
+          "timed_out": 0,
+          "input_truncated": 0,
+          "latency_s_mean": 1.5185,
+          "tokens_per_s_mean": 84.0866,
+          "input_tokens_mean": 180.5702,
+          "output_tokens_mean": 126.981,
+          "reason_counts": {
+            "ok": 1199,
+            "syntax_error": 6,
+            "forbidden_call:eval": 5
+          }
+        }
+      }
+    },
+    {
+      "profile": "qwen15_sft_v3_q4_k_m",
+      "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "short": "qwen2.5-coder-1.5b-sft-v3-q4km",
+      "model_dir": "qwen15_gguf",
+      "gguf_path": "/kaggle/input/notebooks/merouanefaik/qwen15-sft-v3-gguf/gguf/qwen15-sft-v3-q4_k_m.gguf",
+      "quantization": "Q4_K_M",
+      "deployment_role": "sft-v3",
+      "tasks": [
+        "code_refactoring"
+      ],
+      "run_dir": "/kaggle/working/results/passk/qwen15_gguf/qwen15_gguf_passk_n5_k5_seed42",
+      "metrics": {
+        "code_refactoring": {
+          "n_records_expected": 60,
+          "n_records_with_samples": 60,
+          "n_complete_records": 60,
+          "n_samples_ok": 300,
+          "n_samples_expected": 300,
+          "errors": 0,
+          "pass@1_sampled_mean": 0.9833,
+          "pass@5_mean": 0.9833,
+          "solved_records": 59,
+          "sample_pass_rate": 0.9833,
+          "compile_rate": 1.0,
+          "executed_rate": 0.9833,
+          "timed_out": 0,
+          "input_truncated": 0,
+          "latency_s_mean": 0.5728,
+          "tokens_per_s_mean": 140.9158,
+          "input_tokens_mean": 202.9,
+          "output_tokens_mean": 80.2167,
+          "reason_counts": {
+            "ok": 295,
+            "forbidden_call:compile": 5
+          }
+        }
+      }
+    }
+  ]
+}

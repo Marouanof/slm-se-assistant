@@ -93,7 +93,8 @@ Exclus de ce document (gérés par l'ami) :
 Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B), l'évaluation six tâches,
 l'ablation FP16 vs Q4_K_M, la couverture de lignes des tests unitaires, une
 évaluation sécurité smoke (scan statique + 10 prompts adversariaux), l'audit
-tokens/prompts et un A/B pilote de 3 exemples/tâche sont faits. Aucun prompt
+tokens/prompts, un A/B pilote de 3 exemples/tâche et le pass@k ciblé
+(`code_generation`, `code_refactoring`) sont faits. Aucun prompt
 canonique n'a été changé : le candidat le plus net est `unit_test_generation` ;
 `code_completion` et `code_explanation` sont rejetés par le garde-fou qualité/
 coût du pilote. Reste, dans l'ordre du CDC et compatible avec la contrainte
@@ -103,11 +104,12 @@ Kaggle-only :
    cache/batching et mesures complètes de latence, throughput, mémoire et coût
    par tâche. L'audit et le pilote sont dans
    `research/01_benchmark/current/optimization/`.
-2. **Métriques manquantes** : pass@k ciblé (`code_generation` et
-   `code_refactoring`, k=5) en cours sur Kaggle T4 ; couverture des branches et
-   couverture hors tests unitaires, qualité de code, énergie si mesurable. La
-   sécurité est partiellement couverte par un smoke test, pas par un audit
-   complet.
+2. **Métriques manquantes** : couverture des branches et couverture hors tests
+   unitaires, qualité de code, énergie si mesurable. Le pass@k ciblé est fait
+   (`research/01_benchmark/current/passk/`) : pass@5 `0,7893` sur
+   `code_generation` (191/242) et `0,9833` sur `code_refactoring` (59/60), sans
+   pass@k global. La sécurité est partiellement couverte par un smoke test, pas
+   par un audit complet.
 3. **Rapport final consolidé** et **démo ≤ 5 min** des étapes SLM.
 
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
@@ -116,8 +118,9 @@ Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 sécurité dans `research/01_benchmark/current/security/security_report.md`.
 
 Le kit de quantization Ollama (profil CPU 2 modèles) et le rapport Q4_K_M sont
-dans `research/01_benchmark/current/quantization/`. Le pass@k ciblé et son
-kernel Kaggle sont dans `research/01_benchmark/current/passk/`.
+dans `research/01_benchmark/current/quantization/`. Le pass@k ciblé, ses
+résultats et son kernel Kaggle sont dans
+`research/01_benchmark/current/passk/`.
 
 > Règle : toute étape GPU = notebook Kaggle. Local = données + merge + rapport.
 
