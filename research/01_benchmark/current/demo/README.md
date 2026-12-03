@@ -19,6 +19,8 @@ execution-based scoring or production latency.
 - The laptop kept at least 7.39 GiB of available physical RAM during the
   four-task check.
 - The demo uses only the Python standard library; no dependency was installed.
+- The HTTP request/response contract has mock-server tests that do not need
+  Ollama.
 
 ## What is not demonstrated
 
@@ -177,6 +179,29 @@ If Ollama is not reachable, start the Ollama application and re-run `ollama ps`.
 If a tag is missing, do not pull it during the demo; use the tags that are
 already installed or cancel the segment.
 
+## Contract tests
+
+The request/response contract is covered by standard-library tests with a local
+mock HTTP server. They need no Ollama, model, GPU or network access:
+
+```powershell
+python -m unittest discover `
+  -s research\01_benchmark\current\demo\tests -v
+```
+
+The six tests cover:
+
+- the `/api/chat` path, POST payload, canonical messages, routing model and
+  decoding options;
+- response parsing for `message.content`, `eval_count`, `eval_duration` and
+  `done_reason`;
+- timeout, malformed JSON and HTTP 500 propagation as `RuntimeError`;
+- the default demo order and route map;
+- `main()` using the route and writing the optional JSON record.
+
+Not covered: real Ollama load, queueing, fallback policy, concurrent requests or
+execution-based correctness. Those remain backend responsibilities.
+
 ## Integration contract
 
 The backend can use the same request shape as the demo:
@@ -221,6 +246,8 @@ Minimum backend requirements:
 
 ## Files
 
+- `tests/test_ollama_contract.py` — mock-server contract tests for the HTTP
+  payload and error paths.
 - `run_demo.py` — the guarded demo runner.
 - `../quantization/README.md` — Ollama tags and deployment profile.
 - `../quantization/smoke_test_results.md` — earlier smoke-test timings.

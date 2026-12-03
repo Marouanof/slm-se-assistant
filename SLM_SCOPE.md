@@ -118,15 +118,18 @@ Kaggle-only :
    pass@k global. La sécurité est partiellement couverte par un smoke test, pas
    par un audit complet.
 3. **Rapport final consolidé** : fait. **Démo ≤ 5 min** : le kit SLM autonome
-   est fait et a été exécuté sur le laptop ; la démo finale intégrée à l'app de
-   l'équipe reste à faire.
+   est fait et a été exécuté sur le laptop ; des tests de contrat HTTP avec mock
+   Ollama couvrent le payload, le routage, le parsing et les timeouts. La démo
+   finale intégrée à l'app de l'équipe reste à faire, ainsi que la politique de
+   queue/fallback côté backend.
 
 Le kit de démo est dans `research/01_benchmark/current/demo/`. Le chemin par
 défaut (tests unitaires, refactoring, génération de code) a pris environ 70 s
 de temps modèle, avec au moins 7,69 GiB de RAM physique libre. C'est une démo
 de vivacité/exploitabilité, pas un benchmark : le refactoring 1.5B expose un
 comportement conservateur (parfois aucun changement réel) et les sorties ne
-sont pas exécutées par le script.
+sont pas exécutées par le script. Les tests de contrat avec mock Ollama sont
+dans `research/01_benchmark/current/demo/tests/`.
 
 Le rapport consolidé actuel (statut partiel, gaps CDC listés) est
 `research/01_benchmark/current/final_report.md`. La couverture est dans
