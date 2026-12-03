@@ -90,9 +90,9 @@ small-gap rankings.
 ## Status
 
 SFT v3 training, six-task evaluation, Q4_K_M quantization, targeted pass@k,
-unit-test line and branch coverage, the security smoke test, a guarded CPU demo,
-a local TTFT/throughput/memory profile and a static code-quality profile are
-complete.
+unit-test line and branch coverage, the security smoke test, a guarded CPU demo
+with mock-server API contract tests, a local TTFT/throughput/memory profile and a
+static code-quality profile are complete.
 Reference-aware/linter quality, branch coverage outside unit tests,
 KV-cache/batching, energy, a larger prompt A/B and the final app-integrated demo
 remain. The CDC deadline is 01/01/2027. See `SLM_SCOPE.md` and the final report

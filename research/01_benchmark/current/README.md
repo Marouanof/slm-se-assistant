@@ -2,11 +2,11 @@
 
 **Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
 smoke, prompt/token audit, a pilot prompt A/B and targeted pass@k are complete.
-A guarded 5-minute Ollama demo, a local TTFT/throughput/memory profile and a
-static code-quality profile of the Q4 outputs are also ready. No canonical
-prompt was adopted from the pilot. Reference-aware/linter quality, branch
-coverage outside unit tests, KV-cache/batching, energy and the final integrated
-demo remain. This directory is the canonical source of truth for the SLM
+A guarded 5-minute Ollama demo with mock-server API contract tests, a local
+TTFT/throughput/memory profile and a static code-quality profile of the Q4
+outputs are also ready. No canonical prompt was adopted from the pilot.
+Reference-aware/linter quality, branch coverage outside unit tests,
+KV-cache/batching, energy and the final integrated demo remain. This directory is the canonical source of truth for the SLM
 results and the routing recommendation.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
@@ -106,7 +106,9 @@ The standalone CPU demo is in [`demo/`](demo/). Its default three-task path
 (unit tests, refactoring, code generation) took about 70 s of model time and
 left at least 7.69 GiB of available physical RAM. It is a liveness/usability
 demo, not a new benchmark; the refactoring segment exposes the conservative
-no-op behaviour of the 1.5B SFT model.
+no-op behaviour of the 1.5B SFT model. Six standard-library contract tests with
+a mock Ollama server cover the request payload, routing, response parsing and
+timeout/error propagation in [`demo/tests/`](demo/tests/).
 
 The local latency profile is in [`performance/`](performance/). On the CPU-only
 laptop, warm TTFT was 2.59 s for the 1.5B and 2.96 s for the 3B; steady-state

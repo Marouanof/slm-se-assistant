@@ -3,9 +3,10 @@
 **Status: baseline, SFT v2/v3, six-task execution evaluation, the Q4_K_M
 GGUF deployment evaluation and targeted pass@k are complete, including the
 Phi-4-mini SFT v3 run. Unit-test line and branch coverage, a security smoke evaluation, a
-prompt/token audit, a pilot prompt A/B, a guarded standalone CPU demo, a local
-TTFT/throughput/memory profile and a static code-quality profile of the Q4
-outputs are done. No canonical prompt was adopted from the pilot. Reference-aware
+prompt/token audit, a pilot prompt A/B, a guarded standalone CPU demo with
+mock-server API contract tests, a local TTFT/throughput/memory profile and a
+static code-quality profile of the Q4 outputs are done. No canonical prompt was
+adopted from the pilot. Reference-aware
 or linter-based code quality, branch coverage outside unit tests,
 KV-cache/batching, energy and the final app-integrated demo are not yet done.**
 This report does not claim those missing deliverables.
@@ -490,6 +491,10 @@ the three adapters.
 - Kaggle kernels: `merouanefaik/qwen15-sft-v3`,
   `qwen15-sft-v3-eval`, `qwen3-sft-v3`, `qwen3-sft-v3-eval`, `phi4-sft-v3`,
   `phi4-sft-v3-eval`, `qwen-gguf-q4-eval`, `qwen-gguf-passk`.
+- Demo HTTP contract tests: `demo/tests/test_ollama_contract.py`; six
+  standard-library tests pass with a local mock server, without Ollama or a
+  model. They cover the request payload, routing, response parsing, timeout,
+  malformed JSON and HTTP error propagation.
 - Detailed reports: `qwen_v3_findings.md`, `qwen3_sft_v3_findings.md`,
   `qwen3_base_findings.md`, `phi4_sft_v3_findings.md`,
   `comparison_sft_v3_all_models.md`, `execution_eval_results.md`,
@@ -514,7 +519,8 @@ security smoke evaluation (`security/security_report.md`), and a prompt/token
 audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
 `optimization/prompt_ab.md`), targeted pass@k on `code_generation` and
 `code_refactoring` (`passk/passk_summary.md`), a guarded standalone CPU demo
-(`demo/README.md`), a local TTFT/throughput/memory profile
+with mock-server API contract tests (`demo/README.md`,
+`demo/tests/test_ollama_contract.py`), a local TTFT/throughput/memory profile
 (`performance/README.md`) and a static code-quality profile
 (`quality/README.md`). Q8_0 was not evaluated.
 
@@ -536,8 +542,11 @@ audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
    A security smoke test is partial, not a full audit.
 3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
    (`demo/README.md`): the default path took about 70 s of model time and left
-   at least 7.69 GiB of available physical RAM. The final demo integrated with
-   the team application is still missing.
+   at least 7.69 GiB of available physical RAM. Six mock-server contract tests
+   cover the request payload, routing, response parsing and
+   timeout/error propagation (`demo/tests/test_ollama_contract.py`). They do not
+   cover queueing, fallback policy, real Ollama load or the final demo
+   integrated with the team application; that integration is still missing.
 
 These are required for the full CDC deliverable and must not be inferred from
 the current results.
