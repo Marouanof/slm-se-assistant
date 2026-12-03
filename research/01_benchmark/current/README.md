@@ -1,9 +1,9 @@
 # Current SLM benchmark — SFT v3
 
 **Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
-smoke, prompt/token audit, a pilot prompt A/B and targeted pass@k are complete.
-A guarded 5-minute Ollama demo with mock-server API contract tests, a local
-TTFT/throughput/memory profile and a static code-quality profile of the Q4
+audit v1, prompt/token audit, a pilot prompt A/B and targeted pass@k are
+complete. A guarded 5-minute Ollama demo with mock-server API contract tests, a
+local TTFT/throughput/memory profile and a static code-quality profile of the Q4
 outputs are also ready. No canonical prompt was adopted from the pilot.
 Reference-aware/linter quality, branch coverage outside unit tests,
 KV-cache/batching, energy and the final integrated demo remain. This directory is the canonical source of truth for the SLM
@@ -18,7 +18,8 @@ in a local archive outside this Git repository for traceability only.
 |---|---|
 | [`final_report.md`](final_report.md) | Consolidated report, results, limitations and CDC gaps |
 | [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md) | Unit-test line and branch coverage, FP16 vs Q4_K_M |
-| [`security/security_report.md`](security/security_report.md) | Static output scan and adversarial prompt smoke test |
+| [`security/security_report.md`](security/security_report.md) | Extended static output scan, adversarial prompt smoke test and audit summary |
+| [`security/threat_model.md`](security/threat_model.md) | Threat model, deployment controls and integration security checklist |
 | [`optimization/prompt_audit.md`](optimization/prompt_audit.md) | Prompt/token audit and safe local-run settings |
 | [`optimization/prompt_ab.md`](optimization/prompt_ab.md) | Pilot A/B of current vs concise prompts |
 | [`passk/README.md`](passk/README.md) | Targeted pass@k method, results and limitations |
