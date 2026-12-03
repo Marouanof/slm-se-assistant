@@ -35,6 +35,7 @@ generation, unit tests and completion.
 - [Seven-model comparison](research/01_benchmark/current/comparison_sft_v3_all_models.md)
 - [SFT v3 data card](research/01_benchmark/current/sft_v3_data_card.md)
 - [Ollama quantization package](research/01_benchmark/current/quantization/README.md)
+- [Local CPU TTFT/throughput profile](research/01_benchmark/current/performance/README.md)
 - [Guarded 5-minute CPU demo](research/01_benchmark/current/demo/README.md)
 - [SLM scope and CDC status](SLM_SCOPE.md)
 
@@ -88,7 +89,8 @@ small-gap rankings.
 ## Status
 
 SFT v3 training, six-task evaluation, Q4_K_M quantization, targeted pass@k,
-unit-test coverage, the security smoke test and a guarded CPU demo are
-complete. Code quality, branch coverage outside unit tests, energy, a larger
-prompt A/B and the final app-integrated demo remain. The CDC deadline is
-01/01/2027. See `SLM_SCOPE.md` and the final report for the remaining gaps.
+unit-test coverage, the security smoke test, a guarded CPU demo and a local
+TTFT/throughput/memory profile are complete. Code quality, branch coverage
+outside unit tests, KV-cache/batching, energy, a larger prompt A/B and the
+final app-integrated demo remain. The CDC deadline is 01/01/2027. See
+`SLM_SCOPE.md` and the final report for the remaining gaps.

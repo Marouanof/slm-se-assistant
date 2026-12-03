@@ -100,10 +100,11 @@ canonique n'a été changé : le candidat le plus net est `unit_test_generation`
 coût du pilote. Reste, dans l'ordre du CDC et compatible avec la contrainte
 Kaggle-only :
 
-1. **Optimisation tokens/prompts** : A/B plus grand avant adoption, puis KV
-   cache/batching et mesures complètes de latence, throughput, mémoire et coût
-   par tâche. L'audit et le pilote sont dans
-   `research/01_benchmark/current/optimization/`.
+1. **Optimisation tokens/prompts** : A/B plus grand avant adoption. Un profil
+   local TTFT/throughput/mémoire est fait
+   (`research/01_benchmark/current/performance/`) ; restent KV cache/batching,
+   peak RSS, coût complet par tâche et une campagne répétée p50/p95. L'audit et
+   le pilote sont dans `research/01_benchmark/current/optimization/`.
 2. **Métriques manquantes** : couverture des branches et couverture hors tests
    unitaires, qualité de code, énergie si mesurable. Le pass@k ciblé est fait
    (`research/01_benchmark/current/passk/`) : pass@5 `0,7893` sur
@@ -128,8 +129,9 @@ sécurité dans `research/01_benchmark/current/security/security_report.md`.
 
 Le kit de quantization Ollama (profil CPU 2 modèles) et le rapport Q4_K_M sont
 dans `research/01_benchmark/current/quantization/`. Le kit de démo et son
-runbook sont dans `research/01_benchmark/current/demo/`. Le pass@k ciblé, ses
-résultats et son kernel Kaggle sont dans
+runbook sont dans `research/01_benchmark/current/demo/`. Le profil
+TTFT/throughput/mémoire est dans `research/01_benchmark/current/performance/`.
+Le pass@k ciblé, ses résultats et son kernel Kaggle sont dans
 `research/01_benchmark/current/passk/`.
 
 > Règle : toute étape GPU = notebook Kaggle. Local = données + merge + rapport.

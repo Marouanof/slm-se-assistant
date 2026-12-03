@@ -2,11 +2,11 @@
 
 **Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
 smoke, prompt/token audit, a pilot prompt A/B and targeted pass@k are complete.
-A guarded 5-minute Ollama demo is also ready and was run end-to-end on the
-laptop. No canonical prompt was adopted from the pilot. Code quality, branch
-coverage outside unit tests, energy and the final integrated demo remain. This
-directory is the canonical source of truth for the SLM results and the routing
-recommendation.
+A guarded 5-minute Ollama demo and a local TTFT/throughput/memory profile are
+also ready. No canonical prompt was adopted from the pilot. Code quality,
+branch coverage outside unit tests, KV-cache/batching, energy and the final
+integrated demo remain. This directory is the canonical source of truth for the
+SLM results and the routing recommendation.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
 in a local archive outside this Git repository for traceability only.
@@ -22,6 +22,7 @@ in a local archive outside this Git repository for traceability only.
 | [`optimization/prompt_ab.md`](optimization/prompt_ab.md) | Pilot A/B of current vs concise prompts |
 | [`passk/README.md`](passk/README.md) | Targeted pass@k method, results and limitations |
 | [`passk/passk_summary.md`](passk/passk_summary.md) | Targeted pass@k aggregate results |
+| [`performance/README.md`](performance/README.md) | Local CPU TTFT, throughput and memory profile |
 | [`demo/README.md`](demo/README.md) | Guarded 5-minute CPU demo, observed timings and integration contract |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
 | [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
@@ -33,7 +34,7 @@ in a local archive outside this Git repository for traceability only.
 
 Machine-readable metrics are in [`metrics/`](metrics/); prompt audit and A/B
 aggregates are in [`optimization/`](optimization/); targeted pass@k aggregates
-are in [`passk/`](passk/).
+are in [`passk/`](passk/); the local latency profile is in [`performance/`](performance/).
 
 ## Targeted pass@k
 
@@ -103,6 +104,12 @@ The standalone CPU demo is in [`demo/`](demo/). Its default three-task path
 left at least 7.69 GiB of available physical RAM. It is a liveness/usability
 demo, not a new benchmark; the refactoring segment exposes the conservative
 no-op behaviour of the 1.5B SFT model.
+
+The local latency profile is in [`performance/`](performance/). On the CPU-only
+laptop, warm TTFT was 2.59 s for the 1.5B and 2.96 s for the 3B; steady-state
+throughput was about 9.6–9.9 tok/s and 5.4–5.5 tok/s respectively. Cold TTFT
+was 7.81 s and 13.99 s because model load is included. These are single
+observations, not p50/p95; KV-cache and batching are not measured.
 
 ## Evaluation caveats
 
