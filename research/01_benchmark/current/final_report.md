@@ -3,10 +3,11 @@
 **Status: baseline, SFT v2/v3, six-task execution evaluation, the Q4_K_M
 GGUF deployment evaluation and targeted pass@k are complete, including the
 Phi-4-mini SFT v3 run. Unit-test line coverage, a security smoke evaluation, a
-prompt/token audit, a pilot prompt A/B and a guarded standalone CPU demo are
-done. No canonical prompt was adopted from the pilot. Code quality,
-branch/non-unit coverage, energy and the final app-integrated demo are not yet
-done.** This report does not claim those missing deliverables.
+prompt/token audit, a pilot prompt A/B, a guarded standalone CPU demo and a
+local TTFT/throughput/memory profile are done. No canonical prompt was adopted
+from the pilot. Code quality, branch/non-unit coverage, KV-cache/batching,
+energy and the final app-integrated demo are not yet done.** This report does
+not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
 aggregation, sandbox replay and writing. The private benchmark tests and hidden
@@ -258,6 +259,30 @@ measured. Memory stayed above 9.1 GB free against a 3 GB guard. The audit used
 full Q4_K_M run reports zero truncated inputs. Full report:
 [`optimization/prompt_audit.md`](optimization/prompt_audit.md).
 
+### Local CPU latency profile
+
+A separate streaming profile measured TTFT, throughput and available RAM with
+the two routed Q4_K_M tags on the same laptop. It used `num_ctx=4096`,
+`num_thread=2`, `num_predict=128`, one request at a time and a 3.0 GiB free-RAM
+guard. The results are single observations, not percentiles:
+
+| Model | Prompt | State | TTFT | Total | Out tokens | Ollama tok/s | Done |
+|---|---|---|---:|---:|---:|---:|---|
+| 1.5B SFT v3 | medium | cold | 7.81 s | 13.46 s | 56 | 9.91 | stop |
+| 1.5B SFT v3 | short | warm | 2.59 s | 4.67 s | 20 | 9.63 | stop |
+| 3B base | medium | cold | 13.99 s | 37.39 s | 128 | 5.47 | length |
+| 3B base | short | warm | 2.96 s | 26.50 s | 128 | 5.44 | stop |
+
+Warm TTFT is about 2.6–3.0 s, but cold TTFT is 7.8–14.0 s because model load is
+included. Steady-state generation is about 9.6–9.9 tok/s for the 1.5B and
+5.4–5.5 tok/s for the 3B. A 128-token 3B response needs about 23.5 s of eval
+time, so the 3B is suitable for queued/asynchronous work, not a blocking first
+interaction. The 3B also reached the 128-token cap on both prompts; truncation
+must not be presented as completeness. Available physical RAM never fell below
+8.24 GiB. This profile does not measure KV-cache reuse, batching, peak RSS or
+energy. Full method and JSON:
+[`performance/README.md`](performance/README.md).
+
 ### Prompt A/B pilot (local CPU)
 
 A 3-random-example-per-task pilot compared the canonical prompts with the
@@ -463,8 +488,9 @@ audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
    `unit_test_generation` and a cost-only candidate for `code_generation`,
    `bug_detection` and `code_refactoring`; it is rejected for
    `code_completion` and `code_explanation`. No canonical prompt was changed.
-   A larger A/B, KV-cache/batching measurements and full latency/throughput/
-   memory/cost per task are still missing.
+   A larger A/B is still missing. A local TTFT/throughput/memory profile is
+   done (`performance/README.md`), but KV-cache/batching, peak RSS and full
+   per-task cost are still missing.
 2. **Metrics**: targeted pass@k is done for `code_generation` and
    `code_refactoring` (`passk/passk_summary.md`), but it is not global. Branch
    coverage and coverage outside unit tests, code-quality metrics and energy are
