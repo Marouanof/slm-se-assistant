@@ -49,6 +49,9 @@ def main() -> int:
         else:
             summary_path = find_summary(args.input)
         shutil.copyfile(summary_path, local_summary)
+        csv_path = summary_path.with_name("passk_summary.csv")
+        if csv_path.is_file():
+            shutil.copyfile(csv_path, args.output_dir / "passk_summary.csv")
 
     summary = json.loads(local_summary.read_text(encoding="utf-8"))
     md_path = args.output_dir / "passk_summary.md"

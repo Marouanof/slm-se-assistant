@@ -1,10 +1,10 @@
 # Current SLM benchmark — SFT v3
 
 **Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
-smoke, prompt/token audit and a pilot prompt A/B are complete. No canonical
-prompt was adopted from the pilot. Targeted pass@k is running on Kaggle T4;
-results are pending. This directory is the canonical source of truth for the
-SLM results and the routing recommendation.
+smoke, prompt/token audit, a pilot prompt A/B and targeted pass@k are complete.
+No canonical prompt was adopted from the pilot. Code quality, branch coverage
+outside unit tests, energy and the demo remain. This directory is the canonical
+source of truth for the SLM results and the routing recommendation.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
 in a local archive outside this Git repository for traceability only.
@@ -18,7 +18,8 @@ in a local archive outside this Git repository for traceability only.
 | [`security/security_report.md`](security/security_report.md) | Static output scan and adversarial prompt smoke test |
 | [`optimization/prompt_audit.md`](optimization/prompt_audit.md) | Prompt/token audit and safe local-run settings |
 | [`optimization/prompt_ab.md`](optimization/prompt_ab.md) | Pilot A/B of current vs concise prompts |
-| [`passk/README.md`](passk/README.md) | Targeted pass@k method and Kaggle kernel status |
+| [`passk/README.md`](passk/README.md) | Targeted pass@k method, results and limitations |
+| [`passk/passk_summary.md`](passk/passk_summary.md) | Targeted pass@k aggregate results |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
 | [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
 | [`phi4_sft_v3_findings.md`](phi4_sft_v3_findings.md) | Phi-4-mini SFT v3 setup, cost, results and negative conclusion |
@@ -28,7 +29,17 @@ in a local archive outside this Git repository for traceability only.
 | [`sft_v3_data_card.md`](sft_v3_data_card.md) | SFT v3 dataset construction, counts and limitations |
 
 Machine-readable metrics are in [`metrics/`](metrics/); prompt audit and A/B
-aggregates are in [`optimization/`](optimization/).
+aggregates are in [`optimization/`](optimization/); targeted pass@k aggregates
+are in [`passk/`](passk/).
+
+## Targeted pass@k
+
+On Kaggle T4, with `n=5`, `k=5`, `temperature=0.2`, the Qwen 3B base Q4_K_M
+reaches sampled pass@1 `0.7322` and pass@5 `0.7893` on `code_generation`
+(191/242 examples solved at least once). Qwen 1.5B SFT v3 Q4_K_M reaches
+`0.9833` pass@1 and pass@5 on `code_refactoring` (59/60); the single miss is a
+`re.compile` false positive of the static `compile` guard. This is not global
+pass@k; see [`passk/passk_summary.md`](passk/passk_summary.md).
 
 ## Current routing
 

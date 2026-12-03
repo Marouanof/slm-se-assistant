@@ -141,6 +141,11 @@ def build_markdown(summary: dict) -> str:
         "- The run is targeted: `code_generation` and `code_refactoring` only."
     )
     lines.append(
+        "- Static sandbox guards can reject safe calls (for example, `re.compile` "
+        "is rejected by the `compile` rule). Guard-blocked samples count as "
+        "failures, so scores are lower bounds."
+    )
+    lines.append(
         "- Raw generations and the Kaggle ZIP are not committed; only aggregate "
         "metrics are published."
     )

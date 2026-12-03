@@ -1,11 +1,11 @@
 # SLM software-engineering benchmark — evaluation report
 
-**Status: baseline, SFT v2/v3, six-task execution evaluation and the Q4_K_M
-GGUF deployment evaluation are complete, including the Phi-4-mini SFT v3 run.
-Unit-test line coverage, a security smoke evaluation, a prompt/token audit and a
-pilot prompt A/B are done. No canonical prompt was adopted from the pilot.
-Pass@k, code quality, energy and the demo are not yet done.**
-This report does not claim those missing deliverables.
+**Status: baseline, SFT v2/v3, six-task execution evaluation, the Q4_K_M
+GGUF deployment evaluation and targeted pass@k are complete, including the
+Phi-4-mini SFT v3 run. Unit-test line coverage, a security smoke evaluation, a
+prompt/token audit and a pilot prompt A/B are done. No canonical prompt was
+adopted from the pilot. Code quality, branch/non-unit coverage, energy and the
+demo are not yet done.** This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
 aggregation, sandbox replay and writing. The private benchmark tests and hidden
@@ -155,6 +155,29 @@ useful bug detector.
 Phi-4 base wins exact match; Phi-4 SFT v3 ties its v2 on exact match (one
 example below base) and has slightly higher edit similarity. The 3B SFT has
 better edit similarity than the 3B base but does not beat Phi-4 base.
+
+### Targeted pass@k (Q4_K_M, Kaggle T4)
+
+`n=5` samples per example, `k=5`, `temperature=0.2`, `top_p=0.95`, `top_k=40`,
+on the same private tests and sandbox. This is not a global pass@k over all six
+tasks: only `code_generation` and `code_refactoring` are covered.
+
+| task | model | examples | greedy pass@1 | sampled pass@1 | pass@5 | solved |
+|---|---|---:|---:|---:|---:|---:|
+| `code_generation` | Qwen 3B base Q4_K_M | 242 | 0.7397 | 0.7322 | **0.7893** | 191/242 |
+| `code_refactoring` | Qwen 1.5B SFT v3 Q4_K_M | 60 | 0.9833 | 0.9833 | **0.9833** | 59/60 |
+
+Sampled pass@1 is not directly comparable with greedy pass@1. `code_generation`
+gains `+4.96` points from sampled pass@1 to pass@5, but `51/242` examples are
+never solved in five samples; the absolute pass@5 is still below 80%.
+`code_refactoring` is saturated: one example fails all five samples, so pass@k
+adds no signal beyond pass@1. That example uses `re.compile`, which the static
+sandbox guard rejects as `forbidden_call:compile`; this is a guard false
+positive, so the refactoring pass@1/pass@5 is a lower bound for that example.
+
+The run completed `1510/1510` samples with `0` generation errors in about 47
+minutes on Kaggle T4. Raw generations and the Kaggle ZIP are not committed; see
+[`passk/passk_summary.md`](passk/passk_summary.md).
 
 ### Quantized deployment (Q4_K_M, 670 examples)
 
@@ -322,6 +345,11 @@ recover them either and is a documented negative result.
   for unit tests, a cost-only candidate for code_generation, bug detection and
   refactoring, and rejected for completion and explanation. No prompt was
   adopted; the sample is 3 examples/task.
+- **Targeted pass@k:** Qwen 3B base Q4_K_M reaches sampled pass@1 `0.7322` and
+  pass@5 `0.7893` on code_generation (191/242 examples solved at least once);
+  Qwen 1.5B SFT v3 Q4_K_M is saturated on refactoring at `0.9833` (59/60). The
+  single refactoring miss is a `re.compile` false positive of the static
+  `compile` guard. This is not global pass@k.
 - **Data limitations:** bug `location/description/fix` are templated; refactoring
   targets are identity copies; explanations are docstrings; 500 code-generation
   rows replay real-repository functions. A good score therefore does not imply
@@ -393,15 +421,21 @@ the three adapters.
   `51a3427dc5552fd78042e6cd9681763ff45467d6a75ed89ddbd4a2b5d0060ea3`
   (114,413 bytes, 18 internal checksums). The run used
   `merouanefaik/qwen-gguf-q4-eval`, version 3.
+- Targeted pass@k ZIP SHA256:
+  `d5aefbbc48be749d5e5dc9d28c9aea553bc803613ba11cb19d60f960804dbab3`
+  (147,330 bytes, 16 internal checksums). The run used
+  `merouanefaik/qwen-gguf-passk`, version 1; aggregates are in
+  `passk/passk_summary.json`, `passk/passk_summary.csv` and
+  `passk/passk_summary.md`. The raw ZIP is not committed.
 - Kaggle kernels: `merouanefaik/qwen15-sft-v3`,
   `qwen15-sft-v3-eval`, `qwen3-sft-v3`, `qwen3-sft-v3-eval`, `phi4-sft-v3`,
-  `phi4-sft-v3-eval`, `qwen-gguf-q4-eval`.
+  `phi4-sft-v3-eval`, `qwen-gguf-q4-eval`, `qwen-gguf-passk`.
 - Detailed reports: `qwen_v3_findings.md`, `qwen3_sft_v3_findings.md`,
   `qwen3_base_findings.md`, `phi4_sft_v3_findings.md`,
   `comparison_sft_v3_all_models.md`, `execution_eval_results.md`,
-  `sft_v3_data_card.md`, `quantization/quantized_report.md`; machine-readable
-  metrics in `metrics/*_v3_metrics.json` and
-  `quantization/q4_eval_summary.json`.
+  `sft_v3_data_card.md`, `quantization/quantized_report.md`,
+  `passk/README.md`; machine-readable metrics in `metrics/*_v3_metrics.json`,
+  `quantization/q4_eval_summary.json` and `passk/passk_summary.json`.
 - Prompt/token audit and A/B: `optimization/prompt_audit.json`,
   `optimization/prompt_ab.json` and their Markdown reports; scripts
   `../harness/scripts/audit_prompts.py` and
@@ -418,7 +452,8 @@ unit-test line coverage for FP16 vs Q4_K_M
 (`quantization/unit_test_coverage_report.md`), a static plus 10-prompt
 security smoke evaluation (`security/security_report.md`), and a prompt/token
 audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
-`optimization/prompt_ab.md`). Q8_0 was not evaluated.
+`optimization/prompt_ab.md`), and targeted pass@k on `code_generation` and
+`code_refactoring` (`passk/passk_summary.md`). Q8_0 was not evaluated.
 
 1. **Token/prompt optimization**: the prompt/token audit and a 3-example/task
    pilot A/B are done (`optimization/prompt_audit.md`,
@@ -428,10 +463,11 @@ audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
    `code_completion` and `code_explanation`. No canonical prompt was changed.
    A larger A/B, KV-cache/batching measurements and full latency/throughput/
    memory/cost per task are still missing.
-2. **Metrics**: pass@k beyond pass@1, branch coverage and coverage outside unit
-   tests, code-quality metrics, energy. Not done. Unit-test line coverage and a
-   small security smoke test are partially covered; neither is a full
-   deliverable.
+2. **Metrics**: targeted pass@k is done for `code_generation` and
+   `code_refactoring` (`passk/passk_summary.md`), but it is not global. Branch
+   coverage and coverage outside unit tests, code-quality metrics and energy are
+   not done. Unit-test line coverage and a small security smoke test are
+   partially covered; neither is a full deliverable.
 3. **Final demo ≤ 5 min** of the SLM steps. Not done.
 
 These are required for the full CDC deliverable and must not be inferred from
