@@ -169,7 +169,7 @@ examples completed with `0` errors and `0` truncated inputs.
 
 Q4_K_M is within noise of FP16. The only negative primary deltas are
 `code_generation` and `code_completion` (two examples each); bug detection,
-explanation and unit tests are equal or slightly better. The routing is
+explanation and unit tests are equal or slightly better. The laptop routing is
 unchanged. This is the **laptop deployment profile**, not the quality-optimal
 benchmark routing in section 4: the benchmark default still uses Phi-4 base for
 completion and the 3B SFT adapter for unit tests. Full report:
