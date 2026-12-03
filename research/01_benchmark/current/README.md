@@ -1,8 +1,9 @@
 # Current SLM benchmark — SFT v3
 
-**Status:** SFT v3 training and six-task evaluation are complete (2026-12-02).
-This directory is the canonical source of truth for the SLM results and the
-routing recommendation.
+**Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
+smoke, prompt/token audit and a pilot prompt A/B are complete. No canonical
+prompt was adopted from the pilot. This directory is the canonical source of
+truth for the SLM results and the routing recommendation.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
 in a local archive outside this Git repository for traceability only.
@@ -14,6 +15,8 @@ in a local archive outside this Git repository for traceability only.
 | [`final_report.md`](final_report.md) | Consolidated report, results, limitations and CDC gaps |
 | [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md) | Unit-test line coverage, FP16 vs Q4_K_M |
 | [`security/security_report.md`](security/security_report.md) | Static output scan and adversarial prompt smoke test |
+| [`optimization/prompt_audit.md`](optimization/prompt_audit.md) | Prompt/token audit and safe local-run settings |
+| [`optimization/prompt_ab.md`](optimization/prompt_ab.md) | Pilot A/B of current vs concise prompts |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
 | [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
 | [`phi4_sft_v3_findings.md`](phi4_sft_v3_findings.md) | Phi-4-mini SFT v3 setup, cost, results and negative conclusion |
@@ -22,7 +25,8 @@ in a local archive outside this Git repository for traceability only.
 | [`qwen3_base_findings.md`](qwen3_base_findings.md) | Qwen2.5-Coder-3B base reference results |
 | [`sft_v3_data_card.md`](sft_v3_data_card.md) | SFT v3 dataset construction, counts and limitations |
 
-Machine-readable metrics are in [`metrics/`](metrics/).
+Machine-readable metrics are in [`metrics/`](metrics/); prompt audit and A/B
+aggregates are in [`optimization/`](optimization/).
 
 ## Current routing
 

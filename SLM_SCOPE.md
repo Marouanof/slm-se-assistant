@@ -91,12 +91,18 @@ Exclus de ce document (gérés par l'ami) :
 ## 6. Prochaine étape logique (next step)
 
 Le baseline, le SFT v2/v3 (Phi-4, 1.5B et 3B), l'évaluation six tâches,
-l'ablation FP16 vs Q4_K_M, la couverture de lignes des tests unitaires et une
-évaluation sécurité smoke (scan statique + 10 prompts adversariaux) sont faits.
-Reste, dans l'ordre du CDC et compatible avec la contrainte Kaggle-only :
+l'ablation FP16 vs Q4_K_M, la couverture de lignes des tests unitaires, une
+évaluation sécurité smoke (scan statique + 10 prompts adversariaux), l'audit
+tokens/prompts et un A/B pilote de 3 exemples/tâche sont faits. Aucun prompt
+canonique n'a été changé : le candidat le plus net est `unit_test_generation` ;
+`code_completion` et `code_explanation` sont rejetés par le garde-fou qualité/
+coût du pilote. Reste, dans l'ordre du CDC et compatible avec la contrainte
+Kaggle-only :
 
-1. **Optimisation tokens/prompts** (prompt optimisé, contexte réduit, KV cache,
-   batching) avec mesures de latence, throughput, mémoire et coût par tâche.
+1. **Optimisation tokens/prompts** : A/B plus grand avant adoption, puis KV
+   cache/batching et mesures complètes de latence, throughput, mémoire et coût
+   par tâche. L'audit et le pilote sont dans
+   `research/01_benchmark/current/optimization/`.
 2. **Métriques manquantes** : pass@k, couverture des branches et couverture hors
    tests unitaires, qualité de code, énergie si mesurable. La sécurité est
    partiellement couverte par un smoke test, pas par un audit complet.

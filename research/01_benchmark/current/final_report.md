@@ -2,8 +2,9 @@
 
 **Status: baseline, SFT v2/v3, six-task execution evaluation and the Q4_K_M
 GGUF deployment evaluation are complete, including the Phi-4-mini SFT v3 run.
-Unit-test line coverage and a security smoke evaluation are done. Pass@k, code
-quality, energy and the demo are not yet done.**
+Unit-test line coverage, a security smoke evaluation, a prompt/token audit and a
+pilot prompt A/B are done. No canonical prompt was adopted from the pilot.
+Pass@k, code quality, energy and the demo are not yet done.**
 This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
@@ -29,6 +30,9 @@ v2/v3; Qwen2.5-Coder-3B base and SFT v3.
 ## 2. Harness
 
 - Same prompts from `../harness/prompts/prompt_registry.py` for every model.
+- Concise prompt candidates are in `../harness/prompts/prompt_variants.py`;
+  the audit and A/B scripts are `../harness/scripts/audit_prompts.py` and
+  `../harness/scripts/ab_prompts.py`.
 - Same private tests and `../harness/scripts/sandbox_runner.py`.
 - Execution tasks are scored inside a fresh `python -I` subprocess with
   `RLIMIT_CPU/AS/NPROC/FSIZE`, a wall-clock timeout, and a static pre-check
@@ -212,6 +216,54 @@ static pre-check, add output filtering/confirmation for dangerous APIs, and do
 not put real credentials in the prompt. Full report:
 [`security/security_report.md`](security/security_report.md).
 
+### Prompt/token audit (local CPU)
+
+A deterministic 2-random-plus-1-largest audit per task measured prompt sizes
+with the deployed Q4_K_M tags. Sampled prompts use 150.7 tokens
+(`code_completion`) to 411 tokens (`code_explanation`); the instruction/template
+share is 14.1% to 32.5%, so user code dominates. The full Q4_K_M run's input
+means are larger for `bug_detection` (674.4 tokens; mean user input 2,204
+characters, maximum 12,539), which is the main context risk.
+
+Local prompt-eval means are 5.5-15.6 s on the 2-core CPU, confirming that prompt
+length and CPU throughput, not the 8192 context, are the practical cost. One
+largest `bug_detection` sample timed out at the original 300 s limit, so the
+reported maximum (573 tokens) is a lower bound; the exact maximum was not
+measured. Memory stayed above 9.1 GB free against a 3 GB guard. The audit used
+`num_ctx=4096` only as a laptop safety cap; deployment remains 8192 because the
+full Q4_K_M run reports zero truncated inputs. Full report:
+[`optimization/prompt_audit.md`](optimization/prompt_audit.md).
+
+### Prompt A/B pilot (local CPU)
+
+A 3-random-example-per-task pilot compared the canonical prompts with the
+concise variants in [`optimization/prompt_ab.md`](optimization/prompt_ab.md).
+All `36/36` generations completed without errors. The table shows
+current -> concise; negative deltas are savings. This is a cost/guardrail
+pilot, not a full quality evaluation. It uses the **laptop profile** (3B base
+for generation, bug detection and completion; 1.5B SFT v3 for the other three),
+not the Phi-4 completion route in the quality routing table. The pilot used the
+same safe local settings as the audit: `num_ctx=4096`, `num_thread=2`,
+`keep_alive=30s` and unload between tasks.
+
+| task | prompt tokens | output tokens | latency s | quality |
+|---|---:|---:|---:|---|
+| `code_generation` | 144.7 -> 127.7 | 98.3 -> 101.0 | 29.3 -> 28.6 | pass@1 1.0 -> 1.0 (saturated) |
+| `bug_detection` | 250.7 -> 178.7 | 95.7 -> 69.0 | 34.7 -> 24.8 | acc 0.333, F1 0.5 both (weak) |
+| `code_completion` | 109 -> 68 | 33.3 -> 28.3 | 12.1 -> 8.7 | exact 0 both; similarity 0.405 -> 0.255 |
+| `code_refactoring` | 184.3 -> 129.3 | 62.3 -> 63.0 | 12.4 -> 10.3 | pass@1 1.0 -> 1.0 (saturated) |
+| `code_explanation` | 346 -> 288 | 58.7 -> 84.0 | 18.3 -> 19.6 | headings 1.0 both; output longer |
+| `unit_test_generation` | 209.3 -> 127.3 | 216.7 -> 86.3 | 31.2 -> 12.8 | valid+kill 0.333 -> 1.0 |
+
+The concise prompt is a strong cost/quality candidate for
+`unit_test_generation` (fewer prompt and output tokens, lower latency, two more
+valid-and-kill-all suites on this sample). It is a cost-only candidate for
+`code_generation`, `bug_detection` and `code_refactoring`; the quality checks are
+saturated or too weak to prove non-inferiority. It is rejected for
+`code_completion` (edit similarity regression) and `code_explanation` (output
+25.3 tokens longer and latency +1.3 s). No canonical prompt was changed. A larger
+Kaggle A/B is required before adoption.
+
 ## 4. Routing
 
 Selected model per task (numeric best unless noted; cost/robustness tie-break):
@@ -266,6 +318,10 @@ recover them either and is a documented negative result.
   or bug_detection (F1 0.0), and unit tests fall below Phi-4 v2 (31/85 vs
   33/85). Its only numeric lead is explanation (0.2209), but the paired CI
   includes zero. It is a negative result, not a routing candidate.
+- **Prompt A/B pilot:** the concise prompt is a strong cost/quality candidate
+  for unit tests, a cost-only candidate for code_generation, bug detection and
+  refactoring, and rejected for completion and explanation. No prompt was
+  adopted; the sample is 3 examples/task.
 - **Data limitations:** bug `location/description/fix` are templated; refactoring
   targets are identity copies; explanations are docstrings; 500 code-generation
   rows replay real-repository functions. A good score therefore does not imply
@@ -346,6 +402,12 @@ the three adapters.
   `sft_v3_data_card.md`, `quantization/quantized_report.md`; machine-readable
   metrics in `metrics/*_v3_metrics.json` and
   `quantization/q4_eval_summary.json`.
+- Prompt/token audit and A/B: `optimization/prompt_audit.json`,
+  `optimization/prompt_ab.json` and their Markdown reports; scripts
+  `../harness/scripts/audit_prompts.py` and
+  `../harness/scripts/ab_prompts.py`; concise candidates in
+  `../harness/prompts/prompt_variants.py`. Raw A/B generations stay in a
+  temporary JSONL file and are not committed.
 - Private tests and benchmark datasets stay out of git.
 
 ## 8. CDC gaps (not yet delivered)
@@ -353,12 +415,19 @@ the three adapters.
 Completed since the previous report: Q4_K_M GGUF deployment and the FP16 vs
 Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`),
 unit-test line coverage for FP16 vs Q4_K_M
-(`quantization/unit_test_coverage_report.md`), and a static plus 10-prompt
-security smoke evaluation (`security/security_report.md`). Q8_0 was not
-evaluated.
+(`quantization/unit_test_coverage_report.md`), a static plus 10-prompt
+security smoke evaluation (`security/security_report.md`), and a prompt/token
+audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
+`optimization/prompt_ab.md`). Q8_0 was not evaluated.
 
-1. **Token/prompt optimization**: optimized prompts, reduced context, KV cache,
-   batching, latency/throughput/memory and cost per task. Not done.
+1. **Token/prompt optimization**: the prompt/token audit and a 3-example/task
+   pilot A/B are done (`optimization/prompt_audit.md`,
+   `optimization/prompt_ab.md`). The concise prompt is a strong candidate for
+   `unit_test_generation` and a cost-only candidate for `code_generation`,
+   `bug_detection` and `code_refactoring`; it is rejected for
+   `code_completion` and `code_explanation`. No canonical prompt was changed.
+   A larger A/B, KV-cache/batching measurements and full latency/throughput/
+   memory/cost per task are still missing.
 2. **Metrics**: pass@k beyond pass@1, branch coverage and coverage outside unit
    tests, code-quality metrics, energy. Not done. Unit-test line coverage and a
    small security smoke test are partially covered; neither is a full

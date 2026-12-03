@@ -90,6 +90,7 @@ the reference for longer responses.
 
 ## Next
 
-The full 670-example Q4_K_M evaluation is complete on Kaggle T4. The remaining
-CDC work is token/prompt optimization, pass@k, test coverage, security,
-code-quality metrics, energy and the 5-minute demo.
+The full 670-example Q4_K_M evaluation is complete on Kaggle T4. A prompt/token
+audit and a 3-example/task pilot A/B are done; no prompt was adopted. The
+remaining CDC work is a larger A/B, pass@k, branch coverage, a full security
+audit, code-quality metrics, energy and the 5-minute demo.

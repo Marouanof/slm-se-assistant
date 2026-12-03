@@ -13,7 +13,7 @@ The canonical current results are in [`../current/`](../current/). Start with
 ```text
 harness/
   configs/       Baseline generation configuration
-  prompts/       Six prompt templates + prompt_registry.py
+  prompts/       Six prompt templates, prompt_registry.py and concise candidates
   scripts/       Data preparation, sandbox, evaluation and aggregation
   notebooks/     Canonical baseline Kaggle notebook
   reports/       Protocol and sandbox reports
@@ -24,6 +24,9 @@ harness/
 ## Current evaluation path
 
 - Prompts: `prompts/prompt_registry.py`
+- Concise prompt candidates: `prompts/prompt_variants.py`
+- Prompt/token audit: `scripts/audit_prompts.py`
+- Prompt A/B pilot: `scripts/ab_prompts.py`
 - Isolated execution: `scripts/sandbox_runner.py`
 - Replay of saved outputs: `scripts/eval_saved_outputs.py`
 - Unit-test line coverage: `scripts/eval_unit_test_coverage.py`
@@ -53,6 +56,8 @@ python research/01_benchmark/harness/scripts/build_coverage_report.py --help
 python research/01_benchmark/harness/scripts/scan_outputs_security.py --help
 python research/01_benchmark/harness/scripts/eval_security_prompts.py --help
 python research/01_benchmark/harness/scripts/build_security_report.py --help
+python research/01_benchmark/harness/scripts/audit_prompts.py --help
+python research/01_benchmark/harness/scripts/ab_prompts.py --help
 python research/01_benchmark/harness/scripts/sandbox_runner.py --help
 ```
 
