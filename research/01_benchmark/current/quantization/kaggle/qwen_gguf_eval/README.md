@@ -4,6 +4,10 @@ Kaggle T4 notebook that evaluates the **quantized deployment profile** on the
 same six-task benchmark, private tests and isolated execution sandbox as the
 FP16 runs.
 
+**Status:** version 3 completed on 2026-12-03: `670/670` examples, `0` errors,
+`0` truncated inputs. Results:
+[`../../quantized_report.md`](../../quantized_report.md).
+
 ## Routing
 
 | Task | Model | Quantization |
