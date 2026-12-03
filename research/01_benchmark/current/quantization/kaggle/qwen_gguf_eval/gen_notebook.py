@@ -654,7 +654,22 @@ def summarize_task(task, rows):
             1 for e in evals
             if e.get("valid_suite") and e.get("mutation_kill_rate") == 1.0
         ))
-        out["mutation_kill_rate_mean"] = _mean([e.get("mutation_kill_rate") for e in evals])
+        valid_evals = [e for e in evals if e.get("valid_suite")]
+        mutants_total = sum(int(e.get("n_mutants") or 0) for e in valid_evals)
+        mutants_killed = sum(int(e.get("mutants_killed") or 0) for e in valid_evals)
+        out["mutants_total_valid"] = mutants_total
+        out["mutants_killed_valid"] = mutants_killed
+        out["mutation_kill_rate_aggregate"] = (
+            round(mutants_killed / mutants_total, 4) if mutants_total else None
+        )
+        out["mutation_kill_rate_mean_valid"] = _mean(
+            [e.get("mutation_kill_rate") for e in valid_evals]
+        )
+        # Kept for provenance only: this averages rows that have a rate, including
+        # invalid suites. It is not comparable with a valid-suite aggregate.
+        out["mutation_kill_rate_mean_all_with_rate"] = _mean(
+            [e.get("mutation_kill_rate") for e in evals]
+        )
         out["syntax_ok_rate"] = _rate([e.get("syntax_ok") for e in evals])
         out["n_syntax_ok"] = int(sum(1 for e in evals if e.get("syntax_ok")))
         out["n_tests_mean"] = _mean([e.get("n_tests") for e in evals])

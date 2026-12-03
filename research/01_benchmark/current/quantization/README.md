@@ -66,6 +66,12 @@ Q4_K_M is accepted for deployment because the deltas are small and mixed, not
 because every task improved. The negative deltas are two examples each. The 3B
 file is the official HF Q4_K_M, not a byte-identical copy of the Ollama tag.
 
+Unit-test line coverage is measured separately in
+[`unit_test_coverage_report.md`](unit_test_coverage_report.md). Q4_K_M has
+`48/85` valid suites vs `46/85` for FP16 and `98.5%` mean line coverage on
+valid suites vs `97.6%`. Aggregate mutation kill is slightly lower (`90.8%`,
+`99/109`, vs `92.9%`, `104/112`), so this is not a uniform quality win.
+
 ## Qwen 3B base
 
 Qwen2.5-Coder-3B is available as an official Ollama model. The first deployment

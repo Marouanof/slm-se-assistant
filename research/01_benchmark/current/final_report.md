@@ -2,7 +2,8 @@
 
 **Status: baseline, SFT v2/v3, six-task execution evaluation and the Q4_K_M
 GGUF deployment evaluation are complete, including the Phi-4-mini SFT v3 run.
-Pass@k, coverage, security, quality, energy and the demo are not yet done.**
+Unit-test line coverage is measured for FP16 vs Q4_K_M. Pass@k, security,
+code quality, energy and the demo are not yet done.**
 This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
@@ -177,6 +178,13 @@ completion and the 3B SFT adapter for unit tests. Full report:
 Q8_0 was not evaluated. The 3B file is the official HF Q4_K_M, not a
 byte-identical copy of the Ollama tag.
 
+Unit-test line coverage is measured separately in
+[`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md):
+Q4_K_M has `48/85` valid suites vs `46/85` for FP16 and `98.5%` mean line
+coverage on valid suites vs `97.6%`, but aggregate mutation kill is slightly
+lower (`90.8%`, `99/109`, vs `92.9%`, `104/112`). This is not a uniform quality
+win; the valid+kill-all rate is the primary metric and improves by `+2/85`.
+
 ## 4. Routing
 
 Selected model per task (numeric best unless noted; cost/robustness tie-break):
@@ -316,14 +324,16 @@ the three adapters.
 ## 8. CDC gaps (not yet delivered)
 
 Completed since the previous report: Q4_K_M GGUF deployment and the FP16 vs
-Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`).
-Q8_0 was not evaluated.
+Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`), plus
+unit-test line coverage for FP16 vs Q4_K_M
+(`quantization/unit_test_coverage_report.md`). Q8_0 was not evaluated.
 
 1. **Token/prompt optimization**: optimized prompts, reduced context, KV cache,
    batching, latency/throughput/memory and cost per task. Not done.
-2. **Metrics**: pass@k beyond pass@1, test coverage, security (prompt injection,
-   dangerous-code refusal, secret leakage), code-quality metrics, energy. Not
-   done.
+2. **Metrics**: pass@k beyond pass@1, branch coverage and coverage outside unit
+   tests, security (prompt injection, dangerous-code refusal, secret leakage),
+   code-quality metrics, energy. Not done. Unit-test line coverage is partially
+   covered.
 3. **Final demo ≤ 5 min** of the SLM steps. Not done.
 
 These are required for the full CDC deliverable and must not be inferred from
