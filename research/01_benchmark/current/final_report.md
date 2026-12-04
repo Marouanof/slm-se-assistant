@@ -699,7 +699,9 @@ filter (`demo/output_filter.py`) and a verified local model package
    set has 10 synthetic cases, the scan is regex-based, and queue, fallback,
    tool policy and application logging still depend on the final integration. A
    regex output filter is provided in `demo/output_filter.py`; it is a review
-   aid, not a sandbox.
+   aid, not a sandbox. A vulnerability-detection metric is not delivered; the
+   explicit decision is to treat the regex scan as a review aid only, not a
+   detector.
 3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
    (`demo/README.md`): the default path took about 70 s of model time and left
    at least 7.69 GiB of available physical RAM. `37` mock-server/filter tests
