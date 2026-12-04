@@ -38,6 +38,7 @@ in a local archive outside this Git repository for traceability only.
 | [`qwen3_sft_v3_findings.md`](qwen3_sft_v3_findings.md) | Qwen2.5-Coder-3B SFT v3 setup and optional unit-test use |
 | [`qwen3_base_findings.md`](qwen3_base_findings.md) | Qwen2.5-Coder-3B base reference results |
 | [`sft_v3_data_card.md`](sft_v3_data_card.md) | SFT v3 dataset construction, counts and limitations |
+| [`../../../HANDOFF.md`](../../../HANDOFF.md) | Handoff: delivered artifacts, access and open items |
 
 Machine-readable metrics are in [`metrics/`](metrics/); prompt audit and A/B
 aggregates are in [`optimization/`](optimization/); the generalist baseline

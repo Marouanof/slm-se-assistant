@@ -42,6 +42,7 @@ generation, unit tests and completion.
 - [Full 670-example prompt A/B](research/01_benchmark/current/optimization/prompt_ab_full.md)
 - [Qwen2.5-7B generalist baseline](research/01_benchmark/current/baseline_generalist/generalist_baseline.md)
 - [Guarded 5-minute CPU demo](research/01_benchmark/current/demo/README.md)
+- [Handoff: delivered artifacts, access and open items](HANDOFF.md)
 - [SLM scope and CDC status](SLM_SCOPE.md)
 
 ## Repository layout
