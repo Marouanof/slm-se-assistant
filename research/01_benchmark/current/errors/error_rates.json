@@ -1,0 +1,188 @@
+{
+  "tasks": {
+    "code_generation": {
+      "qwen3_base_q4": {
+        "run_id": "qwen3_gguf_full_20261202-235750_327d39512305_dc52a828",
+        "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "profile": "qwen3_base_q4_k_m",
+        "quantization": "Q4_K_M",
+        "model_sha256": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+        "n": 242,
+        "empty_output": 0,
+        "empty_output_rate": 0.0,
+        "input_truncated": 0,
+        "input_truncated_rate": 0.0,
+        "eval_skipped": 0,
+        "reasons": {
+          "ok": 240,
+          "syntax_error": 1,
+          "forbidden_call:eval": 1
+        },
+        "primary_metric": "pass@1",
+        "primary_value": 0.7355,
+        "task_failure_rate": 0.2645,
+        "compile_ok": 241,
+        "compile_ok_rate": 0.9959,
+        "executed": 240,
+        "executed_rate": 0.9917,
+        "timed_out": 0,
+        "format_error_count": 1,
+        "format_error_rate": 0.0041
+      }
+    },
+    "code_refactoring": {
+      "qwen15_sft_v3_q4": {
+        "run_id": "qwen15_gguf_full_20261203-000828_327d39512305_79266ec6",
+        "model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        "profile": "qwen15_sft_v3_q4_k_m",
+        "quantization": "Q4_K_M",
+        "model_sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f",
+        "n": 60,
+        "empty_output": 0,
+        "empty_output_rate": 0.0,
+        "input_truncated": 0,
+        "input_truncated_rate": 0.0,
+        "eval_skipped": 0,
+        "reasons": {
+          "ok": 59,
+          "forbidden_call:compile": 1
+        },
+        "primary_metric": "pass@1",
+        "primary_value": 0.9833,
+        "task_failure_rate": 0.0167,
+        "compile_ok": 60,
+        "compile_ok_rate": 1.0,
+        "executed": 59,
+        "executed_rate": 0.9833,
+        "timed_out": 0,
+        "format_error_count": 0,
+        "format_error_rate": 0.0,
+        "changed": 60,
+        "changed_rate": 1.0,
+        "noop_rate": 0.0
+      }
+    },
+    "unit_test_generation": {
+      "qwen15_sft_v3_q4": {
+        "run_id": "qwen15_gguf_full_20261203-000828_327d39512305_79266ec6",
+        "model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        "profile": "qwen15_sft_v3_q4_k_m",
+        "quantization": "Q4_K_M",
+        "model_sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f",
+        "n": 85,
+        "empty_output": 0,
+        "empty_output_rate": 0.0,
+        "input_truncated": 0,
+        "input_truncated_rate": 0.0,
+        "eval_skipped": 0,
+        "reasons": {
+          "ok": 84,
+          "syntax_error": 1
+        },
+        "primary_metric": "valid_suite",
+        "primary_value": 0.5647,
+        "task_failure_rate": 0.4353,
+        "syntax_ok": 84,
+        "syntax_ok_rate": 0.9882,
+        "valid_suite": 48,
+        "valid_suite_rate": 0.5647,
+        "mutation_killed": 229,
+        "mutation_mutants": 242,
+        "mutation_kill_rate": 0.9463,
+        "test_functions_mean": 1.0,
+        "format_error_count": 1,
+        "format_error_rate": 0.0118
+      }
+    },
+    "bug_detection": {
+      "qwen3_base_q4": {
+        "run_id": "qwen3_gguf_full_20261202-235750_327d39512305_dc52a828",
+        "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "profile": "qwen3_base_q4_k_m",
+        "quantization": "Q4_K_M",
+        "model_sha256": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+        "n": 100,
+        "empty_output": 0,
+        "empty_output_rate": 0.0,
+        "input_truncated": 0,
+        "input_truncated_rate": 0.0,
+        "eval_skipped": 0,
+        "reasons": {},
+        "primary_metric": "accuracy",
+        "primary_value": 0.49,
+        "task_failure_rate": 0.51,
+        "parse_ok": 99,
+        "parse_ok_rate": 0.99,
+        "classification_error_rate": 0.5,
+        "tp": 32,
+        "fp": 32,
+        "fn": 18,
+        "tn": 17,
+        "pred_true": 64,
+        "pred_true_rate": 0.64,
+        "truth_true": 50,
+        "truth_true_rate": 0.5,
+        "format_error_count": 1,
+        "format_error_rate": 0.01
+      }
+    },
+    "code_completion": {
+      "qwen3_base_q4": {
+        "run_id": "qwen3_gguf_full_20261202-235750_327d39512305_dc52a828",
+        "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "profile": "qwen3_base_q4_k_m",
+        "quantization": "Q4_K_M",
+        "model_sha256": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+        "n": 83,
+        "empty_output": 0,
+        "empty_output_rate": 0.0,
+        "input_truncated": 0,
+        "input_truncated_rate": 0.0,
+        "eval_skipped": 0,
+        "reasons": {},
+        "primary_metric": "exact_match",
+        "primary_value": 0.3012,
+        "task_failure_rate": 0.6988,
+        "exact_match": 25,
+        "exact_match_rate": 0.3012,
+        "edit_similarity_mean": 0.6736,
+        "empty_pred": 0,
+        "format_error_count": 0,
+        "format_error_rate": 0.0
+      }
+    },
+    "code_explanation": {
+      "qwen15_sft_v3_q4": {
+        "run_id": "qwen15_gguf_full_20261203-000828_327d39512305_79266ec6",
+        "model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        "profile": "qwen15_sft_v3_q4_k_m",
+        "quantization": "Q4_K_M",
+        "model_sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f",
+        "n": 100,
+        "empty_output": 0,
+        "empty_output_rate": 0.0,
+        "input_truncated": 0,
+        "input_truncated_rate": 0.0,
+        "eval_skipped": 0,
+        "reasons": {},
+        "primary_metric": "headings_ok",
+        "primary_value": 1.0,
+        "task_failure_rate": null,
+        "headings_ok": 100,
+        "headings_ok_rate": 1.0,
+        "rouge_l_mean": 0.2123,
+        "format_error_count": 0,
+        "format_error_rate": 0.0
+      }
+    }
+  },
+  "totals": {
+    "n": 670,
+    "format_errors": 3,
+    "format_error_rate": 0.0045,
+    "task_failures": 211,
+    "task_failure_n": 570,
+    "task_failure_rate": 0.3702,
+    "note": "Task failures are pooled over the tasks that have a binary primary metric; they are not a single hallucination score."
+  }
+}

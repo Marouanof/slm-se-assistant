@@ -106,3 +106,6 @@ python research\01_benchmark\current\quality\analyze_code_quality.py `
 
 The next quality step should be a reference-aware or linter-based comparison, not
 more of the same structural counts. Any new dependency needs explicit approval.
+
+Output format and task failures are reported separately as an error-rate proxy
+in [`../errors/`](../errors/). That proxy is not a quality ranking either.

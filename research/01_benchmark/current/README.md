@@ -4,10 +4,11 @@
 audit v1, prompt/token audit, a pilot and a full 670-example prompt A/B,
 targeted pass@k and a Qwen2.5-7B generalist baseline are complete. A guarded
 5-minute Ollama demo with mock-server API contract tests, a local
-TTFT/throughput/memory profile and a static code-quality profile of the Q4
-outputs are also ready. No canonical prompt was adopted from the pilot or the
-full A/B. Reference-aware/linter quality, branch coverage outside unit tests,
-KV-cache/batching, energy and the final integrated demo remain. This directory
+TTFT/throughput/memory profile, a static code-quality profile of the Q4
+outputs and an error-rate proxy are also ready. No canonical prompt was adopted
+from the pilot or the full A/B. Reference-aware/linter quality, branch coverage
+outside unit tests, KV-cache/batching, energy and the final integrated demo
+remain. This directory
 is the canonical source of truth for the SLM results and the routing
 recommendation.
 
@@ -29,6 +30,7 @@ in a local archive outside this Git repository for traceability only.
 | [`passk/README.md`](passk/README.md) | Targeted pass@k method, results and limitations |
 | [`passk/passk_summary.md`](passk/passk_summary.md) | Targeted pass@k aggregate results |
 | [`quality/README.md`](quality/README.md) | Static AST-based code-quality profile of Q4 outputs |
+| [`errors/README.md`](errors/README.md) | Error-rate proxy (format vs task failure) from the Q4 outputs |
 | [`performance/README.md`](performance/README.md) | Local CPU TTFT, throughput and memory profile |
 | [`demo/README.md`](demo/README.md) | Guarded 5-minute CPU demo, observed timings and integration contract |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
@@ -44,8 +46,8 @@ Machine-readable metrics are in [`metrics/`](metrics/); prompt audit and A/B
 aggregates are in [`optimization/`](optimization/); the generalist baseline
 aggregate is in [`baseline_generalist/`](baseline_generalist/); targeted pass@k
 aggregates are in [`passk/`](passk/); the static quality profile is in
-[`quality/`](quality/); the local latency profile is in
-[`performance/`](performance/).
+[`quality/`](quality/); the error-rate proxy is in [`errors/`](errors/); the
+local latency profile is in [`performance/`](performance/).
 
 ## Targeted pass@k
 

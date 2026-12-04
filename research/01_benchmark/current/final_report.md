@@ -6,8 +6,8 @@ Phi-4-mini SFT v3 run. Unit-test line and branch coverage, a security audit v1
 (extended static scan, 10-prompt adversarial smoke test and threat model), a
 prompt/token audit, a pilot and a full 670-example prompt A/B, a guarded
 standalone CPU demo with mock-server API contract tests, a local
-TTFT/throughput/memory profile, a static code-quality profile of the Q4 outputs
-and a Qwen2.5-7B-Instruct generalist baseline are done. No canonical prompt was
+TTFT/throughput/memory profile, a static code-quality profile of the Q4 outputs,
+an error-rate proxy and a Qwen2.5-7B-Instruct generalist baseline are done. No canonical prompt was
 adopted from the pilot or the full A/B. Reference-aware or linter-based code
 quality, branch coverage outside unit tests, KV-cache/batching, energy and the
 final app-integrated demo are not yet done.**
@@ -250,6 +250,33 @@ one test function and three `assert` statements, with no `pytest.raises`, so
 error paths are likely under-covered. These static metrics are not a quality
 ranking. Full method, provenance and limitations:
 [`quality/README.md`](quality/README.md).
+
+### Error-rate proxy (Q4_K_M)
+
+A separate local pass aggregated the evaluator signals of the saved Q4_K_M
+outputs into two proxies: **format error** (empty output, compile/syntax
+failure, invalid JSON, missing headings) and **task failure** (usable output
+that misses the task metric). This is not a hallucination classifier and the two
+rates must not be summed into a single score.
+
+| task | model | n | format errors | format error rate | primary metric | primary value | task failure rate |
+|---|---|---:|---:|---:|---|---:|---:|
+| `code_generation` | Qwen 3B base Q4_K_M | 242 | 1 | 0.41% | `pass@1` | 73.55% | 26.45% |
+| `code_refactoring` | Qwen 1.5B SFT v3 Q4_K_M | 60 | 0 | 0.00% | `pass@1` | 98.33% | 1.67% |
+| `unit_test_generation` | Qwen 1.5B SFT v3 Q4_K_M | 85 | 1 | 1.18% | `valid_suite` | 56.47% | 43.53% |
+| `bug_detection` | Qwen 3B base Q4_K_M | 100 | 1 | 1.00% | `accuracy` | 49.00% | 51.00% |
+| `code_completion` | Qwen 3B base Q4_K_M | 83 | 0 | 0.00% | `exact_match` | 30.12% | 69.88% |
+| `code_explanation` | Qwen 1.5B SFT v3 Q4_K_M | 100 | 0 | 0.00% | `headings_ok` | 100.00% | — |
+| **all** | — | **670** | **3** | **0.45%** | — | — | **37.02%** |
+
+Hard format failures are `3/670` (`0.45%`): one compile/syntax failure in code
+generation, one in unit tests and one invalid JSON in bug detection. The
+completion task-failure rate is high because exact match is strict, not because
+outputs are malformed. Bug detection remains near chance (`49.00%` accuracy).
+Explanation has perfect heading compliance but ROUGE-L `0.2123`. The pooled
+task-failure rate covers the `570` examples with a binary primary metric; full
+definitions, confusion matrix and limitations:
+[`errors/README.md`](errors/README.md).
 
 ### Security audit v1 (Q4_K_M)
 
@@ -609,8 +636,9 @@ audit, a 3-example/task pilot A/B and a full 670-example Q4_K_M A/B
 `code_refactoring` (`passk/passk_summary.md`), a guarded standalone CPU demo
 with mock-server API contract tests (`demo/README.md`,
 `demo/tests/test_ollama_contract.py`), a local TTFT/throughput/memory profile
-(`performance/README.md`) and a static code-quality profile
-(`quality/README.md`). Q8_0 was not evaluated.
+(`performance/README.md`), a static code-quality profile
+(`quality/README.md`) and an error-rate proxy (`errors/README.md`). Q8_0 was
+not evaluated.
 
 1. **Token/prompt optimization**: the prompt/token audit, a 3-example/task
    pilot A/B and the full 670-example Q4_K_M A/B are done
@@ -623,8 +651,11 @@ with mock-server API contract tests (`demo/README.md`,
    (`performance/README.md`), but KV-cache/batching, peak RSS, full per-task
    cost and energy are still missing.
 2. **Metrics**: targeted pass@k is done for `code_generation` and
-   `code_refactoring` (`passk/passk_summary.md`), but it is not global. A static
-   AST code-quality profile is done (`quality/README.md`), but it is descriptive
+   `code_refactoring` (`passk/passk_summary.md`), but it is not global. An
+   error-rate proxy is done (`errors/README.md`): format errors are `3/670`
+   (`0.45%`) and the pooled task-failure rate is `37.02%` over the tasks with a
+   binary metric; it is not a hallucination classifier. A static AST
+   code-quality profile is done (`quality/README.md`), but it is descriptive
    only: reference-aware/linter-based quality, branch coverage outside unit
    tests and energy are still missing. Unit-test line and branch coverage are
    done; the branch result is limited to `7/48` valid suites with branch arcs.
