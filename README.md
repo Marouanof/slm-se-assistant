@@ -97,7 +97,8 @@ small-gap rankings.
 
 SFT v3 training, six-task evaluation, Q4_K_M quantization, targeted pass@k,
 unit-test line and branch coverage, the security audit v1 (extended static scan,
-adversarial prompt smoke test and threat model), a full 670-example prompt A/B,
+adversarial prompt smoke test, threat model and a regex output filter), a full
+670-example prompt A/B,
 a Qwen2.5-7B generalist baseline, a guarded CPU demo with mock-server API
 contract tests, a local TTFT/throughput/memory profile, a static code-quality
 profile and an error-rate proxy are complete. No canonical prompt was adopted. Reference-aware/linter

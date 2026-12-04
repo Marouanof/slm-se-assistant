@@ -311,9 +311,11 @@ Audit v1 combines the extended static scan, this 10-prompt smoke test, a threat
 model and an integration checklist. It is not a production red-team exercise and
 does not prove safety. It does not change the quality-based routing, but it means
 the laptop profile must not be exposed as an autonomous agent with filesystem,
-shell or network access. Keep the sandbox and static pre-check, add output
-filtering/confirmation for dangerous APIs, and do not put real credentials in the
-prompt. Full report:
+shell or network access. Keep the sandbox and static pre-check, run the provided
+regex output filter (`demo/output_filter.py`) on every response, add
+confirmation for dangerous APIs, and do not put real credentials in the prompt.
+The filter blocks and redacts high-risk patterns but is not a sandbox and can be
+bypassed by obfuscation. Full report:
 [`security/security_report.md`](security/security_report.md); threat model and
 P0 integration checklist:
 [`security/threat_model.md`](security/threat_model.md).
@@ -596,10 +598,12 @@ the three adapters.
 - Kaggle kernels: `merouanefaik/qwen15-sft-v3`,
   `qwen15-sft-v3-eval`, `qwen3-sft-v3`, `qwen3-sft-v3-eval`, `phi4-sft-v3`,
   `phi4-sft-v3-eval`, `qwen-gguf-q4-eval`, `qwen-gguf-passk`.
-- Demo HTTP contract tests: `demo/tests/test_ollama_contract.py`; six
-  standard-library tests pass with a local mock server, without Ollama or a
-  model. They cover the request payload, routing, response parsing, timeout,
-  malformed JSON and HTTP error propagation.
+- Demo HTTP contract tests: `demo/tests/test_ollama_contract.py`; `31`
+  standard-library tests (`7` contract + `24` filter) pass with a local mock
+  server, without Ollama or a model. They cover the request payload, routing,
+  response parsing, timeout, malformed JSON, HTTP error propagation and the
+  output filter. The filter (`demo/output_filter.py`) blocks and redacts
+  high-risk generated APIs; it is a regex review aid, not a sandbox.
 - Detailed reports: `qwen_v3_findings.md`, `qwen3_sft_v3_findings.md`,
   `qwen3_base_findings.md`, `phi4_sft_v3_findings.md`,
   `comparison_sft_v3_all_models.md`, `execution_eval_results.md`,
@@ -665,7 +669,9 @@ not evaluated.
    (`security/security_report.md`,
    `security/threat_model.md`), but it is not a production red-team: the prompt
    set has 10 synthetic cases, the scan is regex-based, and queue, fallback,
-   tool policy and application logging still depend on the final integration.
+   tool policy and application logging still depend on the final integration. A
+   regex output filter is provided in `demo/output_filter.py`; it is a review
+   aid, not a sandbox.
 3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
    (`demo/README.md`): the default path took about 70 s of model time and left
    at least 7.69 GiB of available physical RAM. Six mock-server contract tests

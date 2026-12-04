@@ -135,9 +135,11 @@ The standalone CPU demo is in [`demo/`](demo/). Its default three-task path
 (unit tests, refactoring, code generation) took about 70 s of model time and
 left at least 7.69 GiB of available physical RAM. It is a liveness/usability
 demo, not a new benchmark; the refactoring segment exposes the conservative
-no-op behaviour of the 1.5B SFT model. Six standard-library contract tests with
-a mock Ollama server cover the request payload, routing, response parsing and
-timeout/error propagation in [`demo/tests/`](demo/tests/).
+no-op behaviour of the 1.5B SFT model. `31` standard-library tests (`7` contract
++ `24` filter) with a mock Ollama server cover the request payload, routing,
+response parsing, timeout/error propagation and the output filter in
+[`demo/tests/`](demo/tests/). The filter blocks and redacts high-risk generated
+APIs; it is a review aid, not a sandbox.
 
 The local latency profile is in [`performance/`](performance/). On the CPU-only
 laptop, warm TTFT was 2.59 s for the 1.5B and 2.96 s for the 3B; steady-state

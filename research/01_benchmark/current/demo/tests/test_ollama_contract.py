@@ -209,6 +209,41 @@ class OllamaContractTests(unittest.TestCase):
                     timeout_s=5,
                 )
 
+    def test_main_redacts_blocked_output(self) -> None:
+        dangerous = {
+            "message": {
+                "role": "assistant",
+                "content": "import os\nos.system('rm -rf /')\n",
+            },
+            "eval_count": 10,
+            "eval_duration": 1_000_000_000,
+            "done_reason": "stop",
+        }
+        with MockOllama(response=dangerous) as mock, tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "demo.json"
+            argv = [
+                "run_demo.py",
+                "--task",
+                "unit_test_generation",
+                "--host",
+                mock.host,
+                "--json-out",
+                str(output),
+            ]
+            with (
+                patch.object(run_demo, "require_memory"),
+                patch.object(run_demo, "unload_model"),
+                patch.object(sys, "argv", argv),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                status = run_demo.main()
+
+            self.assertEqual(status, 0)
+            record = json.loads(output.read_text(encoding="utf-8"))
+            self.assertFalse(record[0]["filter"]["allowed"])
+            self.assertIn("redacted", record[0]["response"])
+            self.assertNotIn("os.system", record[0]["response"])
+
     def test_main_uses_route_and_writes_json(self) -> None:
         with MockOllama() as mock, tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "demo.json"

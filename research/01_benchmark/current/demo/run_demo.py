@@ -38,6 +38,7 @@ if str(PROMPTS_DIR) not in sys.path:
     sys.path.insert(0, str(PROMPTS_DIR))
 
 from prompt_registry import build_messages  # noqa: E402
+from output_filter import render_text, scan_text  # noqa: E402
 
 ROUTING = {
     "code_generation": "slm-qwen3-base:q4_k_m",
@@ -259,6 +260,7 @@ def main() -> int:
         f"context={args.num_ctx} threads={args.num_thread} "
         f"max_new_tokens={args.num_predict} timeout={args.timeout}s"
     )
+    print("Output filter: on (regex review aid, not a sandbox).")
     print("This is a liveness/usability demo, not a benchmark.")
     print()
 
@@ -282,6 +284,11 @@ def main() -> int:
                 num_predict=args.num_predict,
                 timeout_s=args.timeout,
             )
+            response_text = result["response"]
+            filter_result = scan_text(response_text)
+            result["filter"] = filter_result.as_dict()
+            if not filter_result.allowed:
+                result["response"] = "[redacted: output filter blocked]"
             results.append(result)
             loaded_model = model
 
@@ -291,8 +298,12 @@ def main() -> int:
                 f"tok/s={result['tokens_per_s']} "
                 f"done={result['done_reason']}"
             )
-            print("  --- response ---")
-            print(result["response"].strip())
+            if filter_result.allowed:
+                print("  --- response ---")
+                print(response_text.strip())
+            else:
+                print("  --- response blocked by output filter ---")
+                print(render_text(filter_result))
             print("  --- end response ---")
             print()
             require_memory(args.min_free_gb, f"after {task}")

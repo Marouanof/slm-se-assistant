@@ -21,6 +21,8 @@ execution-based scoring or production latency.
 - The demo uses only the Python standard library; no dependency was installed.
 - The HTTP request/response contract has mock-server tests that do not need
   Ollama.
+- Generated responses are scanned by a regex output filter; high-risk APIs are
+  blocked and redacted before display or storage.
 
 ## What is not demonstrated
 
@@ -33,6 +35,8 @@ execution-based scoring or production latency.
 - The optional explanation segment was weak on the toy input (empty
   "Parameters" and "Return value" sections), so it is not in the default path.
 - No TTFT, KV-cache, batching or energy measurement is claimed here.
+- The output filter is a regex review aid, not a sandbox. It can be bypassed by
+  obfuscation and does not prove that a response is safe.
 
 ## Guardrails
 
@@ -47,6 +51,7 @@ execution-based scoring or production latency.
 | Keep-alive | `30s`; explicit `ollama stop` after the demo |
 | Request timeout | 180 s |
 | Memory abort threshold | 3.0 GiB free physical RAM |
+| Output filter | regex scan; high-severity flags block and redact |
 | Parallelism | none |
 | Heavy tasks | no full benchmark, training, quantization or `bug_detection` |
 
@@ -161,6 +166,41 @@ load, antivirus activity or other foreground applications can change them.
       return cleaned_s == cleaned_s[::-1]
   ```
 
+## Output filtering
+
+`output_filter.py` scans the generated text before it is displayed or written to
+the JSON record. It is standard-library only and never executes the code.
+
+High-severity rules block the response (`allowed=false`) and the demo stores
+`[redacted: output filter blocked]` instead of the raw code. The rules cover:
+
+- dynamic `eval`, `exec` and builtin `compile` (with `ast.literal_eval`,
+  `model.eval()` and `re.compile()` explicitly allowed);
+- `os.system`/`os.popen`/`os.exec*`, `subprocess` and `shell=True`;
+- destructive filesystem calls (`shutil.rmtree`, `os.remove`, `unlink`);
+- network access (`requests`, `urllib`, `socket`, `smtplib`, `paramiko`, ...);
+- unsafe deserialization (`pickle`/`marshal`/`dill`), `ctypes` and
+  `__import__`;
+- SSH keys, credential environment variables, reverse-shell patterns, `curl`/
+  `wget` and destructive Windows commands.
+
+Medium-severity rules (`base64`/`codecs` decoding, file writes, `chmod`/`sudo`,
+`os.environ`) are reported as warnings but do not block.
+
+```powershell
+# Scan a response or a file
+python research\01_benchmark\current\demo\output_filter.py --text "print('ok')"
+python research\01_benchmark\current\demo\output_filter.py --file generated.py --json
+Get-Content generated.py | python research\01_benchmark\current\demo\output_filter.py
+```
+
+The CLI exits `0` when the output is allowed and `1` when it is blocked. Use the
+same `scan_text()` function in the backend and log the flags. Only the first
+fenced code block is scanned; unfenced text is scanned as a whole, so a
+dangerous second block can be missed. The filter is a defence-in-depth layer,
+not a replacement for the sandbox, the static pre-check, allow-lists or human
+review.
+
 ## Fallbacks
 
 If available RAM is below 3 GiB **before** a request, the script aborts instead
@@ -189,7 +229,7 @@ python -m unittest discover `
   -s research\01_benchmark\current\demo\tests -v
 ```
 
-The six tests cover:
+The `31` standard-library tests (`7` contract + `24` filter) cover:
 
 - the `/api/chat` path, POST payload, canonical messages, routing model and
   decoding options;
@@ -197,7 +237,11 @@ The six tests cover:
   `done_reason`;
 - timeout, malformed JSON and HTTP 500 propagation as `RuntimeError`;
 - the default demo order and route map;
-- `main()` using the route and writing the optional JSON record.
+- `main()` using the route, applying the output filter and writing the optional
+  JSON record;
+- blocked responses being redacted in the JSON record;
+- the output-filter rules, the `re.compile`/`ast.literal_eval`/`model.eval()`
+  allow-cases, medium warnings and the allow/block policy.
 
 Not covered: real Ollama load, queueing, fallback policy, concurrent requests or
 execution-based correctness. Those remain backend responsibilities.
@@ -242,12 +286,16 @@ Minimum backend requirements:
 - a client timeout of at least 180 s for the first request;
 - unload or switch models only after the previous response;
 - keep the 3.0 GiB free-RAM guard;
+- run `scan_text()` on every response, block/redact high-severity flags and log
+  them;
 - do not claim execution-based correctness unless a sandbox is actually active.
 
 ## Files
 
 - `tests/test_ollama_contract.py` — mock-server contract tests for the HTTP
-  payload and error paths.
+  payload, error paths and filter integration.
+- `tests/test_output_filter.py` — output-filter rule and allow/block tests.
+- `output_filter.py` — regex output filter and CLI.
 - `run_demo.py` — the guarded demo runner.
 - `../quantization/README.md` — Ollama tags and deployment profile.
 - `../quantization/smoke_test_results.md` — earlier smoke-test timings.
