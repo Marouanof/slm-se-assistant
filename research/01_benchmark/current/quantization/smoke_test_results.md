@@ -83,7 +83,8 @@ the reference for longer responses.
 - This smoke test itself does not measure the six benchmark metrics; the full
   670-example Q4_K_M run does, and is reported in
   [`quantized_report.md`](quantized_report.md).
-- Q8_0 was not evaluated, so no Q8_0 quality or latency claim is made.
+- Q8_0 is not covered by this smoke test. It was evaluated separately in the
+  full Q8_0 run; see [`quantized_report.md`](quantized_report.md).
 - It does not validate multi-user concurrency.
 - The 3B model is the official Ollama build, not a byte-identical conversion of
   the HF checkpoint used in the benchmark.

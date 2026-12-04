@@ -1,0 +1,131 @@
+{
+  "mode": "full",
+  "results_mode_dir": "quantization_q8",
+  "created_utc": "2026-12-04T15:58:53.314367+00:00",
+  "profiles": [
+    {
+      "profile": "qwen3_base_q8_0",
+      "model_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "short": "qwen2.5-coder-3b-q8",
+      "model_dir": "qwen3_gguf_q8",
+      "gguf_path": "/kaggle/working/gguf/qwen2.5-coder-3b-instruct-q8_0.gguf",
+      "quantization": "Q8_0",
+      "deployment_role": "base",
+      "tasks": [
+        "code_generation",
+        "bug_detection",
+        "code_completion"
+      ],
+      "run_dir": "/kaggle/working/results/quantization_q8/qwen3_gguf_q8/qwen3_gguf_q8_full_20261204-154033_73bb159a03dc_70d23bf3",
+      "metrics": {
+        "code_generation": {
+          "n": 242,
+          "errors": 0,
+          "latency_s_mean": 1.9764,
+          "tokens_per_s_mean": 58.8008,
+          "input_tokens_mean": 180.5702,
+          "output_tokens_mean": 116.843,
+          "input_truncated": 0,
+          "pass@1": 0.7397,
+          "n_passed": 179,
+          "compile_rate": 0.9959,
+          "n_compile_ok": 241
+        },
+        "bug_detection": {
+          "n": 100,
+          "errors": 0,
+          "latency_s_mean": 1.2562,
+          "tokens_per_s_mean": 50.2634,
+          "input_tokens_mean": 674.35,
+          "output_tokens_mean": 63.0,
+          "input_truncated": 0,
+          "tp": 32,
+          "fp": 33,
+          "tn": 16,
+          "fn": 18,
+          "precision": 0.4923,
+          "recall": 0.64,
+          "f1": 0.5565,
+          "accuracy": 0.4848,
+          "parse_rate": 0.99
+        },
+        "code_completion": {
+          "n": 83,
+          "errors": 0,
+          "latency_s_mean": 0.2535,
+          "tokens_per_s_mean": 52.3525,
+          "input_tokens_mean": 130.2289,
+          "output_tokens_mean": 13.747,
+          "input_truncated": 0,
+          "exact_match_rate": 0.3012,
+          "n_exact_match": 25,
+          "edit_similarity_mean": 0.6656
+        }
+      }
+    },
+    {
+      "profile": "qwen15_sft_v3_q8_0",
+      "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "short": "qwen2.5-coder-1.5b-sft-v3-q8",
+      "model_dir": "qwen15_gguf_q8",
+      "gguf_path": "/kaggle/input/notebooks/merouanefaik/qwen15-sft-v3-gguf/gguf/qwen15-sft-v3-q8_0.gguf",
+      "quantization": "Q8_0",
+      "deployment_role": "sft-v3",
+      "tasks": [
+        "code_refactoring",
+        "code_explanation",
+        "unit_test_generation"
+      ],
+      "run_dir": "/kaggle/working/results/quantization_q8/qwen15_gguf_q8/qwen15_gguf_q8_full_20261204-155318_73bb159a03dc_9d32f3d7",
+      "metrics": {
+        "code_refactoring": {
+          "n": 60,
+          "errors": 0,
+          "latency_s_mean": 0.8086,
+          "tokens_per_s_mean": 100.1305,
+          "input_tokens_mean": 202.9,
+          "output_tokens_mean": 80.6,
+          "input_truncated": 0,
+          "pass@1": 0.9833,
+          "n_passed": 59,
+          "compile_rate": 1.0,
+          "n_compile_ok": 60,
+          "changed_rate": 1.0
+        },
+        "code_explanation": {
+          "n": 100,
+          "errors": 0,
+          "latency_s_mean": 0.7836,
+          "tokens_per_s_mean": 96.9139,
+          "input_tokens_mean": 273.73,
+          "output_tokens_mean": 76.56,
+          "input_truncated": 0,
+          "rouge_l_mean": 0.2085,
+          "headings_ok_rate": 0.98,
+          "n_headings_ok": 98
+        },
+        "unit_test_generation": {
+          "n": 85,
+          "errors": 0,
+          "latency_s_mean": 0.983,
+          "tokens_per_s_mean": 99.4487,
+          "input_tokens_mean": 222.6941,
+          "output_tokens_mean": 97.9882,
+          "input_truncated": 0,
+          "valid_suite_rate": 0.5176,
+          "n_valid_suite": 44,
+          "valid_and_kill_all_rate": 0.4588,
+          "n_valid_and_kill_all": 39,
+          "mutants_total_valid": 104,
+          "mutants_killed_valid": 96,
+          "mutation_kill_rate_aggregate": 0.9231,
+          "mutation_kill_rate_mean_valid": 0.9568,
+          "mutation_kill_rate_mean_all_with_rate": 0.9702,
+          "syntax_ok_rate": 0.9882,
+          "n_syntax_ok": 84,
+          "n_tests_mean": 1.0
+        }
+      }
+    }
+  ]
+}

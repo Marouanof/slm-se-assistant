@@ -1,0 +1,40 @@
+{
+  "source": "Kaggle kernel merouanefaik/qwen-gguf-q8-eval, version 1",
+  "status": "COMPLETE",
+  "mode": "full",
+  "examples": 670,
+  "errors": 0,
+  "input_truncated": 0,
+  "gpu": "Tesla T4",
+  "execution_backend": "sandbox_subprocess",
+  "run_ids": {
+    "qwen3_base_q8_0": "qwen3_gguf_q8_full_20261204-154033_73bb159a03dc_70d23bf3",
+    "qwen15_sft_v3_q8_0": "qwen15_gguf_q8_full_20261204-155318_73bb159a03dc_9d32f3d7"
+  },
+  "models": {
+    "qwen3_base_q8_0": {
+      "file": "qwen2.5-coder-3b-instruct-q8_0.gguf",
+      "source": "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF",
+      "size_bytes": 3616088512,
+      "sha256": "f648c25dfd5a0870c4ad76724a745124ab5667ff97b664534fcbe46089b75ab8"
+    },
+    "qwen15_sft_v3_q8_0": {
+      "file": "qwen15-sft-v3-q8_0.gguf",
+      "source": "merouanefaik/qwen15-sft-v3-gguf (checkpoint-968)",
+      "size_bytes": 1646572736,
+      "sha256": "f7b7e522fc7e977d16d3307bc6af5752c36c68284f6c2a1406181ee2d0da8c0e"
+    }
+  },
+  "sha256sums": {
+    "checked": 18,
+    "failures": 0
+  },
+  "notes": [
+    "Q8_0 is a quality reference, not the deployment quantization.",
+    "The Q8_0 run uses the same routing split as Q4_K_M: the 3B base covers code generation, bug detection and completion; the 1.5B SFT v3 covers refactoring, explanation and unit tests.",
+    "Q8_0 quality is within noise of Q4_K_M on most primary metrics, but unit-test valid-suite and valid-and-kill-all rates are 4.7 points lower (4 examples each).",
+    "Q8_0 files are 1.67-1.72x larger than Q4_K_M and token throughput is 20-27% lower on the same T4 run.",
+    "T4 latency is not laptop latency; the target laptop is CPU-only.",
+    "The local Q8_0 file is incomplete and is not part of dist/models."
+  ]
+}

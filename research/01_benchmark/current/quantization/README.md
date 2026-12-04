@@ -2,12 +2,15 @@
 
 **Status:** both deployment models are imported in Ollama and pass a CPU smoke
 test. See [`smoke_test_results.md`](smoke_test_results.md). The full 670-example
-Q4_K_M evaluation is complete on Kaggle T4: see
-[`quantized_report.md`](quantized_report.md). Q8_0 for the custom 1.5B SFT v3
-was generated on Kaggle but is not fully downloaded or evaluated; no Q8_0
-metrics are claimed. A local model package with the two required Q4_K_M GGUFs
-is assembled and verified under `dist/models/` (gitignored); publishing or
-private transfer is still pending.
+Q4_K_M and Q8_0 evaluations are complete on Kaggle T4: see
+[`quantized_report.md`](quantized_report.md). Q8_0 is a quality/size reference,
+not a deployment recommendation: it is within noise on most primary metrics,
+but it is larger, slower and lower on the unit-test valid-suite rate. A local
+model package with the two required Q4_K_M GGUFs is assembled and verified under
+`dist/models/` (gitignored); the Q8_0 file is not included because the local
+download is incomplete. The package is uploaded to the private Kaggle dataset
+`merouanefaik/slm-deployment-models`; contributor access and full GGUF hash
+verification are pending.
 
 **Target:** Ollama on a CPU-only laptop (AMD Ryzen 3 3250U, 2 cores / 4 threads,
 18 GB RAM, no NVIDIA CUDA). The quantization build runs on Kaggle with a T4;
@@ -31,9 +34,11 @@ two-model profile is:
 | `code_explanation` | Qwen2.5-Coder-1.5B SFT v3 | Q4_K_M |
 | `unit_test_generation` | Qwen2.5-Coder-1.5B SFT v3 | Q4_K_M |
 
-Q8_0 was produced for the custom SFT model as a quality reference, but it was
-not fully downloaded or evaluated in the full run. It is not the recommended
-deployment variant on this CPU, and no Q8_0 quality or latency claims are made.
+Q8_0 was evaluated on the same routing split as a quality/size reference. It is
+not the recommended deployment variant on this CPU: the files are `1.67-1.72x`
+larger, token throughput is `20-27%` lower, and the unit-test valid-suite rate
+is `4.7` points lower. Full results are in
+[`quantized_report.md`](quantized_report.md).
 
 ## Why these two models
 
@@ -44,8 +49,9 @@ deployment variant on this CPU, and no Q8_0 quality or latency claims are made.
   explanation (0.2092) and unit tests (0.5412). Phi-4 SFT v3's explanation gain
   is not statistically robust, and the 3B SFT unit-test gain is not worth a
   third model on this hardware.
-- Q4_K_M is the best size/quality trade-off for CPU inference. Q8_0 is not
-  recommended for this laptop and was not benchmarked.
+- Q4_K_M is the best size/quality trade-off for CPU inference. Q8_0 was
+  benchmarked and is not recommended: it is `1.67-1.72x` larger, `20-27%`
+  slower in token throughput, and lower on the unit-test valid-suite rate.
 
 ## Measured Q4_K_M results
 
@@ -67,6 +73,13 @@ versus FP16; the detailed report is
 Q4_K_M is accepted for deployment because the deltas are small and mixed, not
 because every task improved. The negative deltas are two examples each. The 3B
 file is the official HF Q4_K_M, not a byte-identical copy of the Ollama tag.
+
+Q8_0 is not accepted for deployment. Its primary metrics are close to Q4_K_M
+except `unit_test_generation` valid + kill all: `0.4588` vs `0.5059`
+(`-4.7` points, `4/85`). The Q8_0 files are `3,616,088,512 B` and
+`1,646,572,736 B` vs `2,104,932,800 B` and `986,048,192 B` for Q4_K_M; token
+throughput is `20-27%` lower on the same T4 run. See
+[`quantized_report.md`](quantized_report.md) for the full table.
 
 Unit-test line coverage is measured separately in
 [`unit_test_coverage_report.md`](unit_test_coverage_report.md). Q4_K_M has
@@ -205,6 +218,23 @@ python scripts/compare_q4_fp16.py <downloaded>/results/quantization/quantization
 python scripts/build_quantized_report.py <downloaded>/results/quantization/quantization_summary_augmented.json
 ```
 
+## Full Q8 evaluation (Kaggle T4)
+
+The Q8_0 reference run is in
+[`kaggle/qwen_gguf_q8_eval/`](kaggle/qwen_gguf_q8_eval/). It uses the same
+routing split, prompts, private tests and sandbox as Q4_K_M.
+
+```powershell
+kaggle kernels status merouanefaik/qwen-gguf-q8-eval
+kaggle kernels output merouanefaik/qwen-gguf-q8-eval -p .\q8_eval_out `
+  --file-pattern "results/quantization_q8/.*\.(jsonl|json|csv)$"
+```
+
+The run is `COMPLETE`: `670/670` examples, `0` errors, `0` truncated inputs,
+and `18/18` files verified against `SHA256SUMS.txt`. Metrics are archived in
+[`q8_eval_summary.json`](q8_eval_summary.json) and provenance in
+[`q8_eval_provenance.json`](q8_eval_provenance.json).
+
 ## Evaluation plan
 
 After the GGUF files exist:
@@ -213,15 +243,15 @@ After the GGUF files exist:
 2. Run the full 670-example evaluation with the same prompts, private tests and
    sandbox. Use Kaggle/llama.cpp for the full batch if Ollama on the laptop is
    too slow.
-3. Compare FP16 vs Q4_K_M vs Q8_0 on the six task metrics, latency, memory and
-   file size.
+3. Compare FP16 vs Q4_K_M vs Q8_0 on the deployment routing, latency, memory
+   and file size.
 4. Document any template or tokenizer mismatch. Do not claim exact parity if
    the Ollama template differs.
 
-Steps 2 and 3 are complete for Q4_K_M on Kaggle T4; see
-[`quantized_report.md`](quantized_report.md). Q8_0 remains unevaluated. Step 4
-is documented in the report: the 3B file is the official HF Q4_K_M, not a
-byte-identical copy of the Ollama tag.
+Steps 2 and 3 are complete for Q4_K_M and Q8_0 on Kaggle T4; see
+[`quantized_report.md`](quantized_report.md). Q8_0 is not recommended for
+deployment. Step 4 is documented in the report: the 3B file is the official HF
+Q4_K_M, not a byte-identical copy of the Ollama tag.
 
 ## Model manifest and package
 
@@ -247,9 +277,11 @@ The local package is assembled at `dist/models/` (gitignored) with:
 - `model_manifest.json`, `SHA256SUMS.txt`, the Modelfiles and the verifier.
 
 The verifier passed for both required files and both required Ollama tags on
-2026-12-04. The package is **not published**: transfer it through Hugging Face,
-Kaggle or a private archive. The Q8_0 file is excluded because the local
-download is incomplete and it was never evaluated.
+2026-12-04. The package is uploaded to the private Kaggle dataset
+`merouanefaik/slm-deployment-models`; contributor access and full GGUF hash
+verification are pending. The Q8_0 file is excluded because the local download
+is incomplete; it was evaluated from the Kaggle output but is not part of the
+required Q4_K_M package.
 
 ## Artifact policy
 

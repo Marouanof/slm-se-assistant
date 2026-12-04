@@ -131,7 +131,10 @@ noise of FP16 on all six tasks: see
 [`quantization/quantized_report.md`](quantization/quantized_report.md). The
 only negative primary deltas are `code_generation` `-0.0083` and
 `code_completion` `-0.0241` (two examples each); `bug_detection`, explanation
-and unit tests are equal or slightly better. Q8_0 was not evaluated.
+and unit tests are equal or slightly better. Q8_0 was evaluated on the same
+routing split: it is within noise on most primary metrics, but unit-test valid
+suites are `4.7` points lower and Q8_0 is `1.67-1.72x` larger with `20-27%`
+lower token throughput. Q4_K_M remains deployment.
 
 The standalone CPU demo is in [`demo/`](demo/). Its default three-task path
 (unit tests, refactoring, code generation) took about 70 s of model time and

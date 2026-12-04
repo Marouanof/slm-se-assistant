@@ -4,10 +4,11 @@ Kaggle T4 notebook that evaluates the **8-bit deployment profile** on the same
 six-task benchmark, private tests and isolated execution sandbox as the Q4_K_M
 run.
 
-**Status:** the notebook was pushed to Kaggle on 2026-12-04
-(`merouanefaik/qwen-gguf-q8-eval`, version 1) and was still queued at the last
-check. Do not claim Q8_0 metrics until the output ZIP is downloaded and
-verified.
+**Status:** `COMPLETE` on Kaggle
+(`merouanefaik/qwen-gguf-q8-eval`, version 1). The run completed `670/670`
+examples with `0` errors and `0` truncated inputs; `18/18` output files were
+verified against `SHA256SUMS.txt`. Q8_0 is a reference, not the deployment
+recommendation.
 
 ## Routing
 
@@ -56,6 +57,24 @@ kaggle kernels output merouanefaik/qwen-gguf-q8-eval `
   --file-pattern "results/quantization_q8/.*\.jsonl$"
 ```
 
-Expected tasks: `code_generation` (242), `code_explanation` (93),
-`bug_detection` (97), `code_refactoring` (60), `unit_test_generation` (85),
-`code_completion` (93), for 670 examples total.
+Actual tasks: `code_generation` (242), `bug_detection` (100),
+`code_completion` (83), `code_refactoring` (60), `code_explanation` (100),
+`unit_test_generation` (85), for 670 examples total.
+
+## Results
+
+| Profile | Task | n | Primary metric | Value |
+|---|---|---:|---|---:|
+| `qwen3_base_q8_0` | `code_generation` | 242 | pass@1 | 0.7397 |
+| `qwen3_base_q8_0` | `bug_detection` | 100 | F1 | 0.5565 |
+| `qwen3_base_q8_0` | `code_completion` | 83 | exact match | 0.3012 |
+| `qwen15_sft_v3_q8_0` | `code_refactoring` | 60 | pass@1 | 0.9833 |
+| `qwen15_sft_v3_q8_0` | `code_explanation` | 100 | ROUGE-L | 0.2085 |
+| `qwen15_sft_v3_q8_0` | `unit_test_generation` | 85 | valid + kill all | 0.4588 |
+
+Q4_K_M remains the deployment choice. Q8_0 is `1.67-1.72x` larger, has
+`20-27%` lower token throughput on the same T4 run, and is `4.7` points lower
+on the unit-test valid-suite rate. Full comparison:
+[`../../quantized_report.md`](../../quantized_report.md). Machine-readable
+metrics: [`../../q8_eval_summary.json`](../../q8_eval_summary.json);
+provenance: [`../../q8_eval_provenance.json`](../../q8_eval_provenance.json).

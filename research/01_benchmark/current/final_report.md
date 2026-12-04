@@ -186,31 +186,34 @@ The run completed `1510/1510` samples with `0` generation errors in about 47
 minutes on Kaggle T4. Raw generations and the Kaggle ZIP are not committed; see
 [`passk/passk_summary.md`](passk/passk_summary.md).
 
-### Quantized deployment (Q4_K_M, 670 examples)
+### Quantized deployment (Q4_K_M and Q8_0, 670 examples)
 
 The deployment profile was evaluated with the same prompts, private tests and
-sandbox on Kaggle T4: Qwen 3B base Q4_K_M for generation/bug/completion and Qwen
-1.5B SFT v3 Q4_K_M for refactoring/explanation/unit tests. All `670/670`
-examples completed with `0` errors and `0` truncated inputs.
+sandbox on Kaggle T4: Qwen 3B base for generation/bug/completion and Qwen 1.5B
+SFT v3 for refactoring/explanation/unit tests. Both Q4_K_M and Q8_0 completed
+all `670/670` examples with `0` errors and `0` truncated inputs.
 
-| task | metric | FP16 | Q4_K_M | delta |
-|---|---|---:|---:|---:|
-| `code_generation` | pass@1 | 0.7438 | 0.7355 | -0.0083 |
-| `bug_detection` | F1 | 0.5470 | 0.5614 | +0.0144 |
-| `code_completion` | exact match | 0.3253 | 0.3012 | -0.0241 |
-| `code_refactoring` | pass@1 | 0.9833 | 0.9833 | 0.0000 |
-| `code_explanation` | ROUGE-L | 0.2092 | 0.2123 | +0.0031 |
-| `unit_test_generation` | valid + kill all | 0.4824 | 0.5059 | +0.0235 |
+| task | metric | FP16 | Q4_K_M | Q8_0 | delta Q4-FP16 | delta Q8-FP16 |
+|---|---|---:|---:|---:|---:|---:|
+| `code_generation` | pass@1 | 0.7438 | 0.7355 | 0.7397 | -0.0083 | -0.0041 |
+| `bug_detection` | F1 | 0.5470 | 0.5614 | 0.5565 | +0.0144 | +0.0095 |
+| `code_completion` | exact match | 0.3253 | 0.3012 | 0.3012 | -0.0241 | -0.0241 |
+| `code_refactoring` | pass@1 | 0.9833 | 0.9833 | 0.9833 | 0.0000 | 0.0000 |
+| `code_explanation` | ROUGE-L | 0.2092 | 0.2123 | 0.2085 | +0.0031 | -0.0007 |
+| `unit_test_generation` | valid + kill all | 0.4824 | 0.5059 | 0.4588 | +0.0235 | -0.0236 |
 
 Q4_K_M is within noise of FP16. The only negative primary deltas are
 `code_generation` and `code_completion` (two examples each); bug detection,
-explanation and unit tests are equal or slightly better. The laptop routing is
-unchanged. This is the **laptop deployment profile**, not the quality-optimal
-benchmark routing in section 4: the benchmark default still uses Phi-4 base for
-completion and the 3B SFT adapter for unit tests. Full report:
+explanation and unit tests are equal or slightly better. Q8_0 is also close on
+most primary metrics, but unit-test valid + kill all drops `4.7` points
+(`4/85`), and Q8_0 is `1.67-1.72x` larger with `20-27%` lower token throughput.
+Q4_K_M remains the deployment quantization; the laptop routing is unchanged.
+This is the **laptop deployment profile**, not the quality-optimal benchmark
+routing in section 4: the benchmark default still uses Phi-4 base for completion
+and the 3B SFT adapter for unit tests. Full report:
 [`quantization/quantized_report.md`](quantization/quantized_report.md).
-Q8_0 was not evaluated. The 3B file is the official HF Q4_K_M, not a
-byte-identical copy of the Ollama tag.
+The 3B file is the official HF Q4_K_M, not a byte-identical copy of the Ollama
+tag.
 
 Unit-test line coverage is measured separately in
 [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md):
@@ -664,8 +667,10 @@ report: [`performance/campaign_profile.md`](performance/campaign_profile.md).
 - Model manifest and verifier: `quantization/model_manifest.json` and
   `quantization/verify_models.py`. The local package in `dist/models/`
   (gitignored) contains the two required Q4_K_M GGUFs; both files and both
-  required Ollama tags verified on 2026-12-04. Publishing/transfer is pending.
-  The Q8_0 local file is incomplete and is not included.
+  required Ollama tags verified on 2026-12-04. The package is uploaded to the
+  private Kaggle dataset `merouanefaik/slm-deployment-models`; contributor
+  access is pending. The Q8_0 local file is incomplete and is not in
+  `dist/models/`; Q8_0 metrics come from the verified Kaggle output.
 - Private tests and benchmark datasets stay out of git. A local private package
   (`dist/data/`, gitignored) contains the 670 test inputs, 670 hidden
   tests/references, `DATA_MANIFEST.json`, `SHA256SUMS.txt` and `verify_data.py`;
@@ -674,8 +679,9 @@ report: [`performance/campaign_profile.md`](performance/campaign_profile.md).
 
 ## 8. CDC gaps (not yet delivered)
 
-Completed since the previous report: Q4_K_M GGUF deployment and the FP16 vs
-Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`),
+Completed since the previous report: Q4_K_M deployment and Q8_0 evaluation,
+plus the FP16 vs Q4_K_M/Q8_0 ablations on all 670 examples
+(`quantization/quantized_report.md`),
 unit-test line coverage for FP16 vs Q4_K_M and a Q4_K_M branch pass
 (`quantization/unit_test_coverage_report.md`), a security audit v1 with an
 extended static scan, a 10-prompt adversarial smoke test and a threat model
@@ -693,7 +699,8 @@ and a repeated p50/p95/RSS/compute-cost campaign (`performance/README.md`,
 Ruff/reference comparison (`quality/README.md`,
 `quality/lint_q4_outputs.json`), an error-rate proxy (`errors/README.md`), a
 regex output filter (`demo/output_filter.py`) and a verified local model package
-(`quantization/model_manifest.json`, `dist/models/`). Q8_0 was not evaluated.
+(`quantization/model_manifest.json`, `dist/models/`). Q8_0 was evaluated on the
+same routing split; Q4_K_M remains the deployment choice.
 
 1. **Token/prompt optimization**: the prompt/token audit, a 3-example/task
    pilot A/B and the full 670-example Q4_K_M A/B are done
