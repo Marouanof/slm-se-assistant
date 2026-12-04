@@ -169,8 +169,9 @@ def run_one(
     num_thread: int,
     num_predict: int,
     timeout_s: int,
+    record: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    record = DEMO_RECORDS[task]
+    record = record or DEMO_RECORDS[task]
     messages = build_messages(record)
     payload = {
         "model": model,

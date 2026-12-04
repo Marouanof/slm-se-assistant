@@ -611,12 +611,14 @@ report: [`performance/campaign_profile.md`](performance/campaign_profile.md).
 - Kaggle kernels: `merouanefaik/qwen15-sft-v3`,
   `qwen15-sft-v3-eval`, `qwen3-sft-v3`, `qwen3-sft-v3-eval`, `phi4-sft-v3`,
   `phi4-sft-v3-eval`, `qwen-gguf-q4-eval`, `qwen-gguf-passk`.
-- Demo HTTP contract tests: `demo/tests/test_ollama_contract.py`; `31`
-  standard-library tests (`7` contract + `24` filter) pass with a local mock
-  server, without Ollama or a model. They cover the request payload, routing,
-  response parsing, timeout, malformed JSON, HTTP error propagation and the
-  output filter. The filter (`demo/output_filter.py`) blocks and redacts
-  high-risk generated APIs; it is a regex review aid, not a sandbox.
+- Demo HTTP contract tests: `demo/tests/test_ollama_contract.py`; `37`
+  standard-library tests (`7` contract + `6` integration + `24` filter) pass
+  with a local mock server, without Ollama or a model. They cover the request
+  payload, routing, response parsing, timeout, malformed JSON, HTTP error
+  propagation, the reference integration client and the output filter. The
+  filter (`demo/output_filter.py`) blocks and redacts high-risk generated APIs;
+  it is a regex review aid, not a sandbox. The reference client is
+  `demo/integration_client.py`; the app-integrated demo is still pending.
 - Detailed reports: `qwen_v3_findings.md`, `qwen3_sft_v3_findings.md`,
   `qwen3_base_findings.md`, `phi4_sft_v3_findings.md`,
   `comparison_sft_v3_all_models.md`, `execution_eval_results.md`,
@@ -700,12 +702,13 @@ filter (`demo/output_filter.py`) and a verified local model package
    aid, not a sandbox.
 3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
    (`demo/README.md`): the default path took about 70 s of model time and left
-   at least 7.69 GiB of available physical RAM. `31` mock-server/filter tests
-   (`7` contract + `24` filter) cover the request payload, routing, response
-   parsing, timeout/error propagation and output filtering
-   (`demo/tests/`). They do not cover queueing, fallback policy, real Ollama
-   load or the final demo integrated with the team application; that integration
-   is still missing.
+   at least 7.69 GiB of available physical RAM. `37` mock-server/filter tests
+   (`7` contract + `6` integration + `24` filter) cover the request payload,
+   routing, response parsing, timeout/error propagation, the reference
+   integration client and output filtering (`demo/tests/`). The reference client
+   and runbook are `demo/integration_client.py` and `demo/INTEGRATION.md`. They
+   do not cover queueing, fallback policy, real Ollama load or the final demo
+   integrated with the team application; that integration is still missing.
 
 These are required for the full CDC deliverable and must not be inferred from
 the current results.

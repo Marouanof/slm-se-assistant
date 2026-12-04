@@ -21,6 +21,8 @@ execution-based scoring or production latency.
 - The demo uses only the Python standard library; no dependency was installed.
 - The HTTP request/response contract has mock-server tests that do not need
   Ollama.
+- A reference integration client (`integration_client.py`) exposes the six-task
+  routing, canonical prompts, output filter and redaction for the team app.
 - Generated responses are scanned by a regex output filter; high-risk APIs are
   blocked and redacted before display or storage.
 
@@ -35,6 +37,8 @@ execution-based scoring or production latency.
 - The optional explanation segment was weak on the toy input (empty
   "Parameters" and "Return value" sections), so it is not in the default path.
 - No TTFT, KV-cache, batching or energy measurement is claimed here.
+- The app-integrated demo is still missing; `integration_client.py` is the
+  reference adapter, not the integration itself.
 - The output filter is a regex review aid, not a sandbox. It can be bypassed by
   obfuscation and does not prove that a response is safe.
 
@@ -100,6 +104,18 @@ python research\01_benchmark\current\demo\run_demo.py `
 
 `--model` is only allowed with a single `--task`; it is a fallback/debug hook,
 not a way to bypass the routing table.
+
+## Reference integration client
+
+[`integration_client.py`](integration_client.py) is the adapter for the team
+application: six-task routing, canonical prompt templates, the same Ollama
+options, the output filter and redaction. See
+[`INTEGRATION.md`](INTEGRATION.md) for the API, contract and the A3b checklist.
+
+```powershell
+python research\01_benchmark\current\demo\integration_client.py `
+  --task code_generation --prompt "def add(a: int, b: int) -> int:"
+```
 
 ## Five-minute runbook
 
@@ -229,7 +245,8 @@ python -m unittest discover `
   -s research\01_benchmark\current\demo\tests -v
 ```
 
-The `31` standard-library tests (`7` contract + `24` filter) cover:
+The `37` standard-library tests (`7` contract + `6` integration + `24` filter)
+cover:
 
 - the `/api/chat` path, POST payload, canonical messages, routing model and
   decoding options;
@@ -239,6 +256,8 @@ The `31` standard-library tests (`7` contract + `24` filter) cover:
 - the default demo order and route map;
 - `main()` using the route, applying the output filter and writing the optional
   JSON record;
+- the reference integration client's six-task routing, canonical messages and
+  redaction of blocked output;
 - blocked responses being redacted in the JSON record;
 - the output-filter rules, the `re.compile`/`ast.literal_eval`/`model.eval()`
   allow-cases, medium warnings and the allow/block policy.
@@ -280,6 +299,9 @@ Read `message.content`, `eval_count`, `eval_duration` and `done_reason` from the
 response. `done_reason="length"` means the output hit the token cap; do not
 silently present a truncated answer as complete.
 
+The demo audit uses `num_ctx=4096`; the deployment/integration client defaults
+to `8192`.
+
 Minimum backend requirements:
 
 - one in-flight request per model, with a queue;
@@ -288,10 +310,16 @@ Minimum backend requirements:
 - keep the 3.0 GiB free-RAM guard;
 - run `scan_text()` on every response, block/redact high-severity flags and log
   them;
+- use `integration_client.py` or reproduce its routing/filter logic; do not
+  invent a different prompt contract;
 - do not claim execution-based correctness unless a sandbox is actually active.
 
 ## Files
 
+- `integration_client.py` — reference client for the application (routing,
+  canonical prompts, filter, redaction).
+- `INTEGRATION.md` — integration runbook and A3b checklist.
+- `tests/test_integration_client.py` — client tests with the mock server.
 - `tests/test_ollama_contract.py` — mock-server contract tests for the HTTP
   payload, error paths and filter integration.
 - `tests/test_output_filter.py` — output-filter rule and allow/block tests.

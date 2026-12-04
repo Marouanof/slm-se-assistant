@@ -32,8 +32,9 @@ in a local archive outside this Git repository for traceability only.
 | [`passk/passk_summary.md`](passk/passk_summary.md) | Targeted pass@k aggregate results |
 | [`quality/README.md`](quality/README.md) | Static AST-based code-quality profile of Q4 outputs |
 | [`errors/README.md`](errors/README.md) | Error-rate proxy (format vs task failure) from the Q4 outputs |
-| [`performance/README.md`](performance/README.md) | Local CPU TTFT, throughput and memory profile |
+| [`performance/README.md`](performance/README.md) | Local CPU TTFT, throughput, memory and repeated p50/p95/RSS/cost campaign |
 | [`demo/README.md`](demo/README.md) | Guarded 5-minute CPU demo, observed timings and integration contract |
+| [`demo/INTEGRATION.md`](demo/INTEGRATION.md) | Reference client for the team app (routing, filter, A3b checklist) |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
 | [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
 | [`phi4_sft_v3_findings.md`](phi4_sft_v3_findings.md) | Phi-4-mini SFT v3 setup, cost, results and negative conclusion |
@@ -136,11 +137,13 @@ The standalone CPU demo is in [`demo/`](demo/). Its default three-task path
 (unit tests, refactoring, code generation) took about 70 s of model time and
 left at least 7.69 GiB of available physical RAM. It is a liveness/usability
 demo, not a new benchmark; the refactoring segment exposes the conservative
-no-op behaviour of the 1.5B SFT model. `31` standard-library tests (`7` contract
-+ `24` filter) with a mock Ollama server cover the request payload, routing,
-response parsing, timeout/error propagation and the output filter in
-[`demo/tests/`](demo/tests/). The filter blocks and redacts high-risk generated
-APIs; it is a review aid, not a sandbox.
+no-op behaviour of the 1.5B SFT model. `37` standard-library tests (`7` contract
++ `6` integration + `24` filter) with a mock Ollama server cover the request
+payload, routing, response parsing, timeout/error propagation, the reference
+integration client and the output filter in [`demo/tests/`](demo/tests/). The
+filter blocks and redacts high-risk generated APIs; it is a review aid, not a
+sandbox. The reference client is `demo/integration_client.py`; the app
+integration itself is still pending.
 
 The local latency profile is in [`performance/`](performance/). On the CPU-only
 laptop, the single-run warm TTFT was 2.59 s for the 1.5B and 2.96 s for the 3B;
