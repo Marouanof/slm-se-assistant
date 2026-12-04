@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlmodel import Session, select
 
+from agents.llm_client import LLMError
 from api import (
     agents,
     analyze,
@@ -26,8 +30,9 @@ from api import (
     security,
     tests,
 )
+from db.models import LLMTrace, utcnow
 from db.seed import seed_all
-from db.session import init_db
+from db.session import get_session, init_db
 from integrations import ci_webhook
 from mcp import server as mcp_server
 
@@ -70,9 +75,31 @@ def health():
     return {"status": "ok"}
 
 
+@app.exception_handler(LLMError)
+async def llm_error_handler(_: Request, exc: LLMError):
+    """Map a contract error from the inference server onto the frozen error shape."""
+    return JSONResponse(status_code=exc.status, content={"error": exc.as_error()})
+
+
 @app.get("/api/ops/summary")
-def ops_summary():
-    return {"requestsPerDay": 1284, "tokens": 1_820_000, "costUsd": 12.4, "p50LatencyMs": 1180, "p95LatencyMs": 2420}
+def ops_summary(session: Session = Depends(get_session)):
+    """Aggregated LLMOps KPIs over the last 24h, computed from the LLMTrace table."""
+    since = utcnow() - timedelta(hours=24)
+    rows = session.exec(select(LLMTrace).where(LLMTrace.created_at >= since)).all()
+    latencies = sorted(r.latency_ms for r in rows)
+
+    def percentile(p: float) -> int:
+        if not latencies:
+            return 0
+        return latencies[min(len(latencies) - 1, round((p / 100) * (len(latencies) - 1)))]
+
+    return {
+        "requestsPerDay": len(rows),
+        "tokens": sum(r.tokens_in + r.tokens_out for r in rows),
+        "costUsd": round(sum(r.cost_usd for r in rows), 4),
+        "p50LatencyMs": percentile(50),
+        "p95LatencyMs": percentile(95),
+    }
 
 
 if __name__ == "__main__":

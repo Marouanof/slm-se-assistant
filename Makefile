@@ -1,4 +1,4 @@
-.PHONY: dev up down logs build test e2e screenshots mock-check clean
+.PHONY: dev up down logs build test contract-test lint e2e screenshots mock-check clean
 
 ## Bring the full stack up (frontend, backend, mock-llm, postgres)
 dev up:
@@ -24,9 +24,18 @@ mock-check:
 	@echo "== backend /api/health =="
 	@curl -s http://localhost:8000/api/health; echo
 
-## Run backend + frontend unit tests (populated in later phases)
+## Run backend + frontend unit tests
 test:
-	cd backend && python -m pytest -q || true
+	cd backend && python -m pytest -q
+	cd frontend && npm run typecheck
+
+## Assert the mock still obeys the frozen /v1/* contract (mock-llm must be up)
+contract-test:
+	python scripts/contract_test.py
+
+## Lint backend (ruff) and typecheck frontend (tsc --noEmit)
+lint:
+	cd backend && python -m ruff check .
 	cd frontend && npm run typecheck
 
 ## Playwright end-to-end demo script (requires the stack to be up)

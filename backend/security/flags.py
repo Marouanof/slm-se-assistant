@@ -6,7 +6,7 @@ makes the six-toogle demo actually change backend behaviour.
 
 from __future__ import annotations
 
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from config import settings as app_settings
 from db.models import Setting

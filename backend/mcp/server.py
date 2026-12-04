@@ -12,6 +12,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from agents.graph import AGENTS_BY_ID
 from security import allowlist
 from security.pipeline import secure_tool_call
 
@@ -26,7 +27,8 @@ class ToolCall(BaseModel):
 
 @router.get("/tools")
 def tools():
-    return {"tools": sorted({t for a in allowlist.__dict__.values() if isinstance(a, list) for t in a})}
+    """Every tool any registered agent is allowed to call (the allowlist union)."""
+    return {"tools": sorted({t for agent_id in AGENTS_BY_ID for t in allowlist.tools_for(agent_id)})}
 
 
 @router.post("/call")

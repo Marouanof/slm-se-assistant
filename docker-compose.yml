@@ -30,16 +30,26 @@ services:
       timeout: 3s
       retries: 10
 
+  # Builds the sandbox image once, then exits. The backend drives it over the
+  # mounted docker socket with `docker run --network=none ...`.
+  sandbox-image:
+    build: ./backend/sandbox
+    image: devslm-sandbox:latest
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["echo sandbox image ready"]
+
   backend:
     build: ./backend
     environment:
       LLM_BASE_URL: http://mock-llm:8001
       DATABASE_URL: postgresql+psycopg://devslm:devslm@postgres:5432/devslm
       JWT_SECRET: dev-only-change-me
-      GITHUB_TOKEN: mock
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-mock}
       MODELS_DIR: /app/models
+      SANDBOX_IMAGE: devslm-sandbox:latest
     volumes:
       - ./models:/app/models
+      - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "8000:8000"
     depends_on:
@@ -47,12 +57,18 @@ services:
         condition: service_healthy
       mock-llm:
         condition: service_healthy
+      sandbox-image:
+        condition: service_completed_successfully
 
   frontend:
     build: ./frontend
     environment:
       VITE_API_BASE_URL: http://localhost:8000
       VITE_LLM_BASE_URL: http://localhost:8001
+      AGENTS_POLL_MS: "10000"
+      GPU_POLL_MS: "5000"
+      THREATS_POLL_MS: "5000"
+      PIPELINE_POLL_MS: "5000"
     ports:
       - "3000:3000"
     depends_on:

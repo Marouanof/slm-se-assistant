@@ -1,12 +1,23 @@
-"""Idempotent dev seed: one user, 12 repos, 20 PRs, 10 threats, 3 runs."""
+"""Idempotent dev seed: one user, 12 repos, 20 PRs, 10 threats, 3 runs, 3 CI runs."""
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 from sqlmodel import Session, select
 
-from db.models import AgentRun, LLMTrace, PullRequest, Repository, ThreatEvent, User
+from db.models import (
+    AgentRun,
+    Environment,
+    LLMTrace,
+    PullRequest,
+    Repository,
+    Setting,
+    ThreatEvent,
+    User,
+    WorkflowRun,
+)
 from db.models import utcnow
 from db.session import engine
 from security.flags import seed_flags
@@ -61,6 +72,68 @@ RUNS = [
     ("debug", "analyze", "running", 32, 0),
 ]
 
+# Canonical CI step order and the log lines each step emits for the seeded runs.
+PIPELINE_STEPS = ["checkout", "install", "lint", "build", "test", "scan", "deploy"]
+CI_STEP_LOGS = {
+    "checkout": ["Cloning acme/backend@ai-review/pr-142", "HEAD is now at a1b2c3d4"],
+    "install": ["Resolved 42 packages", "Installed in 3.2s"],
+    "lint": ["eslint: 0 errors, 3 warnings", "ruff: clean"],
+    "build": ["vite build -> dist/ (184 KB gzip)", "build ok in 6.1s"],
+    "test": ["pytest -q", "18 passed, 0 failed", "coverage 87%"],
+    "scan": ["trivy: 0 critical, 2 medium", "secret-scan: clean"],
+    "deploy": ["Uploading artifact", "Deployed to staging"],
+}
+
+
+def steps_json(states: dict[str, str]) -> str:
+    return json.dumps(
+        [
+            {"name": name, "state": states.get(name, "pending"), "logs": CI_STEP_LOGS.get(name, [])}
+            for name in PIPELINE_STEPS
+        ]
+    )
+
+
+# Seeded CI runs. `states` maps step name -> done|active|pending|failed.
+CI_RUNS = [
+    ("run-9021", "ai-review/pr-142", "a1b2c3d4e5f6", "completed", "success",
+     dict.fromkeys(PIPELINE_STEPS, "done")),
+    ("run-9020", "main", "9f8e7d6c5b4a", "completed", "failure",
+     {"checkout": "done", "install": "done", "lint": "done", "build": "done", "test": "failed"}),
+    ("run-9019", "feature/billing", "1122334455aa", "in_progress", None,
+     {"checkout": "done", "install": "done", "lint": "done", "build": "active"}),
+]
+
+# Deployment environments. `url` is health-checked over HTTP on every read.
+# production points at a non-existent path so its real HTTP status is non-2xx.
+ENVIRONMENTS = [
+    ("staging", "v1.42.0", "http://mock-llm:8001/health"),
+    ("canary", "v1.41.3", "http://mock-llm:8001/health"),
+    ("production", "v1.41.0", "http://mock-llm:8001/nope"),
+]
+
+
+def _seed_workflow_and_envs(session: Session) -> None:
+    """Idempotent: seeds the WorkflowRun + Environment tables once."""
+    # Baseline coverage for the default file, so the Tests bar has data before
+    # the first sandbox run. Real runs overwrite this via api/tests.py.
+    if session.get(Setting, "coverage::src/api/users.py") is None:
+        session.add(Setting(key="coverage::src/api/users.py", value="0.87"))
+        session.commit()
+    if session.exec(select(WorkflowRun)).first() is not None:
+        return
+    now = utcnow()
+    for i, (rid, branch, sha, status, conclusion, states) in enumerate(CI_RUNS):
+        session.add(WorkflowRun(
+            id=rid, name="ci", branch=branch, sha=sha, status=status,
+            conclusion=conclusion, steps=steps_json(states),
+            created_at=now - timedelta(minutes=i * 45),
+        ))
+    for name, version, url in ENVIRONMENTS:
+        session.add(Environment(name=name, version=version, url=url))
+    session.commit()
+
+
 
 def _seed_runs_and_traces(session: Session, repo_id: int) -> None:
     now = utcnow()
@@ -99,6 +172,7 @@ def _seed_runs_and_traces(session: Session, repo_id: int) -> None:
 
 def seed_all() -> None:
     with Session(engine) as session:
+        _seed_workflow_and_envs(session)
         existing = session.exec(select(User).where(User.email == "alex@devslm.app")).first()
         if existing:
             seed_flags()

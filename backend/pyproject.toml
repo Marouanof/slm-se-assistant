@@ -12,7 +12,7 @@ dependencies = [
     "pydantic-settings==2.6.1",
     "httpx==0.27.2",
     "PyJWT==2.10.1",
-    "passlib[bcrypt]==1.7.4",
+    "bcrypt==4.2.1",
     "psycopg[binary]==3.2.3",
     "langgraph==0.2.53",
     "langchain-core==0.3.25",
@@ -27,3 +27,27 @@ py-modules = ["main"]
 
 [tool.setuptools.packages.find]
 include = ["api*", "agents*", "db*", "security*", "integrations*", "llmops*", "mcp*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# Explicit rule set so `make lint` is deterministic across ruff versions: the
+# pyflakes/error defaults (ruff's documented default) rather than a moving
+# `ALL` set. The FastAPI `Depends(...)` default-argument idiom (B008) is a
+# deliberate pattern in every route, so it is not part of the gate.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.coverage.run]
+source = ["."]
+omit = ["tests/*", "sandbox/*"]
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:"]

@@ -34,6 +34,18 @@ MODELS_DIR = Path(os.environ.get("MODELS_DIR", REPO_ROOT / "models"))
 
 FAIL_RATE = float(os.environ.get("MOCK_FAIL_RATE", "0.0"))
 
+# `?fail=<CODE>` on /v1/chat/completions forces a specific contract error so the
+# app's error-handling UI can be exercised deterministically. Values match
+# docs/contract.md. (status, message, retryAfterMs)
+FAIL_CODES: dict[str, tuple[int, str, int | None]] = {
+    "MODEL_OVERLOADED": (503, "Queue depth 42", 3000),
+    "MODEL_NOT_READY": (503, "Model is loading weights (est. 45s)", None),
+    "CONTEXT_EXCEEDED": (413, "Context length 9250 exceeds limit 8192", None),
+    "RATE_LIMITED": (429, "Rate limit exceeded", 2000),
+    "SANDBOX_FAILED": (502, "Sandbox container exited with code 137", None),
+    "INTERNAL": (500, "Internal inference error", None),
+}
+
 # Deterministic: seed from a fixed base. We still want variety per request, so we
 # key everything off the request content rather than wall-clock randomness.
 _seed_rng = random.Random(1337)
@@ -165,6 +177,15 @@ def _chunk_text(text: str) -> list[str]:
 
 @app.post("/v1/chat/completions")
 async def chat_completions(request: Request):
+    # Deterministic error injection for exercising the app's error UI.
+    fail = request.query_params.get("fail")
+    if fail:
+        spec = FAIL_CODES.get(fail.upper())
+        if spec is None:
+            return _error("INTERNAL", f"unknown fail code {fail}", 400)
+        status, message, retry_after_ms = spec
+        return _error(fail.upper(), message, status, retry_after_ms=retry_after_ms)
+
     if FAIL_RATE > 0 and _seed_rng.random() < FAIL_RATE:
         return _error("MODEL_OVERLOADED", "Queue depth 42", 503, retry_after_ms=3000)
 

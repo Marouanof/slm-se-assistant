@@ -1,31 +1,30 @@
-"""GitHub CI webhook receiver + pipeline state machine."""
+"""GitHub CI webhook receiver + pipeline state machine.
+
+Incoming GitHub `workflow_run` events are persisted as WorkflowRun rows (the same
+table the DevOps screen reads).
+"""
 
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Header, Request
+from sqlmodel import Session
 
+from db.models import WorkflowRun, utcnow
+from db.seed import PIPELINE_STEPS, steps_json
+from db.session import engine
 from integrations.github_app import parse_workflow_run, verify_webhook_signature
 
 router = APIRouter(prefix="/api/ci", tags=["ci"])
 
-# In-memory recent runs; the DevOps screen reads these.
-RECENT_RUNS: list[dict] = [
-    {"id": "run-9021", "name": "ci", "branch": "ai-review/pr-142", "sha": "a1b2c3d4e5f6",
-     "status": "completed", "conclusion": "success", "createdAt": "2026-11-28T09:58:00Z"},
-    {"id": "run-9020", "name": "ci", "branch": "main", "sha": "9f8e7d6c5b4a",
-     "status": "completed", "conclusion": "failure", "createdAt": "2026-11-28T09:12:00Z"},
-    {"id": "run-9019", "name": "ci", "branch": "feature/billing", "sha": "1122334455aa",
-     "status": "in_progress", "conclusion": None, "createdAt": "2026-11-28T08:40:00Z"},
-]
 
-PIPELINE_STEPS = ["checkout", "install", "lint", "build", "test", "scan", "deploy"]
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def _states_for(status: str, conclusion: str | None) -> dict[str, str]:
+    if status == "in_progress":
+        return {"checkout": "done", "install": "done", "lint": "done", "build": "active"}
+    if conclusion == "failure":
+        return {"checkout": "done", "install": "done", "lint": "done", "build": "done", "test": "failed"}
+    return dict.fromkeys(PIPELINE_STEPS, "done")
 
 
 @router.post("/webhook")
@@ -42,7 +41,33 @@ async def webhook(request: Request, x_hub_signature_256: str | None = Header(def
     except json.JSONDecodeError:
         payload = {}
 
-    run = parse_workflow_run(payload)
-    run["createdAt"] = _now()
-    RECENT_RUNS.insert(0, run)
-    return {"received": True, "verified": verified, "run": run}
+    parsed = parse_workflow_run(payload)
+    run_id = str(parsed.get("id") or f"run-{int(utcnow().timestamp())}")
+    status = parsed.get("status", "completed")
+    conclusion = parsed.get("conclusion")
+    steps = steps_json(_states_for(status, conclusion))
+
+    with Session(engine) as session:
+        run = session.get(WorkflowRun, run_id)
+        if run is None:
+            run = WorkflowRun(
+                id=run_id,
+                name=parsed.get("name", "CI"),
+                branch=parsed.get("branch", "main"),
+                sha=parsed.get("sha", ""),
+                status=status,
+                conclusion=conclusion,
+                url=parsed.get("url", ""),
+                steps=steps,
+            )
+        else:
+            run.status = status
+            run.conclusion = conclusion
+            run.steps = steps
+        session.add(run)
+        session.commit()
+        session.refresh(run)
+        result = {"id": run.id, "name": run.name, "branch": run.branch, "sha": run.sha,
+                  "status": run.status, "conclusion": run.conclusion}
+
+    return {"received": True, "verified": verified, "run": result}

@@ -40,6 +40,9 @@ class Settings(BaseSettings):
 
     models_dir: str = str(REPO_ROOT / "models")
 
+    # Sandbox
+    sandbox_image: str = "devslm-sandbox:latest"
+
     @property
     def github_mock(self) -> bool:
         return self.github_token.lower() in ("", "mock")

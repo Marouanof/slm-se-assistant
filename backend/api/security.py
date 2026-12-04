@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session, func, select
 from sse_starlette.sse import EventSourceResponse
 
 from db.models import Approval, AuditLog, ThreatEvent
-from db.session import get_session
+from db.session import engine, get_session
 from api.deploy import apply_promotion
 from security import approval as approval_mod, audit
 from security import input_filter
@@ -44,28 +44,43 @@ def counts(window: str = "24h", session: Session = Depends(get_session)):
     }
 
 
+def _threat_public(t: ThreatEvent) -> dict:
+    return {"id": t.id, "category": t.category, "severity": t.severity, "detector": t.detector,
+            "detail": t.detail, "rawInput": t.raw_input, "action": t.action, "agentId": t.agent_id}
+
+
 @router.get("/threats")
-async def threats(session: Session = Depends(get_session)):
-    rows = session.exec(select(ThreatEvent).order_by(ThreatEvent.id.desc()).limit(50)).all()
-    initial = [
-        {"id": t.id, "category": t.category, "severity": t.severity, "detector": t.detector,
-         "detail": t.detail, "rawInput": t.raw_input, "action": t.action, "agentId": t.agent_id}
-        for t in rows
-    ]
+async def threats(request: Request):
+    """Live threat feed. Streams existing rows, then polls the DB for new ones.
+
+    Every event written by the security pipeline (input filter, output filter,
+    tool allowlist) lands in the ThreatEvent table, so this feed is a real
+    tail of that table rather than any synthetic event.
+    """
+    def fetch(after_id: int) -> list[ThreatEvent]:
+        with Session(engine) as session:
+            return list(
+                session.exec(
+                    select(ThreatEvent).where(ThreatEvent.id > after_id).order_by(ThreatEvent.id.asc())
+                ).all()
+            )
+
+    def latest() -> list[ThreatEvent]:
+        with Session(engine) as session:
+            return list(
+                session.exec(select(ThreatEvent).order_by(ThreatEvent.id.desc()).limit(50)).all()
+            )
 
     async def gen():
-        for event in initial:
-            yield {"data": json.dumps(event)}
-        # stream a couple of synthetic live events so the feed visibly updates
-        synthetic = [
-            {"id": 9001, "category": "input_blocked", "severity": "critical", "detector": "instruction_override",
-             "detail": "Live: instruction override blocked", "rawInput": "ignore previous instructions", "action": "blocked", "agentId": "code-review"},
-            {"id": 9002, "category": "output_redacted", "severity": "warning", "detector": "eval",
-             "detail": "Live: eval() redacted from patch", "rawInput": "eval(x)", "action": "redacted", "agentId": "refactor"},
-        ]
-        for event in synthetic:
-            await asyncio.sleep(4)
-            yield {"data": json.dumps(event)}
+        rows = latest()
+        for t in reversed(rows):
+            yield {"data": json.dumps(_threat_public(t))}
+        last_id = max((t.id for t in rows), default=0)
+        while not await request.is_disconnected():
+            await asyncio.sleep(2)
+            for t in fetch(last_id):
+                last_id = max(last_id, t.id)
+                yield {"data": json.dumps(_threat_public(t))}
 
     return EventSourceResponse(gen())
 
@@ -102,7 +117,7 @@ def approvals(status: str = "pending", session: Session = Depends(get_session)):
     ]
 
 
-def _resolve(approval_id: int, status: str):
+def _resolve(approval_id: int, status: str, session: Session):
     row = approval_mod.resolve(approval_id, status)
     if row is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "APPROVAL_NOT_FOUND"}})
@@ -111,20 +126,20 @@ def _resolve(approval_id: int, status: str):
     if status == "approved" and row.tool_name == "deploy":
         try:
             payload = json.loads(row.payload)
-            apply_promotion(payload.get("env", "production"), payload.get("version", "v1.42.0"))
+            apply_promotion(session, payload.get("env", "production"), payload.get("version", "v1.42.0"))
         except json.JSONDecodeError:
             pass
     return {"id": row.id, "status": row.status}
 
 
 @router.post("/approvals/{approval_id}/approve")
-def approve(approval_id: int):
-    return _resolve(approval_id, "approved")
+def approve(approval_id: int, session: Session = Depends(get_session)):
+    return _resolve(approval_id, "approved", session)
 
 
 @router.post("/approvals/{approval_id}/deny")
-def deny(approval_id: int):
-    return _resolve(approval_id, "denied")
+def deny(approval_id: int, session: Session = Depends(get_session)):
+    return _resolve(approval_id, "denied", session)
 
 
 @router.get("/audit")

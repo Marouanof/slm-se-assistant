@@ -11,19 +11,18 @@ applied.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
 from agents import code_review
-from agents.llm_client import complete
+from agents.llm_client import LLMError, complete
 from db.models import Finding, PullRequest, Repository
 from db.session import engine, get_session
 from security import audit, sandbox
@@ -140,13 +139,16 @@ def _persist(
     return [_finding_out(r) for r in rows]
 
 
-async def _review(repo: str | None, pr_number: int | None, model: str) -> dict:
+async def _review(
+    repo: str | None, pr_number: int | None, model: str, fail: str | None = None
+) -> dict:
     return await complete(
         [
             {"role": "system", "content": code_review.SYSTEM_PROMPT},
             {"role": "user", "content": f"Review the diff for repo={repo} pr={pr_number}."},
         ],
         model=model,
+        fail=fail,
     )
 
 
@@ -174,16 +176,26 @@ async def analyze(body: AnalyzeBody, session: Session = Depends(get_session)):
 
 
 @router.get("/analyze/stream")
-async def analyze_stream(repo: str = "acme/backend", pr: int = 142):
+async def analyze_stream(
+    request: Request, repo: str = "acme/backend", pr: int = 142, fail: str | None = None
+):
     async def gen():
         yield {"data": json.dumps({"status": "reviewing"})}
-        result = await _review(repo, pr, DEFAULT_MODEL)
+        try:
+            result = await _review(repo, pr, DEFAULT_MODEL, fail)
+        except LLMError as exc:
+            audit.log("llm_error", "code-review", "chat", {"code": exc.code})
+            yield {"data": json.dumps({"error": exc.as_error()})}
+            yield {"data": "[DONE]"}
+            return
+        if await request.is_disconnected():
+            return
         with Session(engine) as session:
             findings = _persist(session, parse_findings(result["text"]), repo, pr)
-        await asyncio.sleep(0.4)  # the model "thinking" pause before findings land
         for finding in findings:
+            if await request.is_disconnected():
+                return
             yield {"data": json.dumps(finding)}
-            await asyncio.sleep(0.5)
         yield {"data": json.dumps({"done": True})}
         yield {"data": "[DONE]"}
 
@@ -200,17 +212,29 @@ async def apply_fix(body: FixBody, session: Session = Depends(get_session)):
 
     patch = finding.suggested_patch if finding else ""
     target = body.target_file or (finding.path if finding else DEFAULT_PATH)
+    finding_id = finding.id if finding else None
+    pr_id = finding.pr_id if finding else None
+
     result = await sandbox.apply_patch(target, patch)
 
     branch = "ai-review/pr-142"
-    if finding is not None:
-        finding.status = "applied"
-        session.add(finding)
-        session.commit()
-        if finding.pr_id:
-            pr_row = session.get(PullRequest, finding.pr_id)
-            if pr_row is not None:
-                branch = f"ai-review/pr-{pr_row.number}"
+    if finding_id is not None:
+        # The `/api/analyze/stream` SSE handler may re-persist (delete then
+        # re-insert) the PR's open findings while we were in the sandbox, so the
+        # instance loaded above can be gone by now. Update by id in a fresh
+        # transaction — a no-op if the row was already replaced, instead of a
+        # StaleDataError on commit.
+        with Session(engine) as fresh:
+            row = fresh.get(Finding, finding_id)
+            if row is not None:
+                row.status = "applied"
+                fresh.add(row)
+                fresh.commit()
+        if pr_id:
+            with Session(engine) as fresh:
+                pr_row = fresh.get(PullRequest, pr_id)
+                if pr_row is not None:
+                    branch = f"ai-review/pr-{pr_row.number}"
 
     audit.log("fix_applied", "code-review", "apply_patch",
               {"finding": body.finding_id, "sha": result["sha"]})

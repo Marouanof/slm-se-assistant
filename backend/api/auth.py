@@ -5,9 +5,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import os
 from datetime import datetime, timedelta, timezone
 
+import bcrypt
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
@@ -16,25 +16,34 @@ from sqlmodel import Session, select
 from config import settings
 from db.models import User
 from db.session import get_session
+from security import audit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
-_ITERATIONS = 120_000
+_ITERATIONS = 120_000  # legacy pbkdf2 cost, kept only to verify pre-existing hashes
 
 
 def hash_password(password: str) -> str:
-    salt = os.urandom(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, _ITERATIONS)
-    return base64.b64encode(salt).decode() + "$" + base64.b64encode(dk).decode()
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
-def verify_password(password: str, stored: str) -> bool:
+def _verify_pbkdf2(password: str, stored: str) -> bool:
+    """Legacy format `base64(salt)$base64(dk)` — still verified so old rows work."""
     try:
         salt_b64, dk_b64 = stored.split("$")
     except ValueError:
         return False
     dk = hashlib.pbkdf2_hmac("sha256", password.encode(), base64.b64decode(salt_b64), _ITERATIONS)
     return hmac.compare_digest(dk, base64.b64decode(dk_b64))
+
+
+def verify_password(password: str, stored: str) -> bool:
+    if stored.startswith(("$2a$", "$2b$", "$2y$")):
+        try:
+            return bcrypt.checkpw(password.encode(), stored.encode())
+        except ValueError:
+            return False
+    return _verify_pbkdf2(password, stored)
 
 
 def create_token(user: User) -> str:
@@ -73,6 +82,12 @@ def login(body: LoginBody, session: Session = Depends(get_session)):
     user = session.exec(select(User).where(User.email == body.email)).first()
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail={"error": {"code": "BAD_CREDENTIALS"}})
+    if not user.password_hash.startswith(("$2a$", "$2b$", "$2y$")):
+        # Opportunistically upgrade a legacy hash to bcrypt on successful login.
+        user.password_hash = hash_password(body.password)
+        session.add(user)
+        session.commit()
+    audit.log("login", user.email, "auth", {"email": user.email})
     return {"token": create_token(user), "user": {"id": user.id, "email": user.email, "name": user.name}}
 
 

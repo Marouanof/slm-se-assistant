@@ -25,12 +25,20 @@ async def secure_tool_call(
     if get_flag("input_validation"):
         threats = input_filter.scan(json.dumps(payload, default=str))
         if threats:
+            first = threats[0]
             audit.log("input_blocked", agent_id, tool_name, threats, user_id)
+            audit.record_threat("input_blocked", first.get("severity", "warning"),
+                                first.get("detector", ""),
+                                f"Blocked malicious input on {tool_name}",
+                                raw_input=first.get("snippet", ""), agent_id=agent_id)
             raise HTTPException(400, detail={"error": {"code": "INPUT_BLOCKED", "threats": threats}})
 
     # 2. allowlist
     if get_flag("tool_allowlist") and not allowlist.is_allowed(agent_id, tool_name):
         audit.log("tool_blocked", agent_id, tool_name, payload, user_id)
+        audit.record_threat("tool_blocked", "warning", "allowlist",
+                            f"Tool {tool_name} not allowed for {agent_id}",
+                            raw_input=json.dumps(payload, default=str), agent_id=agent_id)
         raise HTTPException(403, detail={"error": {"code": "TOOL_BLOCKED"}})
 
     # 3. human-in-the-loop for destructive tools
@@ -59,7 +67,16 @@ async def secure_tool_call(
 
     # 5. output filter
     if get_flag("output_filter"):
-        result = json.loads(output_filter.redact(json.dumps(result, default=str)))
+        dumped = json.dumps(result, default=str)
+        secrets = output_filter.find_secrets(dumped)
+        result = json.loads(output_filter.redact(dumped))
+        if secrets:
+            first = secrets[0]
+            audit.log("secret_detected", agent_id, tool_name, secrets, user_id)
+            audit.record_threat("output_redacted", first.get("severity", "critical"),
+                                first.get("type", ""),
+                                f"Secret {first.get('type')} redacted from {tool_name} output",
+                                raw_input=first.get("snippet", ""), agent_id=agent_id)
 
     # 6. audit
     if get_flag("audit_logging"):

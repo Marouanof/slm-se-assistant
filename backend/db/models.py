@@ -126,3 +126,27 @@ class LLMTrace(SQLModel, table=True):
     ttft_ms: int = 0
     cost_usd: float = 0.0
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class WorkflowRun(SQLModel, table=True):
+    """A CI pipeline run. Written by the GitHub webhook and read by the DevOps screen."""
+
+    id: str = Field(primary_key=True)  # e.g. "run-9021"
+    name: str = "ci"
+    branch: str = "main"
+    sha: str = ""
+    status: str = "completed"  # queued | in_progress | completed
+    conclusion: Optional[str] = None  # success | failure | cancelled | None
+    url: str = ""
+    steps: str = "[]"  # JSON: [{"name": str, "state": str, "logs": [str]}]
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Environment(SQLModel, table=True):
+    """A deployment environment. `url` is health-checked over HTTP on read."""
+
+    name: str = Field(primary_key=True)  # staging | canary | production
+    version: str = "v1.0.0"
+    previous_version: str = ""
+    url: str = ""
+    updated_at: datetime = Field(default_factory=utcnow)
