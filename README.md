@@ -37,13 +37,14 @@ generation, unit tests and completion.
 - [SFT v3 data card](research/01_benchmark/current/sft_v3_data_card.md)
 - [Ollama quantization package](research/01_benchmark/current/quantization/README.md)
 - [Security audit and threat model](research/01_benchmark/current/security/security_report.md)
-- [Static code-quality profile](research/01_benchmark/current/quality/README.md)
+- [Code-quality profiles (AST + Ruff)](research/01_benchmark/current/quality/README.md)
 - [Error-rate proxy](research/01_benchmark/current/errors/README.md)
 - [Local CPU TTFT/throughput profile](research/01_benchmark/current/performance/README.md)
 - [Full 670-example prompt A/B](research/01_benchmark/current/optimization/prompt_ab_full.md)
 - [Qwen2.5-7B generalist baseline](research/01_benchmark/current/baseline_generalist/generalist_baseline.md)
 - [Guarded 5-minute CPU demo](research/01_benchmark/current/demo/README.md)
 - [Handoff: delivered artifacts, access and open items](HANDOFF.md)
+- [Manual private transfer runbook](HANDOFF_TRANSFER.md)
 - [SLM scope and CDC status](SLM_SCOPE.md)
 
 ## Repository layout
@@ -102,9 +103,10 @@ adversarial prompt smoke test, threat model and a regex output filter), a full
 a Qwen2.5-7B generalist baseline, a guarded CPU demo with mock-server API
 contract tests, a reference integration client, a local TTFT/throughput/memory
 profile, a repeated p50/p95/RSS and compute-cost campaign, a static code-quality
-profile and an error-rate proxy are complete. No canonical prompt was adopted. Reference-aware/linter quality,
-branch coverage outside unit tests, batching/concurrent serving, a controlled
-KV-cache test, energy, the remaining full-cost measurements and the final
+profile and a Ruff/reference comparison, and an error-rate proxy are complete.
+No canonical prompt was adopted. Branch coverage outside unit tests,
+batching/concurrent serving, a controlled KV-cache test, energy, the remaining
+full-cost measurements and the final
 app-integrated demo remain. The CDC
 deadline is 01/01/2027. See `SLM_SCOPE.md` and the final report for the
 remaining gaps.

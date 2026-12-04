@@ -5,9 +5,9 @@ audit v1, prompt/token audit, a pilot and a full 670-example prompt A/B,
 targeted pass@k and a Qwen2.5-7B generalist baseline are complete. A guarded
 5-minute Ollama demo with mock-server API contract tests, a local
 TTFT/throughput/memory profile, a repeated p50/p95/RSS and compute-cost
-campaign, a static code-quality profile of the Q4 outputs and an error-rate
-proxy are also ready. No canonical prompt was adopted from the pilot or the
-full A/B. Reference-aware/linter quality, branch coverage outside unit tests,
+campaign, a static code-quality profile and a Ruff/reference comparison of the
+Q4 outputs, and an error-rate proxy are also ready. No canonical prompt was
+adopted from the pilot or the full A/B. Branch coverage outside unit tests,
 batching/concurrent serving, a controlled KV-cache test, energy and the final
 integrated demo remain. This directory
 is the canonical source of truth for the SLM results and the routing
@@ -30,7 +30,7 @@ in a local archive outside this Git repository for traceability only.
 | [`baseline_generalist/generalist_baseline.md`](baseline_generalist/generalist_baseline.md) | Qwen2.5-7B-Instruct Q4_K_M generalist baseline |
 | [`passk/README.md`](passk/README.md) | Targeted pass@k method, results and limitations |
 | [`passk/passk_summary.md`](passk/passk_summary.md) | Targeted pass@k aggregate results |
-| [`quality/README.md`](quality/README.md) | Static AST-based code-quality profile of Q4 outputs |
+| [`quality/README.md`](quality/README.md) | Static AST and Ruff/reference code-quality profiles of Q4 outputs |
 | [`errors/README.md`](errors/README.md) | Error-rate proxy (format vs task failure) from the Q4 outputs |
 | [`performance/README.md`](performance/README.md) | Local CPU TTFT, throughput, memory and repeated p50/p95/RSS/cost campaign |
 | [`demo/README.md`](demo/README.md) | Guarded 5-minute CPU demo, observed timings and integration contract |
@@ -154,12 +154,19 @@ GiB, and a compute cost of `$0.72` / `$1.54` per 1000 tasks at `$0.35/h`. With
 `n=3`, p95 is effectively the maximum, not a stable percentile; batching and a
 controlled KV-cache test are not measured.
 
-The static code-quality profile is in [`quality/`](quality/). On the final Q4
+The code-quality profiles are in [`quality/`](quality/). On the final Q4
 outputs, syntax validity is 241/242 for code generation, 60/60 for refactoring
 and 84/85 for unit tests. Code-generation outputs average 12.3 non-blank lines
 and complexity 3.29; refactoring outputs average 4.18 lines, consistent with the
 identity/no-op behaviour. Generated tests average about three asserts and no
 `pytest.raises`. These are descriptive AST metrics, not correctness scores.
+
+A Ruff `0.17.6` reference comparison adds style/static findings: 387 pairs,
+526 generated vs 942 reference findings, mean paired delta `-1.081`. The
+refactoring pairs are 60/60 identical, consistent with the identity/no-op
+outputs. Generated unit tests have fewer findings mainly because they are much
+shorter than the hidden reference modules. This is not a correctness or quality
+ranking; see [`quality/lint_q4_outputs.md`](quality/lint_q4_outputs.md).
 
 The Q4 branch-coverage pass found branch arcs in only `7/48` valid unit-test
 suites: `26/32` branches covered (`81.25%`), with four suites fully covered.

@@ -1,0 +1,380 @@
+{
+  "status": "descriptive",
+  "generated_at": "2026-12-04T14:22:58.622013+00:00",
+  "ruff": {
+    "version": "ruff 0.17.6",
+    "select": "E,F,W,I",
+    "command": "ruff check --isolated --no-cache --select=E,F,W,I --output-format=json --stdin-filename <name>.py -"
+  },
+  "reference_definition": {
+    "code_generation": "public input + private expected_output",
+    "code_refactoring": "private_artifacts.original_code (public input fallback)",
+    "unit_test_generation": "private reference_tests.test"
+  },
+  "tasks": {
+    "code_generation": {
+      "task": "code_generation",
+      "result_file": "code_generation_results.jsonl",
+      "run_id": "qwen3_gguf_full_20261202-235750_327d39512305_dc52a828",
+      "model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "profile": "qwen3_base_q4_k_m",
+      "quantization": "Q4_K_M",
+      "model_sha256": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+      "n_result_rows": 242,
+      "n_pairs": 242,
+      "missing_reference": 0,
+      "reference_sources": {
+        "public_input+private_expected_output_body": 162,
+        "private_expected_output_full": 80
+      },
+      "excluded_rules": [],
+      "generated": {
+        "files": 242,
+        "lintable_files": 241,
+        "syntax_errors": 1,
+        "empty_outputs": 0,
+        "files_with_violations": 133,
+        "total_violations": 353,
+        "mean_violations": 1.459,
+        "core_files_with_violations": 119,
+        "core_total_violations": 326,
+        "core_mean_violations": 1.347,
+        "by_rule": {
+          "E501": 82,
+          "E741": 12,
+          "F401": 7,
+          "F403": 4,
+          "F821": 1,
+          "I001": 27,
+          "W291": 51,
+          "W293": 169
+        },
+        "core_by_rule": {
+          "E501": 82,
+          "E741": 12,
+          "F401": 7,
+          "F403": 4,
+          "F821": 1,
+          "W291": 51,
+          "W293": 169
+        }
+      },
+      "reference": {
+        "files": 242,
+        "lintable_files": 242,
+        "syntax_errors": 0,
+        "empty_outputs": 0,
+        "files_with_violations": 167,
+        "total_violations": 492,
+        "mean_violations": 2.033,
+        "core_files_with_violations": 158,
+        "core_total_violations": 477,
+        "core_mean_violations": 1.971,
+        "by_rule": {
+          "E501": 100,
+          "E701": 96,
+          "E703": 6,
+          "E721": 5,
+          "E731": 1,
+          "E741": 20,
+          "F401": 3,
+          "I001": 15,
+          "W191": 42,
+          "W291": 155,
+          "W293": 49
+        },
+        "core_by_rule": {
+          "E501": 100,
+          "E701": 96,
+          "E703": 6,
+          "E721": 5,
+          "E731": 1,
+          "E741": 20,
+          "F401": 3,
+          "W191": 42,
+          "W291": 155,
+          "W293": 49
+        }
+      },
+      "paired": {
+        "lintable_pairs": 241,
+        "generated_total_violations": 353,
+        "reference_total_violations": 484,
+        "mean_generated_violations": 1.465,
+        "mean_reference_violations": 2.008,
+        "mean_delta": -0.544,
+        "median_delta": 0,
+        "generated_fewer": 85,
+        "equal": 102,
+        "generated_more": 54
+      }
+    },
+    "code_refactoring": {
+      "task": "code_refactoring",
+      "result_file": "code_refactoring_results.jsonl",
+      "run_id": "qwen15_gguf_full_20261203-000828_327d39512305_79266ec6",
+      "model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "profile": "qwen15_sft_v3_q4_k_m",
+      "quantization": "Q4_K_M",
+      "model_sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f",
+      "n_result_rows": 60,
+      "n_pairs": 60,
+      "missing_reference": 0,
+      "reference_sources": {
+        "private_original_code": 60
+      },
+      "excluded_rules": [],
+      "generated": {
+        "files": 60,
+        "lintable_files": 60,
+        "syntax_errors": 0,
+        "empty_outputs": 0,
+        "files_with_violations": 31,
+        "total_violations": 117,
+        "mean_violations": 1.95,
+        "core_files_with_violations": 25,
+        "core_total_violations": 106,
+        "core_mean_violations": 1.767,
+        "by_rule": {
+          "E501": 3,
+          "E703": 1,
+          "E721": 1,
+          "E741": 2,
+          "F401": 3,
+          "I001": 11,
+          "W191": 60,
+          "W291": 35,
+          "W605": 1
+        },
+        "core_by_rule": {
+          "E501": 3,
+          "E703": 1,
+          "E721": 1,
+          "E741": 2,
+          "F401": 3,
+          "W191": 60,
+          "W291": 35,
+          "W605": 1
+        }
+      },
+      "reference": {
+        "files": 60,
+        "lintable_files": 60,
+        "syntax_errors": 0,
+        "empty_outputs": 0,
+        "files_with_violations": 31,
+        "total_violations": 117,
+        "mean_violations": 1.95,
+        "core_files_with_violations": 25,
+        "core_total_violations": 106,
+        "core_mean_violations": 1.767,
+        "by_rule": {
+          "E501": 3,
+          "E703": 1,
+          "E721": 1,
+          "E741": 2,
+          "F401": 3,
+          "I001": 11,
+          "W191": 60,
+          "W291": 35,
+          "W605": 1
+        },
+        "core_by_rule": {
+          "E501": 3,
+          "E703": 1,
+          "E721": 1,
+          "E741": 2,
+          "F401": 3,
+          "W191": 60,
+          "W291": 35,
+          "W605": 1
+        }
+      },
+      "paired": {
+        "lintable_pairs": 60,
+        "generated_total_violations": 117,
+        "reference_total_violations": 117,
+        "mean_generated_violations": 1.95,
+        "mean_reference_violations": 1.95,
+        "mean_delta": 0,
+        "median_delta": 0.0,
+        "generated_fewer": 0,
+        "equal": 60,
+        "generated_more": 0
+      }
+    },
+    "unit_test_generation": {
+      "task": "unit_test_generation",
+      "result_file": "unit_test_generation_results.jsonl",
+      "run_id": "qwen15_gguf_full_20261203-000828_327d39512305_79266ec6",
+      "model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "profile": "qwen15_sft_v3_q4_k_m",
+      "quantization": "Q4_K_M",
+      "model_sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f",
+      "n_result_rows": 85,
+      "n_pairs": 85,
+      "missing_reference": 0,
+      "reference_sources": {
+        "private_reference_tests": 85
+      },
+      "excluded_rules": [
+        "F821"
+      ],
+      "generated": {
+        "files": 85,
+        "lintable_files": 84,
+        "syntax_errors": 1,
+        "empty_outputs": 0,
+        "files_with_violations": 20,
+        "total_violations": 56,
+        "mean_violations": 0.659,
+        "core_files_with_violations": 20,
+        "core_total_violations": 56,
+        "core_mean_violations": 0.659,
+        "by_rule": {
+          "E501": 24,
+          "E711": 2,
+          "E712": 30
+        },
+        "core_by_rule": {
+          "E501": 24,
+          "E711": 2,
+          "E712": 30
+        }
+      },
+      "reference": {
+        "files": 85,
+        "lintable_files": 85,
+        "syntax_errors": 0,
+        "empty_outputs": 0,
+        "files_with_violations": 85,
+        "total_violations": 345,
+        "mean_violations": 4.059,
+        "core_files_with_violations": 85,
+        "core_total_violations": 260,
+        "core_mean_violations": 3.059,
+        "by_rule": {
+          "E501": 169,
+          "F401": 85,
+          "I001": 85,
+          "W291": 6
+        },
+        "core_by_rule": {
+          "E501": 169,
+          "F401": 85,
+          "W291": 6
+        }
+      },
+      "paired": {
+        "lintable_pairs": 84,
+        "generated_total_violations": 56,
+        "reference_total_violations": 341,
+        "mean_generated_violations": 0.667,
+        "mean_reference_violations": 4.06,
+        "mean_delta": -3.393,
+        "median_delta": -4.0,
+        "generated_fewer": 83,
+        "equal": 0,
+        "generated_more": 1
+      }
+    }
+  },
+  "totals": {
+    "n_pairs": 387,
+    "missing_reference": 0,
+    "generated": {
+      "files": 387,
+      "lintable_files": 385,
+      "syntax_errors": 2,
+      "empty_outputs": 0,
+      "files_with_violations": 184,
+      "total_violations": 526,
+      "mean_violations": 1.359,
+      "core_files_with_violations": 164,
+      "core_total_violations": 488,
+      "core_mean_violations": 1.261,
+      "by_rule": {
+        "E501": 109,
+        "E703": 1,
+        "E711": 2,
+        "E712": 30,
+        "E721": 1,
+        "E741": 14,
+        "F401": 10,
+        "F403": 4,
+        "F821": 1,
+        "I001": 38,
+        "W191": 60,
+        "W291": 86,
+        "W293": 169,
+        "W605": 1
+      },
+      "core_by_rule": {
+        "E501": 109,
+        "E703": 1,
+        "E711": 2,
+        "E712": 30,
+        "E721": 1,
+        "E741": 14,
+        "F401": 10,
+        "F403": 4,
+        "F821": 1,
+        "W191": 60,
+        "W291": 86,
+        "W293": 169,
+        "W605": 1
+      }
+    },
+    "reference": {
+      "files": 387,
+      "lintable_files": 387,
+      "syntax_errors": 0,
+      "empty_outputs": 0,
+      "files_with_violations": 283,
+      "total_violations": 954,
+      "mean_violations": 2.465,
+      "core_files_with_violations": 268,
+      "core_total_violations": 843,
+      "core_mean_violations": 2.178,
+      "by_rule": {
+        "E501": 272,
+        "E701": 96,
+        "E703": 7,
+        "E721": 6,
+        "E731": 1,
+        "E741": 22,
+        "F401": 91,
+        "I001": 111,
+        "W191": 102,
+        "W291": 196,
+        "W293": 49,
+        "W605": 1
+      },
+      "core_by_rule": {
+        "E501": 272,
+        "E701": 96,
+        "E703": 7,
+        "E721": 6,
+        "E731": 1,
+        "E741": 22,
+        "F401": 91,
+        "W191": 102,
+        "W291": 196,
+        "W293": 49,
+        "W605": 1
+      }
+    },
+    "paired": {
+      "lintable_pairs": 385,
+      "generated_total_violations": 526,
+      "reference_total_violations": 942,
+      "mean_generated_violations": 1.366,
+      "mean_reference_violations": 2.447,
+      "mean_delta": -1.081,
+      "median_delta": 0,
+      "generated_fewer": 168,
+      "equal": 162,
+      "generated_more": 55
+    }
+  }
+}

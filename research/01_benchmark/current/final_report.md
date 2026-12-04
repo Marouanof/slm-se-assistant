@@ -7,12 +7,11 @@ Phi-4-mini SFT v3 run. Unit-test line and branch coverage, a security audit v1
 prompt/token audit, a pilot and a full 670-example prompt A/B, a guarded
 standalone CPU demo with mock-server API contract tests, a local
 TTFT/throughput/memory profile, a repeated p50/p95/RSS and compute-cost campaign,
-a static code-quality profile of the Q4 outputs, an error-rate proxy and a
-Qwen2.5-7B-Instruct generalist baseline are done. No canonical prompt was
-adopted from the pilot or the full A/B. Reference-aware or linter-based code
-quality, branch coverage outside unit tests, batching/concurrent serving, a
-controlled KV-cache test, energy and the final app-integrated demo are not yet
-done.**
+a static code-quality profile and a Ruff/reference comparison of the Q4 outputs,
+an error-rate proxy and a Qwen2.5-7B-Instruct generalist baseline are done. No
+canonical prompt was adopted from the pilot or the full A/B. Branch coverage
+outside unit tests, batching/concurrent serving, a controlled KV-cache test,
+energy and the final app-integrated demo are not yet done.**
 This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
@@ -252,6 +251,31 @@ one test function and three `assert` statements, with no `pytest.raises`, so
 error paths are likely under-covered. These static metrics are not a quality
 ranking. Full method, provenance and limitations:
 [`quality/README.md`](quality/README.md).
+
+#### Ruff/reference comparison
+
+A Ruff `0.17.6` pass compared the saved Q4 outputs with reference code:
+`code_generation` uses the private expected function (or public
+signature/docstring plus private body), `code_refactoring` uses the private
+original code, and `unit_test_generation` uses the hidden reference test module.
+Selection is `E,F,W,I`; `F821` is excluded on both sides for unit tests because
+the harness supplies the function under test. Syntax errors are reported
+separately, and one trailing newline is added before linting so `W292` is not an
+extraction artifact.
+
+| task | pairs | generated findings | reference findings | mean delta (gen-ref) |
+|---|---:|---:|---:|---:|
+| `code_generation` | 242 | 353 | 484 | -0.544 |
+| `code_refactoring` | 60 | 117 | 117 | 0.000 |
+| `unit_test_generation` | 85 | 56 | 341 | -3.393 |
+| **All** | **387** | **526** | **942** | **-1.081** |
+
+The refactoring result is the clearest signal: 60/60 pairs have identical Ruff
+counts, consistent with the identity/no-op outputs. Generated unit tests have
+fewer findings mainly because they are much shorter than the reference modules,
+not because they are stronger. `code_generation` has 1/242 syntax failure and
+30 `E712` comparison-to-`True`/`False` findings. Ruff is descriptive, not a
+correctness score; see [`quality/lint_q4_outputs.md`](quality/lint_q4_outputs.md).
 
 ### Error-rate proxy (Q4_K_M)
 
@@ -665,9 +689,10 @@ audit, a 3-example/task pilot A/B and a full 670-example Q4_K_M A/B
 with mock-server API contract tests (`demo/README.md`,
 `demo/tests/test_ollama_contract.py`), a local TTFT/throughput/memory profile
 and a repeated p50/p95/RSS/compute-cost campaign (`performance/README.md`,
-`performance/campaign_profile.md`), a static code-quality profile
-(`quality/README.md`), an error-rate proxy (`errors/README.md`), a regex output
-filter (`demo/output_filter.py`) and a verified local model package
+`performance/campaign_profile.md`), a static code-quality profile and a
+Ruff/reference comparison (`quality/README.md`,
+`quality/lint_q4_outputs.json`), an error-rate proxy (`errors/README.md`), a
+regex output filter (`demo/output_filter.py`) and a verified local model package
 (`quantization/model_manifest.json`, `dist/models/`). Q8_0 was not evaluated.
 
 1. **Token/prompt optimization**: the prompt/token audit, a 3-example/task
@@ -686,10 +711,11 @@ filter (`demo/output_filter.py`) and a verified local model package
    `code_refactoring` (`passk/passk_summary.md`), but it is not global. An
    error-rate proxy is done (`errors/README.md`): format errors are `3/670`
    (`0.45%`) and the pooled task-failure rate is `37.02%` over the tasks with a
-   binary metric; it is not a hallucination classifier. A static AST
-   code-quality profile is done (`quality/README.md`), but it is descriptive
-   only: reference-aware/linter-based quality, branch coverage outside unit
-   tests and energy are still missing. Unit-test line and branch coverage are
+   binary metric; it is not a hallucination classifier. A static AST profile
+   and a Ruff/reference comparison are done (`quality/README.md`,
+   `quality/lint_q4_outputs.json`), but they are descriptive only: branch
+   coverage outside unit tests and energy are still missing. Unit-test line and
+   branch coverage are
    done; the branch result is limited to `7/48` valid suites with branch arcs.
    A Qwen2.5-7B-Instruct Q4_K_M generalist baseline is done
    (`baseline_generalist/generalist_baseline.md`); it is a cost/quality
