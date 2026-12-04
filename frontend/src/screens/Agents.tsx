@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
+import { ErrorState } from "../components/ErrorState";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useAgents } from "../api/queries";
-import { apiPost, streamPost } from "../api/client";
+import { ApiError, apiPost, devFail, streamPost } from "../api/client";
 import { useAppStore } from "../store/useAppStore";
 
 interface Msg {
@@ -44,12 +46,48 @@ export default function Agents() {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
   const toast = useToast();
   const initialized = useRef<Record<string, boolean>>({});
+  const abortRef = useRef<AbortController | null>(null);
+  const lastSent = useRef<string | null>(null);
+
+  // Abort any in-flight stream when the screen unmounts.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const active = selectedAgent ?? agents?.[0]?.id ?? null;
   const agent = agents?.find((a) => a.id === active);
   const messages = threads[active ?? ""] ?? [];
+
+  // Roving keyboard navigation for the agent list (↑ ↓ · ⏎).
+  const [agentCursor, setAgentCursor] = useState(0);
+  const agentRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const registerAgentRef = (id: string, el: HTMLButtonElement | null) => {
+    if (el) agentRefs.current.set(id, el);
+    else agentRefs.current.delete(id);
+  };
+  useEffect(() => {
+    const i = (agents ?? []).findIndex((a) => a.id === active);
+    if (i >= 0) setAgentCursor(i);
+  }, [active, agents]);
+  useEffect(() => {
+    const id = agents?.[agentCursor]?.id;
+    if (id) agentRefs.current.get(id)?.scrollIntoView({ block: "nearest" });
+  }, [agentCursor, agents]);
+  const onAgentKeyDown = (e: ReactKeyboardEvent) => {
+    if (!agents?.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setAgentCursor((c) => Math.min(agents.length - 1, c + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setAgentCursor((c) => Math.max(0, c - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const a = agents[agentCursor];
+      if (a) setSelectedAgent(a.id);
+    }
+  };
 
   const appendToLast = (id: string, text: string) => {
     setThreads((prev) => {
@@ -64,15 +102,42 @@ export default function Agents() {
     });
   };
 
+  const toApiError = (err: unknown): ApiError =>
+    err instanceof ApiError
+      ? err
+      : new ApiError(err instanceof Error ? err.message : String(err), "INTERNAL", 0);
+
+  const stream = (id: string, history: Msg[], controller: AbortController) =>
+    streamPost(
+      `/api/agents/${id}/chat`,
+      {
+        threadId: id,
+        messages: history.map((m) => ({ role: m.role === "agent" ? "assistant" : "user", content: m.content })),
+        fail: devFail() ?? undefined,
+      },
+      (ev) => {
+        if (ev === "[DONE]") return;
+        const e = ev as { delta?: string; blocked?: boolean; threats?: unknown };
+        if (e?.delta) appendToLast(id, e.delta);
+        if (e?.blocked) appendToLast(id, `\n[blocked by input filter: ${JSON.stringify(e.threats)}]`);
+      },
+      controller.signal,
+    );
+
+  const greet = (id: string) => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setError(null);
+    setThreads((prev) => ({ ...prev, [id]: [{ role: "agent", content: "" }] }));
+    stream(id, [], controller).catch((err) => {
+      if (!controller.signal.aborted) setError(toApiError(err));
+    });
+  };
+
   useEffect(() => {
     if (!active || initialized.current[active]) return;
     initialized.current[active] = true;
-    setThreads((prev) => ({ ...prev, [active]: [{ role: "agent", content: "" }] }));
-    streamPost(`/api/agents/${active}/chat`, { threadId: active, messages: [] }, (ev) => {
-      if (ev === "[DONE]") return;
-      const e = ev as { delta?: string };
-      if (e?.delta) appendToLast(active, e.delta);
-    }).catch(() => toast("Agent unreachable", "error"));
+    greet(active);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
@@ -83,30 +148,34 @@ export default function Agents() {
     for (const [cmd, prefix] of Object.entries(SLASH)) {
       if (text.startsWith(cmd)) text = `${prefix} ${text.slice(cmd.length).trim()}`;
     }
+    lastSent.current = raw.trim();
     const history = threads[active] ?? [];
     const next = [...history, { role: "user" as const, content: text }];
     setThreads((prev) => ({ ...prev, [active]: [...next, { role: "agent", content: "" }] }));
     setInput("");
     setStreaming(true);
+    setError(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      await streamPost(
-        `/api/agents/${active}/chat`,
-        {
-          threadId: active,
-          messages: next.map((m) => ({ role: m.role === "agent" ? "assistant" : "user", content: m.content })),
-        },
-        (ev) => {
-          if (ev === "[DONE]") return;
-          const e = ev as { delta?: string; blocked?: boolean; threats?: unknown };
-          if (e?.delta) appendToLast(active, e.delta);
-          if (e?.blocked) appendToLast(active, `\n[blocked by input filter: ${JSON.stringify(e.threats)}]`);
-        },
-      );
-    } catch {
-      toast("Stream failed", "error");
+      await stream(active, next, controller);
+    } catch (err) {
+      if (!controller.signal.aborted) setError(toApiError(err));
     } finally {
       setStreaming(false);
     }
+  }
+
+  function retry() {
+    setError(null);
+    if (lastSent.current) send(lastSent.current);
+    else if (active) greet(active);
+  }
+
+  function newThread() {
+    setError(null);
+    lastSent.current = null;
+    if (active) greet(active);
   }
 
   async function applyFix() {
@@ -137,22 +206,32 @@ export default function Agents() {
   return (
     <div className="grid h-full grid-cols-4 gap-4">
       <div className="col-span-1 flex flex-col gap-4">
-        <Card title="Agents">
+        <Card
+          title="Agents"
+          actions={<span className="text-[10px] uppercase tracking-[0.12em] text-neutral-400">↑↓ · ⏎</span>}
+        >
           {agents == null && <SkeletonRows rows={4} />}
-          <ul className={`flex flex-col gap-1 ${agents == null ? "hidden" : ""}`}>
-            {(agents ?? []).map((a) => (
-              <li key={a.id}>
-                <button
-                  className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
-                    active === a.id ? "bg-neutral-900 text-white" : "text-neutral-700 hover:bg-neutral-100"
-                  }`}
-                  onClick={() => setSelectedAgent(a.id)}
-                >
-                  {a.name}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div
+            className="rounded-lg outline-none focus:ring-1 focus:ring-neutral-300"
+            tabIndex={0}
+            onKeyDown={onAgentKeyDown}
+          >
+            <ul className={`flex flex-col gap-1 ${agents == null ? "hidden" : ""}`}>
+              {(agents ?? []).map((a, i) => (
+                <li key={a.id}>
+                  <button
+                    ref={(el) => registerAgentRef(a.id, el)}
+                    className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
+                      active === a.id ? "bg-neutral-900 text-white" : "text-neutral-700 hover:bg-neutral-100"
+                    } ${agentCursor === i ? "ring-2 ring-neutral-400" : ""}`}
+                    onClick={() => setSelectedAgent(a.id)}
+                  >
+                    {a.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </Card>
         <Card title="MCP tools" subtitle={agent?.name}>
           <div className="flex flex-wrap gap-1">
@@ -207,6 +286,11 @@ export default function Agents() {
             ),
           )}
         </div>
+        {error && (
+          <div className="mt-3">
+            <ErrorState error={error} onRetry={retry} onNewThread={newThread} />
+          </div>
+        )}
         <form
           className="mt-3 flex gap-2"
           onSubmit={(e) => {

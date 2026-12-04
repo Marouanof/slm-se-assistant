@@ -8,11 +8,38 @@ export function sseUrl(path: string): string {
 export class ApiError extends Error {
   code: string;
   status: number;
-  constructor(message: string, code: string, status: number) {
+  retryAfterMs?: number;
+  constructor(message: string, code: string, status: number, retryAfterMs?: number) {
     super(message);
     this.code = code;
     this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
+}
+
+/**
+ * Test hook: `?fail=<CODE>` in the page URL forces the mock inference server to
+ * return that contract error, so each error UI can be exercised deterministically.
+ */
+export function devFail(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get("fail");
+  } catch {
+    return null;
+  }
+}
+
+function parseError(payload: unknown, fallback: { code: string; message: string; status: number }): ApiError {
+  let { code, message } = fallback;
+  let retryAfterMs: number | undefined;
+  const p = payload as { error?: { code?: string; message?: string; retryAfterMs?: number }; detail?: { error?: { code?: string; message?: string; retryAfterMs?: number } } } | null;
+  const err = p?.error ?? p?.detail?.error;
+  if (err) {
+    code = err.code ?? code;
+    message = err.message ?? message;
+    retryAfterMs = err.retryAfterMs;
+  }
+  return new ApiError(message, code, fallback.status, retryAfterMs);
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -22,21 +49,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
-    let code = "INTERNAL";
-    let message = res.statusText;
+    let payload: unknown;
     try {
-      const payload = await res.json();
-      if (payload?.error) {
-        code = payload.error.code ?? code;
-        message = payload.error.message ?? message;
-      } else if (payload?.detail?.error) {
-        code = payload.detail.error.code ?? code;
-        message = payload.detail.error.message ?? JSON.stringify(payload.detail);
-      }
+      payload = await res.json();
     } catch {
       /* keep defaults */
     }
-    throw new ApiError(message, code, res.status);
+    throw parseError(payload, { code: "INTERNAL", message: res.statusText, status: res.status });
   }
   const text = await res.text();
   return text ? (JSON.parse(text) as T) : (undefined as T);
@@ -62,28 +81,54 @@ export async function streamPost(
     body: JSON.stringify(body),
     signal,
   });
+  if (!res.ok) {
+    let payload: unknown;
+    try {
+      payload = await res.json();
+    } catch {
+      /* keep defaults */
+    }
+    throw parseError(payload, { code: "INTERNAL", message: res.statusText, status: res.status });
+  }
   if (!res.body) return;
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (payload === "[DONE]") {
-        onEvent("[DONE]");
-        continue;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (payload === "[DONE]") {
+          onEvent("[DONE]");
+          continue;
+        }
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(payload);
+        } catch {
+          onEvent(payload);
+          continue;
+        }
+        // A mid-stream contract error (e.g. MODEL_OVERLOADED) arrives as a frame.
+        const err = (parsed as { error?: { code?: string; message?: string; retryAfterMs?: number } }).error;
+        if (err?.code) {
+          await reader.cancel();
+          throw parseError(parsed, { code: err.code, message: err.message ?? "stream error", status: 0 });
+        }
+        onEvent(parsed);
       }
-      try {
-        onEvent(JSON.parse(payload));
-      } catch {
-        onEvent(payload);
-      }
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* stream already released */
     }
   }
 }

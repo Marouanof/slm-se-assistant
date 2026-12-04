@@ -11,8 +11,11 @@ export interface KpiSummary {
 
 export interface Repo {
   id: number;
-  owner: string;
   name: string;
+  full_name: string;
+  owner: { login: string; id: number; type?: string };
+  default_branch: string;
+  // UI convenience aliases returned alongside the GitHub shape
   fullName: string;
   defaultBranch: string;
   autoDebug: boolean;
@@ -82,6 +85,8 @@ export interface QualityAdapter {
   tool: string;
   issues?: QualityIssue[];
   raw?: string;
+  available?: boolean;
+  note?: string;
 }
 
 export interface PullDiff {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   CartesianGrid,
   Line,
@@ -18,7 +19,7 @@ import { Modal } from "../components/Modal";
 import { SkeletonChart, SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useEvalRuns } from "../api/queries";
-import { API_BASE } from "../api/client";
+import { API_BASE, apiPost } from "../api/client";
 import { formatMs, formatPercent } from "../lib/format";
 import type { EvalRun } from "../api/types";
 
@@ -57,10 +58,12 @@ const KPI_TILES = [
 export default function Evaluation() {
   const { data } = useEvalRuns();
   const toast = useToast();
+  const queryClient = useQueryClient();
   const [stage, setStage] = useState<Stage | null>(null);
   const [metric, setMetric] = useState<(typeof KPI_TILES)[number] | null>(null);
   const [detail, setDetail] = useState<EvalRun | null>(null);
   const [rawOpen, setRawOpen] = useState(false);
+  const [running, setRunning] = useState(false);
 
   const runs = data?.runs ?? [];
   const latest = runs[0];
@@ -69,6 +72,29 @@ export default function Evaluation() {
     .slice(0, 7)
     .reverse()
     .map((r) => ({ id: r.id, p50: r.metrics.latencyMs, p95: Math.round(r.metrics.latencyMs * 1.7) }));
+
+  async function runEvaluation() {
+    setRunning(true);
+    try {
+      const res = await apiPost<{ run: EvalRun; instances: number }>("/api/evaluation/run");
+      toast(`Evaluation ${res.run.id} complete · ${res.instances} instances`, "success");
+      await queryClient.invalidateQueries({ queryKey: ["eval-runs"] });
+    } catch {
+      toast("Evaluation run failed", "error");
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const runButton = (
+    <button
+      className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs disabled:opacity-50"
+      disabled={running}
+      onClick={runEvaluation}
+    >
+      {running ? "RUNNING…" : "RUN EVALUATION"}
+    </button>
+  );
 
   async function exportReport() {
     const res = await fetch(`${API_BASE}/api/evaluation/export`, { method: "POST" });
@@ -103,7 +129,7 @@ export default function Evaluation() {
 
   if (!runs.length) {
     return (
-      <Card title="Evaluation">
+      <Card title="Evaluation" actions={runButton}>
         <EmptyState title="No evaluation runs" hint="Run an evaluation to populate this view." />
       </Card>
     );
@@ -200,9 +226,12 @@ export default function Evaluation() {
         title="Detailed metrics"
         subtitle={`${runs.length} runs${stage ? ` · ${stage}` : ""}`}
         actions={
-          <button className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white" onClick={exportReport}>
-            EXPORT REPORT
-          </button>
+          <div className="flex items-center gap-2">
+            {runButton}
+            <button className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white" onClick={exportReport}>
+              EXPORT REPORT
+            </button>
+          </div>
         }
       >
         <table className="w-full text-left text-sm">

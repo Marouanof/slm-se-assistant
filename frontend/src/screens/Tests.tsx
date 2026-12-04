@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
+import { ErrorState } from "../components/ErrorState";
 import { KpiTile } from "../components/KpiTile";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { apiGet, apiPost, streamPost } from "../api/client";
+import { ApiError, apiGet, apiPost, streamPost } from "../api/client";
 
 interface TestCase {
   id: string;
@@ -35,13 +36,19 @@ export default function Tests() {
   const [progress, setProgress] = useState(0);
   const [step, setStep] = useState("");
   const [gate, setGate] = useState<Gate | null>(null);
+  const [runError, setRunError] = useState<ApiError | null>(null);
   const toast = useToast();
   const qc = useQueryClient();
   const file = "src/api/users.py";
+  const abortRef = useRef<AbortController | null>(null);
+  const logRef = useRef<string[]>([]);
+
+  // Abort an in-flight run stream when the screen unmounts.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const { data: coverage } = useQuery({
     queryKey: ["coverage", file],
-    queryFn: () => apiGet<{ coverage: number; target: number }>(`/api/coverage?file=${file}`),
+    queryFn: () => apiGet<{ coverage: number | null; target: number }>(`/api/coverage?file=${file}`),
   });
   const { data } = useQuery({
     queryKey: ["tests", tab],
@@ -67,29 +74,43 @@ export default function Tests() {
     setRunning(true);
     setProgress(0);
     setStep("");
+    setRunError(null);
+    logRef.current = [];
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      await streamPost("/api/tests/run/stream", { file, type: tab }, (ev) => {
-        if (typeof ev !== "object" || ev === null) return;
-        const e = ev as Record<string, unknown>;
-        if (typeof e.progress === "number") {
-          setProgress(e.progress);
-          setStep((e.step as string) ?? "");
-        }
-        if (e.done) {
-          const g: Gate = {
-            passed: Number(e.passed ?? 0),
-            failed: Number(e.failed ?? 0),
-            coverage: Number(e.coverage ?? 0),
-            assertions: Number(e.assertions ?? 0),
-            runtimeMs: Number(e.runtimeMs ?? 0),
-            sandboxed: Boolean(e.sandboxed),
-          };
-          setGate(g);
-          setProgress(100);
-          toast(`Ran: ${g.passed} passed, ${g.failed} failed${g.sandboxed ? " (sandbox)" : ""}`);
-        }
-      });
+      await streamPost(
+        "/api/tests/run/stream",
+        { file, type: tab },
+        (ev) => {
+          if (typeof ev !== "object" || ev === null) return;
+          const e = ev as Record<string, unknown>;
+          if (typeof e.progress === "number") {
+            setProgress(e.progress);
+            setStep((e.step as string) ?? "");
+          }
+          if (typeof e.step === "string") logRef.current.push(e.step);
+          if (e.done) {
+            const g: Gate = {
+              passed: Number(e.passed ?? 0),
+              failed: Number(e.failed ?? 0),
+              coverage: Number(e.coverage ?? 0),
+              assertions: Number(e.assertions ?? 0),
+              runtimeMs: Number(e.runtimeMs ?? 0),
+              sandboxed: Boolean(e.sandboxed),
+            };
+            setGate(g);
+            setProgress(100);
+            toast(`Ran: ${g.passed} passed, ${g.failed} failed${g.sandboxed ? " (sandbox)" : ""}`);
+          }
+        },
+        controller.signal,
+      );
       await qc.invalidateQueries({ queryKey: ["coverage", file] });
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setRunError(err instanceof ApiError ? err : new ApiError(String(err), "INTERNAL", 0));
+      }
     } finally {
       setRunning(false);
     }
@@ -147,6 +168,11 @@ export default function Tests() {
           </div>
         }
       >
+        {runError && (
+          <div className="mb-3">
+            <ErrorState error={runError} onRetry={onRun} log={logRef.current.join("\n")} />
+          </div>
+        )}
         {running && (
           <div className="mb-3">
             <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-neutral-100">

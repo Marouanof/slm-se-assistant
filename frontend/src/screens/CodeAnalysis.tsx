@@ -4,11 +4,12 @@ import { useLocation } from "react-router-dom";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
+import { ErrorState } from "../components/ErrorState";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { apiPost, sseUrl } from "../api/client";
+import { ApiError, apiPost, devFail, sseUrl } from "../api/client";
 import {
   useFileContent,
   usePullDiff,
@@ -188,11 +189,22 @@ export default function CodeAnalysis() {
     }
   };
 
-  const { events: findings, done: findingsDone } = useSSE(sseUrl(`/api/analyze/stream?pr=${pr}`));
-  const findingList = useMemo(
-    () => (findings as Array<Finding | { done: boolean }>).filter((f) => "severity" in (f as Finding)) as Finding[],
-    [findings],
+  const [retryNonce, setRetryNonce] = useState(0);
+  const fail = devFail();
+  const { events: streamEvents, done: findingsDone } = useSSE(
+    sseUrl(`/api/analyze/stream?pr=${pr}${fail ? `&fail=${fail}` : ""}&r=${retryNonce}`),
   );
+  const streamError = useMemo(() => {
+    const hit = (streamEvents as Array<{ error?: { code: string; message: string; retryAfterMs?: number } }>).find(
+      (e) => e?.error,
+    );
+    return hit?.error ? new ApiError(hit.error.message, hit.error.code, 0, hit.error.retryAfterMs) : null;
+  }, [streamEvents]);
+  const findingList = useMemo(
+    () => (streamEvents as Array<Finding | { done: boolean }>).filter((f) => "severity" in (f as Finding)) as Finding[],
+    [streamEvents],
+  );
+  const retryAnalyze = () => setRetryNonce((n) => n + 1);
 
   const fileContent = useFileContent(repoId, selectedFile);
   const diffEntry = selectedFile ? diffFiles.find((f) => f.path === selectedFile) : undefined;
@@ -326,7 +338,9 @@ export default function CodeAnalysis() {
                 >
                   <span className="uppercase tracking-[0.12em] text-neutral-500">{a.tool}</span>
                   <span className="flex items-center gap-2">
-                    <span className="text-neutral-700">{a.issues?.length ?? 0} issues</span>
+                    <span className="text-neutral-700">
+                      {a.available === false ? "unavailable" : `${a.issues?.length ?? 0} issues`}
+                    </span>
                     <span className="text-neutral-300">›</span>
                   </span>
                 </button>
@@ -337,6 +351,11 @@ export default function CodeAnalysis() {
       </div>
 
       <Card title="AI review" subtitle={`${findingList.length} findings · pr ${pr}`} className="col-span-1 overflow-auto">
+        {streamError && (
+          <div className="mb-3">
+            <ErrorState error={streamError} onRetry={retryAnalyze} onNewThread={retryAnalyze} />
+          </div>
+        )}
         <ul className="flex max-h-[560px] flex-col gap-3 overflow-auto">
           {findingList.map((f) => (
             <li key={f.id} className="rounded-lg border border-neutral-200 p-3">
@@ -356,7 +375,7 @@ export default function CodeAnalysis() {
               </button>
             </li>
           ))}
-          {!findingList.length && (
+          {!findingList.length && !streamError && (
             <li>
               {findingsDone ? (
                 <EmptyState title="No findings" hint="This PR looks clean." />

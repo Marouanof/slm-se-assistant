@@ -7,7 +7,7 @@ import { SkeletonRows } from "../components/Skeleton";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
 import { apiGet, apiPost, apiPut, sseUrl } from "../api/client";
-import { useEnvironments, useRepos } from "../api/queries";
+import { PIPELINE_POLL_MS, useEnvironments, useRepos } from "../api/queries";
 import { useSSE } from "../lib/sse";
 
 interface Step {
@@ -33,8 +33,13 @@ export default function DevOps() {
   const { data: pipeline } = useQuery({
     queryKey: ["pipeline", runId],
     queryFn: () => apiGet<{ run: CiRun; steps: Step[] }>(`/api/ci/pipelines/${runId}`),
+    refetchInterval: PIPELINE_POLL_MS,
   });
-  const { data: runs } = useQuery({ queryKey: ["ci-runs"], queryFn: () => apiGet<{ runs: CiRun[] }>("/api/ci/runs") });
+  const { data: runs } = useQuery({
+    queryKey: ["ci-runs"],
+    queryFn: () => apiGet<{ runs: CiRun[] }>("/api/ci/runs"),
+    refetchInterval: PIPELINE_POLL_MS,
+  });
   const { data: envsData } = useEnvironments();
   const { data: repos } = useRepos();
   const repo = repos?.[0];

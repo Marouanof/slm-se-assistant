@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
@@ -44,6 +45,36 @@ export default function Security() {
 
   const allThreats = (events as ThreatEvent[]).filter((t) => t?.detector);
   const threats = filter ? allThreats.filter((t) => t.category === filter) : allThreats;
+  const visibleThreats = threats.slice(0, 12);
+
+  // Roving keyboard navigation for the threat feed (↑ ↓ · ⏎).
+  const [threatCursor, setThreatCursor] = useState(0);
+  const threatRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const registerThreatRef = (id: number, el: HTMLButtonElement | null) => {
+    if (el) threatRefs.current.set(id, el);
+    else threatRefs.current.delete(id);
+  };
+  useEffect(() => {
+    setThreatCursor((c) => Math.min(c, Math.max(0, visibleThreats.length - 1)));
+  }, [visibleThreats.length]);
+  useEffect(() => {
+    const id = visibleThreats[threatCursor]?.id;
+    if (id != null) threatRefs.current.get(id)?.scrollIntoView({ block: "nearest" });
+  }, [threatCursor, visibleThreats]);
+  const onThreatKeyDown = (e: ReactKeyboardEvent) => {
+    if (!visibleThreats.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setThreatCursor((c) => Math.min(visibleThreats.length - 1, c + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setThreatCursor((c) => Math.max(0, c - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const t = visibleThreats[threatCursor];
+      if (t) setOpenThreat(openThreat === t.id ? null : t.id);
+    }
+  };
 
   async function toggle(name: string, enabled: boolean) {
     await apiPut(`/api/security/safeguards/${name}`, { enabled });
@@ -118,38 +149,49 @@ export default function Security() {
               <button className="text-xs text-neutral-500" onClick={() => setFilter(null)}>
                 clear filter
               </button>
-            ) : undefined
+            ) : (
+              <span className="text-[10px] uppercase tracking-[0.12em] text-neutral-400">↑↓ · ⏎</span>
+            )
           }
         >
-          <ul className="divide-y divide-neutral-100">
-            {threats.slice(0, 12).map((t) => (
-              <li key={t.id} className="py-2 text-xs">
-                <button
-                  className="flex w-full items-center justify-between gap-2 text-left"
-                  onClick={() => setOpenThreat(openThreat === t.id ? null : t.id)}
-                >
-                  <span className="truncate">
-                    <span className="text-neutral-400">{t.detector}</span> · {t.detail}
-                  </span>
-                  <Pill label={t.severity} tone={t.severity} />
-                </button>
-                {openThreat === t.id && (
-                  <div className="mt-2 flex flex-col gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
-                    <Row k="Raw input" v={t.rawInput} />
-                    <Row k="Detector" v={t.detector} />
-                    <Row k="Action" v={t.action} />
-                    <Row k="Agent" v={t.agentId} />
-                    <Row k="Category" v={t.category} />
-                  </div>
-                )}
-              </li>
-            ))}
-            {!threats.length && (
-              <li className="py-6 text-center text-xs text-neutral-400">
-                {filter ? "No events in this category" : "Waiting for events…"}
-              </li>
-            )}
-          </ul>
+          <div
+            className="max-h-[320px] overflow-auto rounded-lg outline-none focus:ring-1 focus:ring-neutral-300"
+            tabIndex={0}
+            onKeyDown={onThreatKeyDown}
+          >
+            <ul className="divide-y divide-neutral-100">
+              {visibleThreats.map((t, i) => (
+                <li key={t.id} className="py-2 text-xs">
+                  <button
+                    ref={(el) => registerThreatRef(t.id, el)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-md px-1 text-left ${
+                      i === threatCursor ? "ring-2 ring-neutral-400" : ""
+                    }`}
+                    onClick={() => setOpenThreat(openThreat === t.id ? null : t.id)}
+                  >
+                    <span className="truncate">
+                      <span className="text-neutral-400">{t.detector}</span> · {t.detail}
+                    </span>
+                    <Pill label={t.severity} tone={t.severity} />
+                  </button>
+                  {openThreat === t.id && (
+                    <div className="mt-2 flex flex-col gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+                      <Row k="Raw input" v={t.rawInput} />
+                      <Row k="Detector" v={t.detector} />
+                      <Row k="Action" v={t.action} />
+                      <Row k="Agent" v={t.agentId} />
+                      <Row k="Category" v={t.category} />
+                    </div>
+                  )}
+                </li>
+              ))}
+              {!visibleThreats.length && (
+                <li className="py-6 text-center text-xs text-neutral-400">
+                  {filter ? "No events in this category" : "Waiting for events…"}
+                </li>
+              )}
+            </ul>
+          </div>
         </Card>
 
         <Card title="Safeguards" subtitle={`${safeguards?.active ?? 0} / ${safeguards?.total ?? 6} active`}>
