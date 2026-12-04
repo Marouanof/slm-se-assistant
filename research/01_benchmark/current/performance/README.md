@@ -1,8 +1,8 @@
 # Ollama CPU latency profile
 
-**Status:** measurement script and guarded local profile, with the 2026-12-03
-run recorded below. This is a deployment profile, not a quality benchmark and
-not a pass@k run.
+**Status:** measurement scripts and guarded local profiles, with the 2026-12-03
+single-run profile and the 2026-12-04 repeated campaign recorded below. This is
+a deployment profile, not a quality benchmark and not a pass@k run.
 
 The profile measures what a backend actually waits for on the CPU-only laptop:
 
@@ -12,8 +12,9 @@ The profile measures what a backend actually waits for on the CPU-only laptop:
 - output tokens and Ollama eval throughput;
 - available physical RAM before and after each request.
 
-It does not measure TTFT inside the team application, KV-cache reuse or
-batching. Those remain separate gaps.
+It does not measure TTFT inside the team application, controlled KV-cache
+reuse, batching or energy. The repeated campaign adds p50/p95, peak RSS and a
+KV-cache proxy; batching and energy remain separate gaps.
 
 ## Method
 
@@ -43,6 +44,15 @@ More samples:
 ```powershell
 python research\01_benchmark\current\performance\measure_ollama_latency.py `
   --repeats 2 --json-out "$env:TEMP\latency_profile.json"
+```
+
+Repeated campaign with p50/p95, peak RSS and cost:
+
+```powershell
+python research\01_benchmark\current\performance\measure_ollama_campaign.py `
+  --repeats 3 --num-predict 64 --hourly-rate 0.35 `
+  --output-json research\01_benchmark\current\performance\campaign_profile.json `
+  --output-md research\01_benchmark\current\performance\campaign_profile.md
 ```
 
 ## Results
@@ -86,9 +96,47 @@ compare TTFT and tokens/s rather than total time alone.
   sequential Ollama inference with one model resident at a time, not a serving
   benchmark.
 
-The next useful measurements are repeated warm runs for p50/p95, `num_thread=4`
-versus `2`, context 2048/8192, and a separate KV-cache/batching setup. Those
-should not be mixed into this table without changing the method.
+## Repeated campaign (2026-12-04)
+
+`measure_ollama_campaign.py` reuses the same guarded request path and adds
+p50/p95, peak RSS, a cold/warm prompt-eval proxy and a compute-cost estimate.
+The run used 2 models × 2 prompts × 3 repeats, `num_ctx=4096`,
+`num_thread=2`, `num_predict=64`, sequential requests and the 3.0 GiB guard.
+Peak RSS is the Ollama server process tree, sampled every 0.25 s with `psutil`.
+Cost is compute time at `0.35 USD/hour`, not energy. It uses the mean total wall
+time, so it includes the cold model load in the first repeat; a warm-only
+estimate is lower.
+
+| Model | n | TTFT p50 | TTFT p95 | Total p50 | Total p95 | tok/s p50 | Free RAM min | Peak RSS | Cost / 1k tasks |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.5B SFT v3 | 6 | 2.28 s | 6.66 s | 7.42 s | 13.04 s | 7.55 | 9.41 GiB | 1.14 GiB | $0.7210 |
+| 3B base | 6 | 2.29 s | 10.11 s | 15.81 s | 23.08 s | 5.07 | 8.68 GiB | 2.06 GiB | $1.5375 |
+
+| Model | Prompt | Cold prompt eval | Warm prompt eval p50 | Speedup |
+|---|---|---:|---:|---:|
+| 1.5B SFT v3 | medium | 2.55 s | 0.14 s | 18.15× |
+| 1.5B SFT v3 | short | 0.70 s | 0.15 s | 4.65× |
+| 3B base | medium | 5.74 s | 0.19 s | 29.63× |
+| 3B base | short | 1.22 s | 0.22 s | 5.51× |
+
+Readings:
+
+- Warm TTFT p50 is about **2.3 s** for both models. The p95 includes the cold
+  model load, so it is much higher (6.66 s and 10.11 s).
+- At 64 generated tokens, the 3B total p50 is **15.81 s** versus **7.42 s** for
+  the 1.5B, about 2.1× slower.
+- Peak server-tree RSS is **1.14 GiB** for the 1.5B and **2.06 GiB** for the 3B;
+  the lowest available RAM was **9.41 GiB** and **8.68 GiB** respectively.
+- The cold/warm prompt-eval speedup is consistent with prompt-prefix cache
+  reuse, but this is a proxy, not a controlled KV-cache benchmark.
+- At `$0.35/hour`, the mixed short/medium workload costs about **$0.72 per 1000
+  1.5B tasks** and **$1.54 per 1000 3B tasks** in compute time. This excludes
+  energy and infrastructure.
+- Batching, concurrent serving and energy are still not measured.
+
+The next useful measurements are `num_thread=4` versus `2`, context 2048/8192,
+a controlled KV-cache test, a batching setup and energy. Those should not be
+mixed into this table without changing the method.
 
 ## Limitations
 
@@ -98,6 +146,9 @@ should not be mixed into this table without changing the method.
   planning, not for estimating benchmark latency.
 - Ollama does not expose KV-cache reuse or batching in this profile. No such
   claim is made.
-- Available physical RAM is not peak RSS and does not measure page-file
-  pressure.
+- The single-run profile reports available physical RAM, not peak RSS. The
+  repeated campaign reports the Ollama server process-tree RSS; it does not
+  measure page-file pressure and may undercount memory-mapped weights.
+- The campaign has `n=3` per model/prompt, so its p95 is effectively the maximum
+  and is not a stable percentile. Increase `--repeats` for a production estimate.
 - This report does not claim execution-based quality, pass@k or energy.

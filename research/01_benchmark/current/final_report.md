@@ -6,11 +6,13 @@ Phi-4-mini SFT v3 run. Unit-test line and branch coverage, a security audit v1
 (extended static scan, 10-prompt adversarial smoke test and threat model), a
 prompt/token audit, a pilot and a full 670-example prompt A/B, a guarded
 standalone CPU demo with mock-server API contract tests, a local
-TTFT/throughput/memory profile, a static code-quality profile of the Q4 outputs,
-an error-rate proxy and a Qwen2.5-7B-Instruct generalist baseline are done. No canonical prompt was
+TTFT/throughput/memory profile, a repeated p50/p95/RSS and compute-cost campaign,
+a static code-quality profile of the Q4 outputs, an error-rate proxy and a
+Qwen2.5-7B-Instruct generalist baseline are done. No canonical prompt was
 adopted from the pilot or the full A/B. Reference-aware or linter-based code
-quality, branch coverage outside unit tests, KV-cache/batching, energy and the
-final app-integrated demo are not yet done.**
+quality, branch coverage outside unit tests, batching/concurrent serving, a
+controlled KV-cache test, energy and the final app-integrated demo are not yet
+done.**
 This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
@@ -358,9 +360,13 @@ included. Steady-state generation is about 9.6–9.9 tok/s for the 1.5B and
 time, so the 3B is suitable for queued/asynchronous work, not a blocking first
 interaction. The 3B also reached the 128-token cap on both prompts; truncation
 must not be presented as completeness. Available physical RAM never fell below
-8.24 GiB. This profile does not measure KV-cache reuse, batching, peak RSS or
-energy. Full method and JSON:
-[`performance/README.md`](performance/README.md).
+8.24 GiB. A repeated campaign adds warm TTFT p50 2.28/2.29 s, total p50
+7.42/15.81 s at 64 tokens, peak server-tree RSS 1.14/2.06 GiB and a compute cost
+of `$0.72`/`$1.54` per 1000 tasks at `$0.35/h`. With `n=3`, p95 is effectively
+the maximum. Batching and a controlled KV-cache test are not measured; the
+cold/warm prompt-eval proxy is in the campaign report. Energy is not measured.
+Full method and JSON: [`performance/README.md`](performance/README.md) and
+[`performance/campaign_profile.md`](performance/campaign_profile.md).
 
 ### Prompt A/B pilot (local CPU)
 
@@ -566,6 +572,13 @@ to ~1.7× slower than the 1.5B on code_generation/refactoring/unit tests
 up to 12.1 GB on long prompts (8.0 GB on explanation), so it is the heaviest of
 the three adapters.
 
+Local compute cost (CPU laptop, 2026-12-04 campaign, 64 generated tokens): at
+`$0.35/hour`, the mixed short/medium workload costs about `$0.72` per 1000
+1.5B tasks and `$1.54` per 1000 3B tasks. This is compute time only; it excludes
+energy, infrastructure and idle time, and it includes the cold model load in the
+first repeat. Peak server-tree RSS was 1.14 GiB (1.5B) and 2.06 GiB (3B). Full
+report: [`performance/campaign_profile.md`](performance/campaign_profile.md).
+
 ## 7. Reproducibility and artifacts
 
 - 1.5B v3 train ZIP SHA256:
@@ -622,7 +635,16 @@ the three adapters.
 - Generalist baseline: `baseline_generalist/generalist_baseline.json` and `.md`;
   kernel `merouanefaik/qwen7b-generalist-baseline`, status `COMPLETE`. Raw
   generations stay on Kaggle.
-- Private tests and benchmark datasets stay out of git.
+- Model manifest and verifier: `quantization/model_manifest.json` and
+  `quantization/verify_models.py`. The local package in `dist/models/`
+  (gitignored) contains the two required Q4_K_M GGUFs; both files and both
+  required Ollama tags verified on 2026-12-04. Publishing/transfer is pending.
+  The Q8_0 local file is incomplete and is not included.
+- Private tests and benchmark datasets stay out of git. A local private package
+  (`dist/data/`, gitignored) contains the 670 test inputs, 670 hidden
+  tests/references, `DATA_MANIFEST.json`, `SHA256SUMS.txt` and `verify_data.py`;
+  all 14 files verified on 2026-12-04. `dist/results/` contains the Q4 and Phi-4
+  raw ZIPs. Transfer is pending.
 
 ## 8. CDC gaps (not yet delivered)
 
@@ -640,9 +662,11 @@ audit, a 3-example/task pilot A/B and a full 670-example Q4_K_M A/B
 `code_refactoring` (`passk/passk_summary.md`), a guarded standalone CPU demo
 with mock-server API contract tests (`demo/README.md`,
 `demo/tests/test_ollama_contract.py`), a local TTFT/throughput/memory profile
-(`performance/README.md`), a static code-quality profile
-(`quality/README.md`) and an error-rate proxy (`errors/README.md`). Q8_0 was
-not evaluated.
+and a repeated p50/p95/RSS/compute-cost campaign (`performance/README.md`,
+`performance/campaign_profile.md`), a static code-quality profile
+(`quality/README.md`), an error-rate proxy (`errors/README.md`), a regex output
+filter (`demo/output_filter.py`) and a verified local model package
+(`quantization/model_manifest.json`, `dist/models/`). Q8_0 was not evaluated.
 
 1. **Token/prompt optimization**: the prompt/token audit, a 3-example/task
    pilot A/B and the full 670-example Q4_K_M A/B are done
@@ -651,9 +675,11 @@ not evaluated.
    candidate for `unit_test_generation`, a cost-only candidate for
    `bug_detection`, below the token threshold for `code_generation`, and held
    or rejected for `code_completion` and `code_explanation`. No canonical
-   prompt was changed or adopted. A local TTFT/throughput/memory profile is done
-   (`performance/README.md`), but KV-cache/batching, peak RSS, full per-task
-   cost and energy are still missing.
+   prompt was changed or adopted. A local TTFT/throughput/memory profile and a
+   repeated p50/p95 campaign with peak RSS and compute cost are done
+   (`performance/README.md`, `performance/campaign_profile.md`), but
+   batching/concurrent serving, a controlled KV-cache test, full per-task cost
+   and energy are still missing.
 2. **Metrics**: targeted pass@k is done for `code_generation` and
    `code_refactoring` (`passk/passk_summary.md`), but it is not global. An
    error-rate proxy is done (`errors/README.md`): format errors are `3/670`
@@ -674,11 +700,12 @@ not evaluated.
    aid, not a sandbox.
 3. **Final demo ≤ 5 min** of the SLM steps. The standalone CPU demo is done
    (`demo/README.md`): the default path took about 70 s of model time and left
-   at least 7.69 GiB of available physical RAM. Six mock-server contract tests
-   cover the request payload, routing, response parsing and
-   timeout/error propagation (`demo/tests/test_ollama_contract.py`). They do not
-   cover queueing, fallback policy, real Ollama load or the final demo
-   integrated with the team application; that integration is still missing.
+   at least 7.69 GiB of available physical RAM. `31` mock-server/filter tests
+   (`7` contract + `24` filter) cover the request payload, routing, response
+   parsing, timeout/error propagation and output filtering
+   (`demo/tests/`). They do not cover queueing, fallback policy, real Ollama
+   load or the final demo integrated with the team application; that integration
+   is still missing.
 
 These are required for the full CDC deliverable and must not be inferred from
 the current results.

@@ -4,11 +4,12 @@
 audit v1, prompt/token audit, a pilot and a full 670-example prompt A/B,
 targeted pass@k and a Qwen2.5-7B generalist baseline are complete. A guarded
 5-minute Ollama demo with mock-server API contract tests, a local
-TTFT/throughput/memory profile, a static code-quality profile of the Q4
-outputs and an error-rate proxy are also ready. No canonical prompt was adopted
-from the pilot or the full A/B. Reference-aware/linter quality, branch coverage
-outside unit tests, KV-cache/batching, energy and the final integrated demo
-remain. This directory
+TTFT/throughput/memory profile, a repeated p50/p95/RSS and compute-cost
+campaign, a static code-quality profile of the Q4 outputs and an error-rate
+proxy are also ready. No canonical prompt was adopted from the pilot or the
+full A/B. Reference-aware/linter quality, branch coverage outside unit tests,
+batching/concurrent serving, a controlled KV-cache test, energy and the final
+integrated demo remain. This directory
 is the canonical source of truth for the SLM results and the routing
 recommendation.
 
@@ -142,10 +143,13 @@ response parsing, timeout/error propagation and the output filter in
 APIs; it is a review aid, not a sandbox.
 
 The local latency profile is in [`performance/`](performance/). On the CPU-only
-laptop, warm TTFT was 2.59 s for the 1.5B and 2.96 s for the 3B; steady-state
-throughput was about 9.6–9.9 tok/s and 5.4–5.5 tok/s respectively. Cold TTFT
-was 7.81 s and 13.99 s because model load is included. These are single
-observations, not p50/p95; KV-cache and batching are not measured.
+laptop, the single-run warm TTFT was 2.59 s for the 1.5B and 2.96 s for the 3B;
+steady-state throughput was about 9.6–9.9 tok/s and 5.4–5.5 tok/s respectively.
+A repeated campaign (3 runs per model/prompt, 64 tokens) gives warm TTFT p50
+2.28 s / 2.29 s, total p50 7.42 s / 15.81 s, peak server-tree RSS 1.14 / 2.06
+GiB, and a compute cost of `$0.72` / `$1.54` per 1000 tasks at `$0.35/h`. With
+`n=3`, p95 is effectively the maximum, not a stable percentile; batching and a
+controlled KV-cache test are not measured.
 
 The static code-quality profile is in [`quality/`](quality/). On the final Q4
 outputs, syntax validity is 241/242 for code generation, 60/60 for refactoring

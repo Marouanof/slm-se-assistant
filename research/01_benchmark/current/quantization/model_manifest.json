@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "project": "slm-se-assistant",
+  "generated_utc": "2026-12-04",
+  "deployment_profile": "laptop_cpu_3model",
+  "description": "Deployable SLM artifacts for the CDC handoff. The manifest is the single source of truth for files, checksums, routing and Ollama tags. Weights, adapters and GGUF files are not stored in Git.",
+  "routing": {
+    "code_generation": "qwen3_base_q4_k_m",
+    "bug_detection": "qwen3_base_q4_k_m",
+    "code_completion": "qwen3_base_q4_k_m",
+    "code_refactoring": "qwen15_sft_v3_q4_k_m",
+    "code_explanation": "qwen15_sft_v3_q4_k_m",
+    "unit_test_generation": "qwen15_sft_v3_q4_k_m"
+  },
+  "models": [
+    {
+      "id": "qwen3_base_q4_k_m",
+      "kind": "base_gguf",
+      "required": true,
+      "verify_required_file": false,
+      "tasks": [
+        "code_generation",
+        "bug_detection",
+        "code_completion"
+      ],
+      "file": "qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+      "size_bytes": 2104932800,
+      "sha256": "724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7",
+      "quantization": "Q4_K_M",
+      "base_model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "license": "Apache-2.0",
+      "source": {
+        "type": "huggingface",
+        "ref": "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF",
+        "file": "qwen2.5-coder-3b-instruct-q4_k_m.gguf"
+      },
+      "ollama": {
+        "tag": "slm-qwen3-base:q4_k_m",
+        "modelfile": "ollama/Modelfile.qwen3-base"
+      },
+      "status": "available_via_official_tag",
+      "notes": [
+        "The Ollama tag is the official Qwen model family but may not be byte-identical to the Hugging Face GGUF file.",
+        "The measured artifact in q4_eval_provenance.json is the Hugging Face file with the SHA256 above."
+      ]
+    },
+    {
+      "id": "qwen15_sft_v3_q4_k_m",
+      "kind": "fine_tuned_gguf",
+      "required": true,
+      "verify_required_file": true,
+      "tasks": [
+        "code_refactoring",
+        "code_explanation",
+        "unit_test_generation"
+      ],
+      "file": "qwen15-sft-v3-q4_k_m.gguf",
+      "size_bytes": 986048192,
+      "sha256": "929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f",
+      "quantization": "Q4_K_M",
+      "base_model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "adapter": "checkpoint-968",
+      "license": "Apache-2.0",
+      "source": {
+        "type": "kaggle_kernel_output",
+        "ref": "merouanefaik/qwen15-sft-v3-gguf",
+        "file": "gguf/qwen15-sft-v3-q4_k_m.gguf"
+      },
+      "ollama": {
+        "tag": "slm-qwen15-sft-v3:q4_k_m",
+        "modelfile": "ollama/Modelfile.qwen15-sft-v3"
+      },
+      "status": "to_publish",
+      "notes": [
+        "This is the project's custom SFT v3 checkpoint-968 Q4_K_M GGUF.",
+        "It is required for the laptop profile; it is currently a Kaggle kernel output, not a stable published artifact."
+      ]
+    },
+    {
+      "id": "qwen15_sft_v3_q8_0",
+      "kind": "fine_tuned_gguf",
+      "required": false,
+      "verify_required_file": false,
+      "tasks": [],
+      "file": "qwen15-sft-v3-q8_0.gguf",
+      "size_bytes": null,
+      "sha256": null,
+      "quantization": "Q8_0",
+      "base_model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "adapter": "checkpoint-968",
+      "license": "Apache-2.0",
+      "source": {
+        "type": "kaggle_kernel_output",
+        "ref": "merouanefaik/qwen15-sft-v3-gguf",
+        "file": "gguf/qwen15-sft-v3-q8_0.gguf"
+      },
+      "ollama": {
+        "tag": "slm-qwen15-sft-v3:q8_0",
+        "modelfile": "ollama/Modelfile.qwen15-sft-v3-q8"
+      },
+      "status": "generated_not_evaluated",
+      "notes": [
+        "Optional quality reference only; do not use for interactive CPU work.",
+        "The file was generated on Kaggle but not downloaded or evaluated; no Q8_0 metrics are claimed."
+      ]
+    },
+    {
+      "id": "phi4_mini_base",
+      "kind": "base_model",
+      "required": false,
+      "verify_required_file": false,
+      "tasks": [
+        "code_completion"
+      ],
+      "file": null,
+      "size_bytes": null,
+      "sha256": null,
+      "quantization": "FP16/base",
+      "base_model": "microsoft/Phi-4-mini-instruct",
+      "license": "MIT",
+      "source": {
+        "type": "huggingface_or_ollama",
+        "ref": "microsoft/Phi-4-mini-instruct"
+      },
+      "ollama": {
+        "tag": null,
+        "modelfile": null
+      },
+      "status": "quality_optimal_only",
+      "notes": [
+        "Only needed for the quality-optimal benchmark routing (code_completion), not the 3-model laptop profile."
+      ]
+    }
+  ],
+  "adapters": [
+    {
+      "id": "qwen15_sft_v3_adapter",
+      "required": true,
+      "checkpoint": "checkpoint-968",
+      "base_model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "train_zip_sha256": "873532da1bf5e6f96e48e412dae6e17dae2bd52be4ca77a9fed82f784dc886ff",
+      "source": "merouanefaik/qwen15-sft-v3",
+      "status": "to_publish"
+    },
+    {
+      "id": "qwen3_sft_v3_adapter",
+      "required": false,
+      "checkpoint": "checkpoint-968",
+      "base_model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "train_zip_sha256": "2ee0438c377b1916df419183a531e41f295a46c8be8faf2e7017505104bf75fe",
+      "source": "merouanefaik/qwen3-sft-v3",
+      "status": "to_publish_optional"
+    },
+    {
+      "id": "phi4_sft_v3_adapter",
+      "required": false,
+      "checkpoint": "checkpoint-1936",
+      "base_model": "microsoft/Phi-4-mini-instruct",
+      "train_zip_sha256": "5d601b7df1c08f3871b86d3ca16aa1cc392c52b540f90fae7b8c47818ec49580",
+      "source": "merouanefaik/phi4-sft-v3",
+      "status": "archive_only"
+    }
+  ],
+  "notes": [
+    "Verify files with quantization/verify_models.py before handing the package over.",
+    "Do not commit weights, adapters or GGUF files; distribute them through Kaggle, Hugging Face or a private archive.",
+    "The custom 1.5B GGUF is the only required artifact that is not yet a stable published file."
+  ]
+}

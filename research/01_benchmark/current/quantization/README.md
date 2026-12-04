@@ -5,7 +5,9 @@ test. See [`smoke_test_results.md`](smoke_test_results.md). The full 670-example
 Q4_K_M evaluation is complete on Kaggle T4: see
 [`quantized_report.md`](quantized_report.md). Q8_0 for the custom 1.5B SFT v3
 was generated on Kaggle but is not fully downloaded or evaluated; no Q8_0
-metrics are claimed.
+metrics are claimed. A local model package with the two required Q4_K_M GGUFs
+is assembled and verified under `dist/models/` (gitignored); publishing or
+private transfer is still pending.
 
 **Target:** Ollama on a CPU-only laptop (AMD Ryzen 3 3250U, 2 cores / 4 threads,
 18 GB RAM, no NVIDIA CUDA). The quantization build runs on Kaggle with a T4;
@@ -141,6 +143,11 @@ ollama create slm-qwen15-sft-v3:q8_0 -f ollama/Modelfile.qwen15-sft-v3-q8
 ollama create slm-qwen3-base:q4_k_m -f ollama/Modelfile.qwen3-base
 ```
 
+For an offline package, use `ollama/Modelfile.qwen3-base-local` instead of
+`Modelfile.qwen3-base`: it loads the packaged
+`qwen2.5-coder-3b-instruct-q4_k_m.gguf` and pins the ChatML template instead of
+pulling the official tag.
+
 The Modelfiles pin:
 
 - `temperature 0`
@@ -216,11 +223,40 @@ Steps 2 and 3 are complete for Q4_K_M on Kaggle T4; see
 is documented in the report: the 3B file is the official HF Q4_K_M, not a
 byte-identical copy of the Ollama tag.
 
+## Model manifest and package
+
+[`model_manifest.json`](model_manifest.json) is the single source of truth for
+the deployable artifacts: file names, byte sizes, SHA256, quantization, routing,
+Ollama tags, base models, licenses and source. It covers the two required
+Q4_K_M GGUFs, the optional Q8_0 and Phi-4-mini base, and the three adapters.
+
+[`verify_models.py`](verify_models.py) checks a received package against the
+manifest:
+
+```powershell
+python research\01_benchmark\current\quantization\verify_models.py `
+  --dir .\dist\models --ollama-host http://localhost:11434
+```
+
+The local package is assembled at `dist/models/` (gitignored) with:
+
+- the custom 1.5B SFT v3 Q4_K_M GGUF
+  (`929417c61f01d1f0338a276528a05c90ade1b1cf7ad9889051f7f4e2d30b955f`);
+- the official Qwen 3B Q4_K_M GGUF
+  (`724fb256bec1ff062b2f65e4569e871ad2e95ab2a3989723d1769c54294730b7`);
+- `model_manifest.json`, `SHA256SUMS.txt`, the Modelfiles and the verifier.
+
+The verifier passed for both required files and both required Ollama tags on
+2026-12-04. The package is **not published**: transfer it through Hugging Face,
+Kaggle or a private archive. The Q8_0 file is excluded because the local
+download is incomplete and it was never evaluated.
+
 ## Artifact policy
 
 Do **not** commit GGUF files, merged models or Kaggle ZIPs to GitHub. Keep them
 on Hugging Face, Kaggle private storage or a local drive. The repository only
 keeps notebook sources, Modelfiles, manifests and small evaluation reports.
+`dist/` and `*.gguf` are gitignored.
 
 ## Honest limitations
 
