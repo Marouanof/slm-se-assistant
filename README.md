@@ -4,8 +4,9 @@ This repository contains the SLM part of the project: the six-task benchmark,
 prompts, Kaggle notebooks, SFT v3 reports and the final routing recommendation.
 Backend, frontend, infrastructure, agents and DevOps are outside this scope.
 
-**Current version: SFT v3 (2026-12-02; CPU demo added 2026-12-03).** The
-current reports and notebook sources are under
+**Current version: SFT v3 (2026-12-03).** The full 670-example prompt A/B and
+the Qwen2.5-7B generalist baseline are complete; neither changes the canonical
+prompts or the routing. The current reports and notebook sources are under
 [`research/01_benchmark/current/`](research/01_benchmark/current/). That
 directory is the canonical source of truth.
 
@@ -38,6 +39,8 @@ generation, unit tests and completion.
 - [Security audit and threat model](research/01_benchmark/current/security/security_report.md)
 - [Static code-quality profile](research/01_benchmark/current/quality/README.md)
 - [Local CPU TTFT/throughput profile](research/01_benchmark/current/performance/README.md)
+- [Full 670-example prompt A/B](research/01_benchmark/current/optimization/prompt_ab_full.md)
+- [Qwen2.5-7B generalist baseline](research/01_benchmark/current/baseline_generalist/generalist_baseline.md)
 - [Guarded 5-minute CPU demo](research/01_benchmark/current/demo/README.md)
 - [SLM scope and CDC status](SLM_SCOPE.md)
 
@@ -92,10 +95,11 @@ small-gap rankings.
 
 SFT v3 training, six-task evaluation, Q4_K_M quantization, targeted pass@k,
 unit-test line and branch coverage, the security audit v1 (extended static scan,
-adversarial prompt smoke test and threat model), a guarded CPU demo with
-mock-server API contract tests, a local TTFT/throughput/memory profile and a
-static code-quality profile are complete.
-Reference-aware/linter quality, branch coverage outside unit tests,
-KV-cache/batching, energy, a larger prompt A/B and the final app-integrated demo
-remain. The CDC deadline is 01/01/2027. See `SLM_SCOPE.md` and the final report
-for the remaining gaps.
+adversarial prompt smoke test and threat model), a full 670-example prompt A/B,
+a Qwen2.5-7B generalist baseline, a guarded CPU demo with mock-server API
+contract tests, a local TTFT/throughput/memory profile and a static code-quality
+profile are complete. No canonical prompt was adopted. Reference-aware/linter
+quality, branch coverage outside unit tests, KV-cache/batching, energy, the
+remaining cost measurements and the final app-integrated demo remain. The CDC
+deadline is 01/01/2027. See `SLM_SCOPE.md` and the final report for the
+remaining gaps.

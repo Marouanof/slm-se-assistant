@@ -1,8 +1,8 @@
 # Prompt and token optimization
 
-This directory contains the local prompt/token audit and the pilot A/B of the
-current prompts against concise variants. It is not a replacement for the full
-670-example Kaggle evaluation.
+This directory contains the local prompt/token audit, the pilot A/B and the
+full 670-example Kaggle A/B of the current prompts against concise variants.
+The full A/B is the adoption evidence; the pilot is only a smoke test.
 
 ## Reports
 
@@ -11,6 +11,13 @@ current prompts against concise variants. It is not a replacement for the full
   counts and full-run Q4_K_M token/latency means.
 - [`prompt_ab.md`](prompt_ab.md) and [`prompt_ab.json`](prompt_ab.json): pilot
   current-vs-concise comparison with task-specific quality checks.
+- [`prompt_ab_full.md`](prompt_ab_full.md) and
+  [`prompt_ab_full.json`](prompt_ab_full.json): full 670-example Q4_K_M A/B on
+  Kaggle T4, with paired bootstrap confidence intervals and per-task decisions.
+- [`kaggle/qwen_gguf_prompt_ab/`](kaggle/qwen_gguf_prompt_ab/): full 670-example
+  Q4_K_M A/B kernel, generator and runbook. The aggregate
+  `prompt_ab_full.md`/`.json` report is built by
+  `../../harness/scripts/build_prompt_ab_report.py` after the Kaggle run.
 
 ## Audit method
 
@@ -61,6 +68,41 @@ saturated or too weak. `code_completion` is rejected (edit similarity
 tokens and latency `+1.3 s`). See [`prompt_ab.md`](prompt_ab.md) for the table.
 
 No canonical prompt was changed. The pilot is too small to justify adoption.
+
+## Full A/B result (Kaggle T4, Q4_K_M)
+
+The full A/B ran all `670` examples under both variants on the routed Q4_K_M
+profiles: 3B base for `code_generation`, `bug_detection` and `code_completion`;
+1.5B SFT v3 for `code_refactoring`, `code_explanation` and
+`unit_test_generation`. It completed with `0` generation errors and `0`
+truncated inputs.
+
+Deltas are concise minus current. Negative token/latency deltas are savings;
+positive quality deltas favour the concise prompt.
+
+| Task | Prompt tokens Δ | Output tokens Δ | Latency Δ s | Primary quality Δ (95% CI) | Decision |
+|---|---:|---:|---:|---|---|
+| `code_generation` | -17.0 (-9.4%) | +11.9 | +0.144 | pass@1 +0.0041 [-0.0207, 0.0331] | `hold_small_token_saving` |
+| `bug_detection` | -72.0 (-10.7%) | -12.1 | -0.150 | accuracy 0.0000 [-0.1300, 0.1300] | `candidate_adopt` |
+| `code_completion` | -41.0 (-31.5%) | -0.6 | -0.008 | exact -0.0241 [-0.0602, 0.0000] | `hold_small_quality_drop` |
+| `code_refactoring` | -55.0 (-27.1%) | -6.0 | -0.047 | pass@1 -0.0167 [-0.0500, 0.0000] | `candidate_adopt` |
+| `code_explanation` | -58.0 (-21.2%) | +7.3 | +0.048 | headings 0.0000 [0.0000, 0.0000] | `reject_output_cost_increase` |
+| `unit_test_generation` | -82.0 (-36.8%) | -4.2 | -0.027 | valid+kill +0.0471 [-0.0235, 0.1176] | `candidate_adopt` |
+
+The strongest quality signal is `unit_test_generation`: prompt tokens fall
+`36.8%`, output tokens and latency also fall, and valid-and-kill-all rises
+`0.5059 -> 0.5529` (valid suites `0.5647 -> 0.6235`), though the paired CI still
+includes zero. `bug_detection` is cost-only: both variants are near chance
+(`0.49` accuracy) with a wide CI. `code_generation` saves less than the 10%
+prompt-token threshold. `code_completion` has a small exact-match and edit
+similarity drop. `code_explanation` keeps heading compliance at `1.0` but its
+ROUGE-L falls significantly (`0.2123 -> 0.1895`, CI `[-0.0335, -0.0129]`) and
+output grows `11.3%`.
+
+No canonical prompt was adopted. The `candidate_adopt` labels are decision aids,
+not an automatic switch. The canonical prompts remain frozen for the demo; a
+routing/prompt change would need a separate decision and an integration check.
+Full table and method: [`prompt_ab_full.md`](prompt_ab_full.md).
 
 ## Adoption rule
 

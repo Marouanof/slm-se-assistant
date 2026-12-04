@@ -1,13 +1,15 @@
 # Current SLM benchmark — SFT v3
 
 **Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
-audit v1, prompt/token audit, a pilot prompt A/B and targeted pass@k are
-complete. A guarded 5-minute Ollama demo with mock-server API contract tests, a
-local TTFT/throughput/memory profile and a static code-quality profile of the Q4
-outputs are also ready. No canonical prompt was adopted from the pilot.
-Reference-aware/linter quality, branch coverage outside unit tests,
-KV-cache/batching, energy and the final integrated demo remain. This directory is the canonical source of truth for the SLM
-results and the routing recommendation.
+audit v1, prompt/token audit, a pilot and a full 670-example prompt A/B,
+targeted pass@k and a Qwen2.5-7B generalist baseline are complete. A guarded
+5-minute Ollama demo with mock-server API contract tests, a local
+TTFT/throughput/memory profile and a static code-quality profile of the Q4
+outputs are also ready. No canonical prompt was adopted from the pilot or the
+full A/B. Reference-aware/linter quality, branch coverage outside unit tests,
+KV-cache/batching, energy and the final integrated demo remain. This directory
+is the canonical source of truth for the SLM results and the routing
+recommendation.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
 in a local archive outside this Git repository for traceability only.
@@ -22,6 +24,8 @@ in a local archive outside this Git repository for traceability only.
 | [`security/threat_model.md`](security/threat_model.md) | Threat model, deployment controls and integration security checklist |
 | [`optimization/prompt_audit.md`](optimization/prompt_audit.md) | Prompt/token audit and safe local-run settings |
 | [`optimization/prompt_ab.md`](optimization/prompt_ab.md) | Pilot A/B of current vs concise prompts |
+| [`optimization/prompt_ab_full.md`](optimization/prompt_ab_full.md) | Full 670-example Q4_K_M A/B, paired CIs and decisions |
+| [`baseline_generalist/generalist_baseline.md`](baseline_generalist/generalist_baseline.md) | Qwen2.5-7B-Instruct Q4_K_M generalist baseline |
 | [`passk/README.md`](passk/README.md) | Targeted pass@k method, results and limitations |
 | [`passk/passk_summary.md`](passk/passk_summary.md) | Targeted pass@k aggregate results |
 | [`quality/README.md`](quality/README.md) | Static AST-based code-quality profile of Q4 outputs |
@@ -36,9 +40,11 @@ in a local archive outside this Git repository for traceability only.
 | [`sft_v3_data_card.md`](sft_v3_data_card.md) | SFT v3 dataset construction, counts and limitations |
 
 Machine-readable metrics are in [`metrics/`](metrics/); prompt audit and A/B
-aggregates are in [`optimization/`](optimization/); targeted pass@k aggregates
-are in [`passk/`](passk/); the static quality profile is in [`quality/`](quality/);
-the local latency profile is in [`performance/`](performance/).
+aggregates are in [`optimization/`](optimization/); the generalist baseline
+aggregate is in [`baseline_generalist/`](baseline_generalist/); targeted pass@k
+aggregates are in [`passk/`](passk/); the static quality profile is in
+[`quality/`](quality/); the local latency profile is in
+[`performance/`](performance/).
 
 ## Targeted pass@k
 
@@ -48,6 +54,25 @@ reaches sampled pass@1 `0.7322` and pass@5 `0.7893` on `code_generation`
 `0.9833` pass@1 and pass@5 on `code_refactoring` (59/60); the single miss is a
 `re.compile` false positive of the static `compile` guard. This is not global
 pass@k; see [`passk/passk_summary.md`](passk/passk_summary.md).
+
+## Full A/B and generalist baseline
+
+The full `670`-example Q4_K_M A/B completed with `0` errors. `unit_test_generation`
+is the strongest concise-prompt candidate (`36.8%` fewer prompt tokens,
+valid-and-kill-all `0.5059 -> 0.5529`, CI includes zero); `bug_detection` is
+cost-only and near chance; `code_generation` saves less than the 10% threshold;
+`code_completion` has a small exact-match/edit-similarity drop; and
+`code_explanation` loses ROUGE-L significantly. No canonical prompt was adopted.
+See [`optimization/prompt_ab_full.md`](optimization/prompt_ab_full.md).
+
+The `Qwen2.5-7B-Instruct` Q4_K_M generalist baseline completed `670/670`. It is
+slower on every task (up to `8.7×` on unit-test generation) and does not win
+overall: the routed SLM wins generation, completion, unit tests and explanation
+ROUGE-L; the generalist wins bug detection on a near-chance task. Its
+refactoring `0.0` is dominated by output-format non-compliance (`60/60`
+`### Changes` inside the fence; `8/60` parsed after cleaning). No routing
+change. See
+[`baseline_generalist/generalist_baseline.md`](baseline_generalist/generalist_baseline.md).
 
 ## Current routing
 

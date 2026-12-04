@@ -1,0 +1,424 @@
+{
+  "mode": "prompt_ab_full",
+  "results_mode_dir": "optimization",
+  "created_utc": "2026-12-03T21:12:31.074566+00:00",
+  "profiles": [
+    {
+      "profile": "qwen3_current",
+      "variant": "current",
+      "model_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "short": "qwen2.5-coder-3b-q4km",
+      "model_dir": "qwen3_gguf_current",
+      "gguf_path": "/kaggle/working/gguf/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+      "quantization": "Q4_K_M",
+      "deployment_role": "base",
+      "tasks": [
+        "code_generation",
+        "bug_detection",
+        "code_completion"
+      ],
+      "run_dir": "/kaggle/working/results/optimization/qwen3_gguf_current/qwen3_gguf_current_prompt_ab_full_20261203-204136_f7837e1bd6be_f2e9289d",
+      "metrics": {
+        "code_generation": {
+          "n": 242,
+          "errors": 0,
+          "latency_s_mean": 1.5667,
+          "tokens_per_s_mean": 81.084,
+          "input_tokens_mean": 180.5702,
+          "output_tokens_mean": 127.1942,
+          "input_truncated": 0,
+          "pass@1": 0.7355,
+          "n_passed": 178,
+          "compile_rate": 0.9959,
+          "n_compile_ok": 241
+        },
+        "bug_detection": {
+          "n": 100,
+          "errors": 0,
+          "latency_s_mean": 0.9572,
+          "tokens_per_s_mean": 65.5217,
+          "input_tokens_mean": 674.35,
+          "output_tokens_mean": 62.12,
+          "input_truncated": 0,
+          "tp": 32,
+          "fp": 32,
+          "tn": 17,
+          "fn": 18,
+          "precision": 0.5,
+          "recall": 0.64,
+          "f1": 0.5614,
+          "accuracy": 0.4949,
+          "parse_rate": 0.99
+        },
+        "code_completion": {
+          "n": 83,
+          "errors": 0,
+          "latency_s_mean": 0.1965,
+          "tokens_per_s_mean": 71.0817,
+          "input_tokens_mean": 130.2289,
+          "output_tokens_mean": 14.6265,
+          "input_truncated": 0,
+          "exact_match_rate": 0.3012,
+          "n_exact_match": 25,
+          "edit_similarity_mean": 0.6736
+        }
+      }
+    },
+    {
+      "profile": "qwen3_concise",
+      "variant": "concise",
+      "model_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
+      "short": "qwen2.5-coder-3b-q4km",
+      "model_dir": "qwen3_gguf_concise",
+      "gguf_path": "/kaggle/working/gguf/qwen2.5-coder-3b-instruct-q4_k_m.gguf",
+      "quantization": "Q4_K_M",
+      "deployment_role": "base",
+      "tasks": [
+        "code_generation",
+        "bug_detection",
+        "code_completion"
+      ],
+      "run_dir": "/kaggle/working/results/optimization/qwen3_gguf_concise/qwen3_gguf_concise_prompt_ab_full_20261203-205210_f7837e1bd6be_2bdfa667",
+      "metrics": {
+        "code_generation": {
+          "n": 242,
+          "errors": 0,
+          "latency_s_mean": 1.7107,
+          "tokens_per_s_mean": 81.4645,
+          "input_tokens_mean": 163.5702,
+          "output_tokens_mean": 139.0785,
+          "input_truncated": 0,
+          "pass@1": 0.7397,
+          "n_passed": 179,
+          "compile_rate": 0.9959,
+          "n_compile_ok": 241
+        },
+        "bug_detection": {
+          "n": 100,
+          "errors": 0,
+          "latency_s_mean": 0.8072,
+          "tokens_per_s_mean": 63.5566,
+          "input_tokens_mean": 602.35,
+          "output_tokens_mean": 50.06,
+          "input_truncated": 0,
+          "tp": 32,
+          "fp": 33,
+          "tn": 17,
+          "fn": 18,
+          "precision": 0.4923,
+          "recall": 0.64,
+          "f1": 0.5565,
+          "accuracy": 0.49,
+          "parse_rate": 1.0
+        },
+        "code_completion": {
+          "n": 83,
+          "errors": 0,
+          "latency_s_mean": 0.1889,
+          "tokens_per_s_mean": 70.9272,
+          "input_tokens_mean": 89.2289,
+          "output_tokens_mean": 14.0,
+          "input_truncated": 0,
+          "exact_match_rate": 0.2771,
+          "n_exact_match": 23,
+          "edit_similarity_mean": 0.6431
+        }
+      }
+    },
+    {
+      "profile": "qwen15_current",
+      "variant": "current",
+      "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "short": "qwen2.5-coder-1.5b-sft-v3-q4km",
+      "model_dir": "qwen15_gguf_current",
+      "gguf_path": "/kaggle/input/notebooks/merouanefaik/qwen15-sft-v3-gguf/gguf/qwen15-sft-v3-q4_k_m.gguf",
+      "quantization": "Q4_K_M",
+      "deployment_role": "sft-v3",
+      "tasks": [
+        "code_refactoring",
+        "code_explanation",
+        "unit_test_generation"
+      ],
+      "run_dir": "/kaggle/working/results/optimization/qwen15_gguf_current/qwen15_gguf_current_prompt_ab_full_20261203-210303_f7837e1bd6be_6c90fdd6",
+      "metrics": {
+        "code_refactoring": {
+          "n": 60,
+          "errors": 0,
+          "latency_s_mean": 0.6001,
+          "tokens_per_s_mean": 134.4157,
+          "input_tokens_mean": 202.9,
+          "output_tokens_mean": 80.0667,
+          "input_truncated": 0,
+          "pass@1": 0.9833,
+          "n_passed": 59,
+          "compile_rate": 1.0,
+          "n_compile_ok": 60,
+          "changed_rate": 1.0
+        },
+        "code_explanation": {
+          "n": 100,
+          "errors": 0,
+          "latency_s_mean": 0.5019,
+          "tokens_per_s_mean": 128.537,
+          "input_tokens_mean": 273.73,
+          "output_tokens_mean": 64.97,
+          "input_truncated": 0,
+          "rouge_l_mean": 0.2123,
+          "headings_ok_rate": 1.0,
+          "n_headings_ok": 100
+        },
+        "unit_test_generation": {
+          "n": 85,
+          "errors": 0,
+          "latency_s_mean": 0.7281,
+          "tokens_per_s_mean": 128.7921,
+          "input_tokens_mean": 222.6941,
+          "output_tokens_mean": 94.1882,
+          "input_truncated": 0,
+          "valid_suite_rate": 0.5647,
+          "n_valid_suite": 48,
+          "valid_and_kill_all_rate": 0.5059,
+          "n_valid_and_kill_all": 43,
+          "mutants_total_valid": 109,
+          "mutants_killed_valid": 99,
+          "mutation_kill_rate_aggregate": 0.9083,
+          "mutation_kill_rate_mean_valid": 0.95,
+          "syntax_ok_rate": 0.9882,
+          "n_syntax_ok": 84,
+          "n_tests_mean": 1.0
+        }
+      }
+    },
+    {
+      "profile": "qwen15_concise",
+      "variant": "concise",
+      "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+      "short": "qwen2.5-coder-1.5b-sft-v3-q4km",
+      "model_dir": "qwen15_gguf_concise",
+      "gguf_path": "/kaggle/input/notebooks/merouanefaik/qwen15-sft-v3-gguf/gguf/qwen15-sft-v3-q4_k_m.gguf",
+      "quantization": "Q4_K_M",
+      "deployment_role": "sft-v3",
+      "tasks": [
+        "code_refactoring",
+        "code_explanation",
+        "unit_test_generation"
+      ],
+      "run_dir": "/kaggle/working/results/optimization/qwen15_gguf_concise/qwen15_gguf_concise_prompt_ab_full_20261203-210748_f7837e1bd6be_1517b0a5",
+      "metrics": {
+        "code_refactoring": {
+          "n": 60,
+          "errors": 0,
+          "latency_s_mean": 0.5531,
+          "tokens_per_s_mean": 134.6008,
+          "input_tokens_mean": 147.9,
+          "output_tokens_mean": 74.1,
+          "input_truncated": 0,
+          "pass@1": 0.9667,
+          "n_passed": 58,
+          "compile_rate": 1.0,
+          "n_compile_ok": 60,
+          "changed_rate": 1.0
+        },
+        "code_explanation": {
+          "n": 100,
+          "errors": 0,
+          "latency_s_mean": 0.5497,
+          "tokens_per_s_mean": 131.4041,
+          "input_tokens_mean": 215.73,
+          "output_tokens_mean": 72.31,
+          "input_truncated": 0,
+          "rouge_l_mean": 0.1895,
+          "headings_ok_rate": 1.0,
+          "n_headings_ok": 100
+        },
+        "unit_test_generation": {
+          "n": 85,
+          "errors": 0,
+          "latency_s_mean": 0.7011,
+          "tokens_per_s_mean": 128.0613,
+          "input_tokens_mean": 140.6941,
+          "output_tokens_mean": 90.0118,
+          "input_truncated": 0,
+          "valid_suite_rate": 0.6235,
+          "n_valid_suite": 53,
+          "valid_and_kill_all_rate": 0.5529,
+          "n_valid_and_kill_all": 47,
+          "mutants_total_valid": 137,
+          "mutants_killed_valid": 124,
+          "mutation_kill_rate_aggregate": 0.9051,
+          "mutation_kill_rate_mean_valid": 0.9434,
+          "syntax_ok_rate": 1.0,
+          "n_syntax_ok": 85,
+          "n_tests_mean": 1.0
+        }
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "task": "code_generation",
+      "current_profile": "qwen3_current",
+      "concise_profile": "qwen3_concise",
+      "n_pairs": 242,
+      "input_tokens": 180.5702,
+      "concise_input_tokens": 163.5702,
+      "input_token_delta": -17.0,
+      "output_tokens": 127.1942,
+      "concise_output_tokens": 139.0785,
+      "output_token_delta": 11.8843,
+      "latency_s": 1.5667,
+      "concise_latency_s": 1.7107,
+      "latency_delta_s": 0.144,
+      "metrics": {
+        "pass@1": {
+          "current_mean": 0.7355,
+          "concise_mean": 0.7397,
+          "delta": 0.0041,
+          "ci95_low": -0.0207,
+          "ci95_high": 0.0331
+        }
+      }
+    },
+    {
+      "task": "bug_detection",
+      "current_profile": "qwen3_current",
+      "concise_profile": "qwen3_concise",
+      "n_pairs": 100,
+      "input_tokens": 674.35,
+      "concise_input_tokens": 602.35,
+      "input_token_delta": -72.0,
+      "output_tokens": 62.12,
+      "concise_output_tokens": 50.06,
+      "output_token_delta": -12.06,
+      "latency_s": 0.9572,
+      "concise_latency_s": 0.8072,
+      "latency_delta_s": -0.15,
+      "metrics": {
+        "accuracy": {
+          "current_mean": 0.49,
+          "concise_mean": 0.49,
+          "delta": 0.0,
+          "ci95_low": -0.13,
+          "ci95_high": 0.13
+        }
+      }
+    },
+    {
+      "task": "code_completion",
+      "current_profile": "qwen3_current",
+      "concise_profile": "qwen3_concise",
+      "n_pairs": 83,
+      "input_tokens": 130.2289,
+      "concise_input_tokens": 89.2289,
+      "input_token_delta": -41.0,
+      "output_tokens": 14.6265,
+      "concise_output_tokens": 14.0,
+      "output_token_delta": -0.6265,
+      "latency_s": 0.1965,
+      "concise_latency_s": 0.1889,
+      "latency_delta_s": -0.0076,
+      "metrics": {
+        "exact_match": {
+          "current_mean": 0.3012,
+          "concise_mean": 0.2771,
+          "delta": -0.0241,
+          "ci95_low": -0.0602,
+          "ci95_high": 0.0
+        },
+        "edit_similarity": {
+          "current_mean": 0.6736,
+          "concise_mean": 0.6431,
+          "delta": -0.0305,
+          "ci95_low": -0.0685,
+          "ci95_high": 0.0031
+        }
+      }
+    },
+    {
+      "task": "code_refactoring",
+      "current_profile": "qwen15_current",
+      "concise_profile": "qwen15_concise",
+      "n_pairs": 60,
+      "input_tokens": 202.9,
+      "concise_input_tokens": 147.9,
+      "input_token_delta": -55.0,
+      "output_tokens": 80.0667,
+      "concise_output_tokens": 74.1,
+      "output_token_delta": -5.9667,
+      "latency_s": 0.6001,
+      "concise_latency_s": 0.5531,
+      "latency_delta_s": -0.047,
+      "metrics": {
+        "pass@1": {
+          "current_mean": 0.9833,
+          "concise_mean": 0.9667,
+          "delta": -0.0167,
+          "ci95_low": -0.05,
+          "ci95_high": 0.0
+        }
+      }
+    },
+    {
+      "task": "code_explanation",
+      "current_profile": "qwen15_current",
+      "concise_profile": "qwen15_concise",
+      "n_pairs": 100,
+      "input_tokens": 273.73,
+      "concise_input_tokens": 215.73,
+      "input_token_delta": -58.0,
+      "output_tokens": 64.97,
+      "concise_output_tokens": 72.31,
+      "output_token_delta": 7.34,
+      "latency_s": 0.5019,
+      "concise_latency_s": 0.5497,
+      "latency_delta_s": 0.0478,
+      "metrics": {
+        "headings_ok": {
+          "current_mean": 1.0,
+          "concise_mean": 1.0,
+          "delta": 0.0,
+          "ci95_low": 0.0,
+          "ci95_high": 0.0
+        },
+        "rouge_l": {
+          "current_mean": 0.2123,
+          "concise_mean": 0.1895,
+          "delta": -0.0228,
+          "ci95_low": -0.0335,
+          "ci95_high": -0.0129
+        }
+      }
+    },
+    {
+      "task": "unit_test_generation",
+      "current_profile": "qwen15_current",
+      "concise_profile": "qwen15_concise",
+      "n_pairs": 85,
+      "input_tokens": 222.6941,
+      "concise_input_tokens": 140.6941,
+      "input_token_delta": -82.0,
+      "output_tokens": 94.1882,
+      "concise_output_tokens": 90.0118,
+      "output_token_delta": -4.1764,
+      "latency_s": 0.7281,
+      "concise_latency_s": 0.7011,
+      "latency_delta_s": -0.027,
+      "metrics": {
+        "valid_suite": {
+          "current_mean": 0.5647,
+          "concise_mean": 0.6235,
+          "delta": 0.0588,
+          "ci95_low": -0.0235,
+          "ci95_high": 0.1412
+        },
+        "valid_and_kill_all": {
+          "current_mean": 0.5059,
+          "concise_mean": 0.5529,
+          "delta": 0.0471,
+          "ci95_low": -0.0235,
+          "ci95_high": 0.1176
+        }
+      }
+    }
+  ]
+}

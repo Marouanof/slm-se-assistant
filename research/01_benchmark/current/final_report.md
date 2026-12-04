@@ -4,12 +4,13 @@
 GGUF deployment evaluation and targeted pass@k are complete, including the
 Phi-4-mini SFT v3 run. Unit-test line and branch coverage, a security audit v1
 (extended static scan, 10-prompt adversarial smoke test and threat model), a
-prompt/token audit, a pilot prompt A/B, a guarded standalone CPU demo with
-mock-server API contract tests, a local TTFT/throughput/memory profile and a
-static code-quality profile of the Q4 outputs are done. No canonical prompt was
-adopted from the pilot. Reference-aware
-or linter-based code quality, branch coverage outside unit tests,
-KV-cache/batching, energy and the final app-integrated demo are not yet done.**
+prompt/token audit, a pilot and a full 670-example prompt A/B, a guarded
+standalone CPU demo with mock-server API contract tests, a local
+TTFT/throughput/memory profile, a static code-quality profile of the Q4 outputs
+and a Qwen2.5-7B-Instruct generalist baseline are done. No canonical prompt was
+adopted from the pilot or the full A/B. Reference-aware or linter-based code
+quality, branch coverage outside unit tests, KV-cache/batching, energy and the
+final app-integrated demo are not yet done.**
 This report does not claim those missing deliverables.
 
 All GPU work ran on Kaggle T4. Local work was limited to data preparation,
@@ -359,8 +360,64 @@ valid-and-kill-all suites on this sample). It is a cost-only candidate for
 `code_generation`, `bug_detection` and `code_refactoring`; the quality checks are
 saturated or too weak to prove non-inferiority. It is rejected for
 `code_completion` (edit similarity regression) and `code_explanation` (output
-25.3 tokens longer and latency +1.3 s). No canonical prompt was changed. A larger
-Kaggle A/B is required before adoption.
+25.3 tokens longer and latency +1.3 s). No canonical prompt was changed.
+
+### Full prompt A/B (Q4_K_M, Kaggle T4)
+
+The full A/B compared the canonical (`current`) and concise prompts on all `670`
+examples with the routed Q4_K_M profiles. It completed `670/670` generations
+with `0` errors and `0` truncated inputs. Deltas are concise minus current.
+
+| task | prompt tokens Δ | output tokens Δ | latency Δ s | primary quality Δ (95% CI) | decision |
+|---|---:|---:|---:|---|---|
+| `code_generation` | -17.0 (-9.4%) | +11.9 | +0.144 | pass@1 +0.0041 [-0.0207, 0.0331] | `hold_small_token_saving` |
+| `bug_detection` | -72.0 (-10.7%) | -12.1 | -0.150 | accuracy 0.0000 [-0.1300, 0.1300] | `candidate_adopt` |
+| `code_completion` | -41.0 (-31.5%) | -0.6 | -0.008 | exact -0.0241 [-0.0602, 0.0000] | `hold_small_quality_drop` |
+| `code_refactoring` | -55.0 (-27.1%) | -6.0 | -0.047 | pass@1 -0.0167 [-0.0500, 0.0000] | `candidate_adopt` |
+| `code_explanation` | -58.0 (-21.2%) | +7.3 | +0.048 | headings 0.0000 [0.0000, 0.0000] | `reject_output_cost_increase` |
+| `unit_test_generation` | -82.0 (-36.8%) | -4.2 | -0.027 | valid+kill +0.0471 [-0.0235, 0.1176] | `candidate_adopt` |
+
+`unit_test_generation` is the strongest candidate: prompt tokens fall `36.8%`,
+output tokens and latency also fall, and valid-and-kill-all rises
+`0.5059 -> 0.5529` (valid suites `0.5647 -> 0.6235`), although the paired CI
+includes zero. `bug_detection` is cost-only: both variants are near chance
+(`0.49` accuracy) with a wide CI. `code_generation` saves less than the 10%
+threshold. `code_completion` shows a small exact-match/edit-similarity drop.
+`code_explanation` keeps heading compliance at `1.0`, but ROUGE-L falls
+significantly (`0.2123 -> 0.1895`, CI `[-0.0335, -0.0129]`) and output grows
+`11.3%`. No canonical prompt was adopted; the canonical prompts remain frozen
+for the demo. Full report: [`optimization/prompt_ab_full.md`](optimization/prompt_ab_full.md).
+
+### Generalist baseline (Qwen2.5-7B-Instruct Q4_K_M, Kaggle T4)
+
+A larger general-purpose model, `Qwen2.5-7B-Instruct` Q4_K_M with no
+fine-tuning, was evaluated on the same prompts, private tests and sandbox:
+`670/670` examples, `0` errors. This is a cost/quality reference, not a routing
+candidate. Δ is generalist minus SLM.
+
+| task | SLM | generalist | quality Δ | SLM latency s | generalist latency s |
+|---|---:|---:|---:|---:|---:|
+| `code_generation` | 0.7355 | 0.7107 | -0.0248 | 1.574 | 2.728 |
+| `bug_detection` | 0.4949 | 0.5408 | +0.0459 | 0.971 | 1.219 |
+| `code_completion` | 0.3012 | 0.2169 | -0.0843 | 0.199 | 0.359 |
+| `code_refactoring` | 0.9833 | 0.0000 | -0.9833 | 0.609 | 1.550 |
+| `code_explanation` | 1.0000 | 1.0000 | 0.0000 | 0.512 | 1.879 |
+| `unit_test_generation` | 0.5059 | 0.1647 | -0.3412 | 0.752 | 6.530 |
+
+The SLM reference wins `code_generation`, `code_completion` and unit tests, and
+wins explanation on ROUGE-L (`0.2123` vs `0.1699`); heading compliance is
+saturated at `1.0` for both. The generalist wins bug detection by `4.6` accuracy
+points and `0.033` F1, but both models are near chance. The generalist is
+`1.25×–3.7×` slower on five tasks and about `8.7×` slower on unit-test
+generation because it writes many more tests (6.87 vs 1.0 per output). It is not
+a laptop routing candidate and does not change routing.
+
+The refactoring `0.0` is dominated by output-format non-compliance: all `60/60`
+generalist responses appended a `### Changes` section inside the code fence,
+only `8/60` closed the fence, and only `8/60` parsed after removing the prose.
+This is a real output-contract failure, but it is not evidence that the
+generalist cannot refactor. Full report and secondary metrics:
+[`baseline_generalist/generalist_baseline.md`](baseline_generalist/generalist_baseline.md).
 
 ## 4. Routing
 
@@ -416,10 +473,17 @@ recover them either and is a documented negative result.
   or bug_detection (F1 0.0), and unit tests fall below Phi-4 v2 (31/85 vs
   33/85). Its only numeric lead is explanation (0.2209), but the paired CI
   includes zero. It is a negative result, not a routing candidate.
-- **Prompt A/B pilot:** the concise prompt is a strong cost/quality candidate
-  for unit tests, a cost-only candidate for code_generation, bug detection and
-  refactoring, and rejected for completion and explanation. No prompt was
-  adopted; the sample is 3 examples/task.
+- **Prompt A/B:** the 3-example/task pilot suggested unit tests as the strongest
+  candidate. The full 670-example Q4_K_M run confirms it is the best candidate
+  (`36.8%` fewer prompt tokens, valid-and-kill-all `+0.0471`, CI includes zero),
+  but no prompt was adopted. Bug detection is cost-only and near chance,
+  code_generation saves less than the 10% threshold, completion has a small
+  quality drop, and explanation loses ROUGE-L significantly.
+- **Generalist baseline:** Qwen2.5-7B-Instruct Q4_K_M does not justify replacing
+  the routed Q4 SLM on the laptop. It is slower on every task (up to `8.7×` on
+  unit tests), wins only bug detection on a near-chance task, and loses
+  generation, completion, unit tests and explanation ROUGE-L. Its refactoring
+  zero is mostly output-format non-compliance. No routing change.
 - **Targeted pass@k:** Qwen 3B base Q4_K_M reaches sampled pass@1 `0.7322` and
   pass@5 `0.7893` on code_generation (191/242 examples solved at least once);
   Qwen 1.5B SFT v3 Q4_K_M is saturated on refactoring at `0.9833` (59/60). The
@@ -516,11 +580,17 @@ the three adapters.
   `passk/README.md`; machine-readable metrics in `metrics/*_v3_metrics.json`,
   `quantization/q4_eval_summary.json` and `passk/passk_summary.json`.
 - Prompt/token audit and A/B: `optimization/prompt_audit.json`,
-  `optimization/prompt_ab.json` and their Markdown reports; scripts
-  `../harness/scripts/audit_prompts.py` and
-  `../harness/scripts/ab_prompts.py`; concise candidates in
+  `optimization/prompt_ab.json`, `optimization/prompt_ab_full.json` and their
+  Markdown reports; scripts `../harness/scripts/audit_prompts.py`,
+  `../harness/scripts/ab_prompts.py` and
+  `../harness/scripts/build_prompt_ab_report.py`; concise candidates in
   `../harness/prompts/prompt_variants.py`. Raw A/B generations stay in a
   temporary JSONL file and are not committed.
+- Full A/B kernel: `merouanefaik/qwen-gguf-prompt-ab`, status `COMPLETE`.
+  Aggregates are in `optimization/prompt_ab_full.json` and `.md`.
+- Generalist baseline: `baseline_generalist/generalist_baseline.json` and `.md`;
+  kernel `merouanefaik/qwen7b-generalist-baseline`, status `COMPLETE`. Raw
+  generations stay on Kaggle.
 - Private tests and benchmark datasets stay out of git.
 
 ## 8. CDC gaps (not yet delivered)
@@ -530,31 +600,38 @@ Q4_K_M ablation on all 670 examples (`quantization/quantized_report.md`),
 unit-test line coverage for FP16 vs Q4_K_M and a Q4_K_M branch pass
 (`quantization/unit_test_coverage_report.md`), a security audit v1 with an
 extended static scan, a 10-prompt adversarial smoke test and a threat model
-(`security/security_report.md`, `security/threat_model.md`), and a prompt/token
-audit plus a 3-example/task pilot A/B (`optimization/prompt_audit.md`,
-`optimization/prompt_ab.md`), targeted pass@k on `code_generation` and
+(`security/security_report.md`, `security/threat_model.md`), a prompt/token
+audit, a 3-example/task pilot A/B and a full 670-example Q4_K_M A/B
+(`optimization/prompt_audit.md`, `optimization/prompt_ab.md`,
+`optimization/prompt_ab_full.md`), a Qwen2.5-7B generalist baseline
+(`baseline_generalist/generalist_baseline.md`), targeted pass@k on
+`code_generation` and
 `code_refactoring` (`passk/passk_summary.md`), a guarded standalone CPU demo
 with mock-server API contract tests (`demo/README.md`,
 `demo/tests/test_ollama_contract.py`), a local TTFT/throughput/memory profile
 (`performance/README.md`) and a static code-quality profile
 (`quality/README.md`). Q8_0 was not evaluated.
 
-1. **Token/prompt optimization**: the prompt/token audit and a 3-example/task
-   pilot A/B are done (`optimization/prompt_audit.md`,
-   `optimization/prompt_ab.md`). The concise prompt is a strong candidate for
-   `unit_test_generation` and a cost-only candidate for `code_generation`,
-   `bug_detection` and `code_refactoring`; it is rejected for
-   `code_completion` and `code_explanation`. No canonical prompt was changed.
-   A larger A/B is still missing. A local TTFT/throughput/memory profile is
-   done (`performance/README.md`), but KV-cache/batching, peak RSS and full
-   per-task cost are still missing.
+1. **Token/prompt optimization**: the prompt/token audit, a 3-example/task
+   pilot A/B and the full 670-example Q4_K_M A/B are done
+   (`optimization/prompt_audit.md`, `optimization/prompt_ab.md`,
+   `optimization/prompt_ab_full.md`). The concise prompt is the strongest
+   candidate for `unit_test_generation`, a cost-only candidate for
+   `bug_detection`, below the token threshold for `code_generation`, and held
+   or rejected for `code_completion` and `code_explanation`. No canonical
+   prompt was changed or adopted. A local TTFT/throughput/memory profile is done
+   (`performance/README.md`), but KV-cache/batching, peak RSS, full per-task
+   cost and energy are still missing.
 2. **Metrics**: targeted pass@k is done for `code_generation` and
    `code_refactoring` (`passk/passk_summary.md`), but it is not global. A static
    AST code-quality profile is done (`quality/README.md`), but it is descriptive
    only: reference-aware/linter-based quality, branch coverage outside unit
    tests and energy are still missing. Unit-test line and branch coverage are
    done; the branch result is limited to `7/48` valid suites with branch arcs.
-   Security audit v1 is done (`security/security_report.md`,
+   A Qwen2.5-7B-Instruct Q4_K_M generalist baseline is done
+   (`baseline_generalist/generalist_baseline.md`); it is a cost/quality
+   reference and does not change routing. Security audit v1 is done
+   (`security/security_report.md`,
    `security/threat_model.md`), but it is not a production red-team: the prompt
    set has 10 synthetic cases, the scan is regex-based, and queue, fallback,
    tool policy and application logging still depend on the final integration.

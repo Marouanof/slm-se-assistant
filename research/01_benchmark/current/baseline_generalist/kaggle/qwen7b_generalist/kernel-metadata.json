@@ -1,0 +1,15 @@
+{
+  "id": "merouanefaik/qwen7b-generalist-baseline",
+  "title": "Qwen7B Generalist Baseline",
+  "code_file": "qwen7b-generalist-baseline.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "merouanefaik/slm-benchmark-baseline"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}
