@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
+import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -120,51 +122,48 @@ export default function Tests() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Card title="Coverage" subtitle={`${file} · target 80%`}>
-        <div className="relative h-3 w-full rounded-full bg-neutral-100">
+      <Card title="Coverage" subtitle={`${file} · target 80%`} icon="gauge">
+        <div className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800">
           <div
-            className="h-3 rounded-full bg-neutral-900 transition-all"
+            className="h-3 rounded-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all"
             style={{ width: `${Math.min(100, coveragePct)}%` }}
           />
           <div className="absolute top-[-4px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
         </div>
-        <div className="mt-1 text-xs text-neutral-500">{Math.round(coveragePct)}% lines covered</div>
+        <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">{Math.round(coveragePct)}%</span> lines covered
+        </div>
       </Card>
 
       <div className="grid grid-cols-3 gap-4">
-        <KpiTile label="Coverage" value={`${Math.round(coveragePct)}%`} />
-        <KpiTile label="Assertions" value={gate?.assertions ?? "—"} />
-        <KpiTile label="Runtime" value={gate ? `${gate.runtimeMs} ms` : "—"} hint={gate?.sandboxed ? "docker sandbox" : undefined} />
+        <KpiTile label="Coverage" value={`${Math.round(coveragePct)}%`} icon="gauge" />
+        <KpiTile label="Assertions" value={gate?.assertions ?? "—"} icon="check" accent="success" />
+        <KpiTile
+          label="Runtime"
+          value={gate ? `${gate.runtimeMs} ms` : "—"}
+          hint={gate?.sandboxed ? "docker sandbox" : undefined}
+          icon="clock"
+          accent="slate"
+        />
       </div>
 
       <Card
         title="Test suites"
+        icon="flask"
         actions={
           <div className="flex gap-2">
-            <button
-              className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs disabled:opacity-50"
-              onClick={() => generate(0.2)}
-              disabled={generating || running}
-            >
+            <Button size="sm" variant="secondary" uppercase icon="sparkles" onClick={() => generate(0.2)} disabled={generating || running}>
               {generating ? "GENERATING…" : "GENERATE"}
-            </button>
-            <button
-              className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs disabled:opacity-50"
-              onClick={() => generate(0.4)}
-              disabled={generating || running}
-            >
+            </Button>
+            <Button size="sm" variant="secondary" uppercase icon="refresh" onClick={() => generate(0.4)} disabled={generating || running}>
               REGENERATE
-            </button>
-            <button
-              className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs disabled:opacity-50"
-              onClick={onRun}
-              disabled={running}
-            >
+            </Button>
+            <Button size="sm" variant="secondary" uppercase icon="play" onClick={onRun} disabled={running}>
               {running ? "RUNNING…" : "RUN ALL"}
-            </button>
-            <button className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white" onClick={onCommit}>
+            </Button>
+            <Button size="sm" variant="primary" uppercase icon="git-branch" onClick={onCommit}>
               COMMIT TESTS
-            </button>
+            </Button>
           </div>
         }
       >
@@ -175,10 +174,13 @@ export default function Tests() {
         )}
         {running && (
           <div className="mb-3">
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-neutral-100">
-              <div className="h-1.5 rounded-full bg-neutral-900 transition-all" style={{ width: `${progress}%` }} />
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div
+                className="h-1.5 rounded-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all"
+                style={{ width: `${progress}%` }}
+              />
             </div>
-            <div className="mt-1 text-[10px] uppercase tracking-[0.12em] text-neutral-400">
+            <div className="mt-1 text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
               {step || "starting"} · {progress}%
             </div>
           </div>
@@ -189,8 +191,8 @@ export default function Tests() {
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`rounded-lg px-3 py-1.5 text-xs ${
-                tab === t ? "bg-neutral-900 text-white" : "border border-neutral-200 text-neutral-600"
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
+                tab === t ? "bg-brand-600 text-white shadow-sm" : "border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
               }`}
             >
               {t}
@@ -201,20 +203,27 @@ export default function Tests() {
         {data == null || (generating && !data.tests.length) ? (
           <SkeletonRows rows={3} />
         ) : (
-          <ul className="divide-y divide-neutral-100">
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {(data.tests ?? []).map((t) => (
               <li key={t.id} className="py-2">
                 <button
                   className="flex w-full items-center justify-between text-left text-sm"
                   onClick={() => setExpanded(expanded === t.id ? null : t.id)}
                 >
-                  <span>
-                    {t.name}
+                  <span className="flex items-center gap-2">
+                    <Icon name="check" size={14} className="text-slate-300 dark:text-slate-600" />
+                    <span className="font-medium text-slate-700 dark:text-slate-300">{t.name}</span>
                     {gate && gate.failed === 0 && running === false && (
-                      <span className="ml-2 text-xs text-success">passed</span>
+                      <span className="flex items-center gap-1 text-xs font-medium text-success">
+                        <Icon name="check" size={12} />
+                        passed
+                      </span>
                     )}
                   </span>
-                  <span className="text-xs text-neutral-400">{expanded === t.id ? "hide" : "code"}</span>
+                  <span className="flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
+                    {expanded === t.id ? "hide" : "code"}
+                    <Icon name={expanded === t.id ? "chevron-down" : "chevron-right"} size={13} />
+                  </span>
                 </button>
                 {expanded === t.id && <CodeBlock code={t.code} />}
               </li>
@@ -224,6 +233,7 @@ export default function Tests() {
                 <EmptyState
                   title={tab === "regression" ? "No regression tests yet" : "No tests"}
                   hint={tab === "regression" ? "Apply a fix first." : undefined}
+                  icon="flask"
                 />
               </li>
             )}

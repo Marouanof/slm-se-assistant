@@ -17,7 +17,8 @@ test("5-minute demo runs with zero failed clicks", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Code Analysis");
   await page.getByRole("button", { name: "users.py", exact: true }).click();
 
-  // 2 · Review the PR -> apply a fix (2 clicks)
+  // 2 · Start the explicit review -> apply a fix (3 clicks)
+  await page.getByRole("button", { name: "Start AI Review" }).click();
   const findingApply = page.getByRole("button", { name: "Apply", exact: true }).first();
   await expect(findingApply).toBeVisible({ timeout: 20_000 });
   await findingApply.click();

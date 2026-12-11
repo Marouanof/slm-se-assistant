@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "./Modal";
+import { Icon } from "./Icon";
+import { Button } from "./Button";
+import type { IconName } from "./Icon";
 import { ApiError } from "../api/client";
 
 /**
@@ -41,6 +44,12 @@ function useCountdown(seconds: number, onZero?: () => void) {
   return remaining;
 }
 
+const TONES: Record<"warn" | "danger" | "info", { border: string; icon: IconName; iconCls: string }> = {
+  danger: { border: "border-red-200 bg-red-50/70 dark:border-red-500/30 dark:bg-red-500/10", icon: "alert-octagon", iconCls: "text-danger" },
+  warn: { border: "border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10", icon: "alert-triangle", iconCls: "text-warn" },
+  info: { border: "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950", icon: "info", iconCls: "text-brand-600 dark:text-brand-400" },
+};
+
 function Banner({
   tone,
   title,
@@ -52,16 +61,14 @@ function Banner({
   detail?: string;
   children?: React.ReactNode;
 }) {
-  const border =
-    tone === "danger" ? "border-danger/40 bg-danger/5" : tone === "warn" ? "border-warn/40 bg-warn/5" : "border-neutral-200 bg-neutral-50";
-  const dot = tone === "danger" ? "bg-danger" : tone === "warn" ? "bg-warn" : "bg-neutral-400";
+  const t = TONES[tone];
   return (
-    <div className={`flex items-start justify-between gap-3 rounded-xl border px-3 py-2 ${border}`}>
-      <div className="flex items-start gap-2">
-        <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
+    <div className={`flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3 ${t.border}`}>
+      <div className="flex items-start gap-2.5">
+        <Icon name={t.icon} size={16} className={`mt-px shrink-0 ${t.iconCls}`} />
         <div>
-          <p className="text-sm font-medium text-neutral-800">{title}</p>
-          {detail && <p className="mt-0.5 text-xs text-neutral-500">{detail}</p>}
+          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{title}</p>
+          {detail && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{detail}</p>}
         </div>
       </div>
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
@@ -71,12 +78,9 @@ function Banner({
 
 function Action({ label, onClick }: { label: string; onClick?: () => void }) {
   return (
-    <button
-      className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-700 hover:bg-neutral-100"
-      onClick={onClick}
-    >
+    <Button variant="secondary" size="sm" uppercase onClick={onClick}>
       {label}
-    </button>
+    </Button>
   );
 }
 
@@ -90,7 +94,7 @@ export function ErrorState({ error, onRetry, onNewThread, log }: Props) {
     case "MODEL_OVERLOADED":
       return (
         <Banner tone="warn" title="Model overloaded" detail={error.message}>
-          <span className="text-xs tabular-nums text-neutral-500">
+          <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
             {remaining > 0 ? `retrying in ${remaining}s` : "retrying…"}
           </span>
           <Action label="Retry now" onClick={onRetry} />
@@ -100,7 +104,7 @@ export function ErrorState({ error, onRetry, onNewThread, log }: Props) {
     case "MODEL_NOT_READY":
       return (
         <Banner tone="info" title="Model is warming up" detail="Loading weights — this can take 30–60s.">
-          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-700" />
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-brand-600 dark:border-slate-700" />
           <Action label="Retry" onClick={onRetry} />
         </Banner>
       );
@@ -115,7 +119,7 @@ export function ErrorState({ error, onRetry, onNewThread, log }: Props) {
     case "RATE_LIMITED":
       return (
         <Banner tone="warn" title="Rate limited" detail="Too many requests to the inference server.">
-          <span className="text-xs tabular-nums text-neutral-500">
+          <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
             {remaining > 0 ? `retry after ${remaining}s` : "ready"}
           </span>
           <Action label="Retry now" onClick={onRetry} />
@@ -129,7 +133,7 @@ export function ErrorState({ error, onRetry, onNewThread, log }: Props) {
             <Action label="View sandbox log" onClick={() => setLogOpen(true)} />
           </Banner>
           <Modal open={logOpen} title="Sandbox log" onClose={() => setLogOpen(false)} wide>
-            <pre className="max-h-[50vh] overflow-auto rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-xs">
+            <pre className="max-h-[50vh] overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed dark:border-slate-800 dark:bg-slate-950">
               {log || error.message || "no sandbox output captured"}
             </pre>
           </Modal>

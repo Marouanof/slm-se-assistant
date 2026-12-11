@@ -4,6 +4,29 @@
 
 :root {
   color-scheme: light;
+  /* Theme-aware chart colors (read by Recharts via `var(--…)`). */
+  --chart-grid: #e2e8f0;
+  --chart-cursor: #c7d2fe;
+  --chart-tick: #64748b;
+  --chart-brand: #4f46e5;
+  --chart-warn: #f59e0b;
+  --chart-danger: #ef4444;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #e2e8f0;
+  --chart-tooltip-fg: #0f172a;
+}
+
+.dark {
+  color-scheme: dark;
+  --chart-grid: #334155;
+  --chart-cursor: #4338ca;
+  --chart-tick: #94a3b8;
+  --chart-brand: #818cf8;
+  --chart-warn: #fbbf24;
+  --chart-danger: #f87171;
+  --chart-tooltip-bg: #0f172a;
+  --chart-tooltip-border: #334155;
+  --chart-tooltip-fg: #f1f5f9;
 }
 
 html,
@@ -13,22 +36,44 @@ body,
 }
 
 body {
-  @apply bg-neutral-50 text-neutral-900 font-mono antialiased;
+  @apply bg-slate-50 text-slate-900 font-sans antialiased dark:bg-slate-950 dark:text-slate-100;
   margin: 0;
+  font-feature-settings: "cv11", "ss01";
+  text-rendering: optimizeLegibility;
 }
 
+/* Subtle, consistent transition across the app. */
 * {
-  transition-duration: 120ms;
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 130ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 button:active {
   transition-duration: 80ms;
 }
 
+/* A visible, on-brand focus ring for keyboard users only. */
+:focus-visible {
+  @apply outline-none ring-2 ring-brand-500/60 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950;
+}
+
+::selection {
+  @apply bg-brand-200 text-brand-900 dark:bg-brand-500/40 dark:text-brand-50;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
+::-webkit-scrollbar-track {
+  background: transparent;
+}
 ::-webkit-scrollbar-thumb {
-  @apply bg-neutral-200 rounded-full;
+  @apply rounded-full bg-slate-300/80 dark:bg-slate-700/80;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-400 dark:bg-slate-600;
 }

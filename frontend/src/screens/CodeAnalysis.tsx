@@ -1,28 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import Editor, { DiffEditor } from "@monaco-editor/react";
+import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
+import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
+import { Select } from "../components/Select";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { ApiError, apiPost, devFail, sseUrl } from "../api/client";
-import {
-  useFileContent,
-  usePullDiff,
-  usePulls,
-  useQuality,
-  useQualityAdapters,
-  useRepos,
-  useRepoTree,
-} from "../api/queries";
+import { ApiError, apiGet, apiPost, devFail, sseUrl } from "../api/client";
+import { useFileContent, usePullDiff, usePulls, useRepos, useRepoTree } from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
 import { useSSE } from "../lib/sse";
 import { parseUnifiedDiff } from "../lib/diff";
-import type { Finding, QualityAdapter, TreeNode } from "../api/types";
+import type { Finding, QualityAdapter, QualitySummary, TreeNode } from "../api/types";
 
 function collectDirKeys(node: TreeNode, prefix = ""): string[] {
   const key = prefix ? `${prefix}/${node.name}` : node.name;
@@ -68,17 +64,18 @@ function TreeBranch({
     return (
       <button
         ref={(el) => registerRef(path, el)}
-        className={`block w-full truncate rounded-md px-2 py-1 text-left text-xs ${
+        className={`flex w-full items-center gap-1.5 truncate rounded-md px-2 py-1 text-left text-xs ${
           active
-            ? "bg-neutral-900 text-white"
+            ? "bg-brand-600 font-medium text-white"
             : isCursor
-              ? "bg-neutral-100 text-neutral-900 ring-1 ring-inset ring-neutral-300"
-              : "text-neutral-600 hover:bg-neutral-100"
+              ? "bg-slate-100 text-slate-900 ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-100"
+              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
         }`}
         style={{ paddingLeft: pad }}
         onClick={() => onSelect(path)}
       >
-        {node.name}
+        <Icon name="file-code" size={12} className={active ? "text-white/80" : "text-slate-400 dark:text-slate-500"} />
+        <span className="truncate">{node.name}</span>
       </button>
     );
   }
@@ -87,11 +84,11 @@ function TreeBranch({
   return (
     <div>
       <button
-        className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs text-neutral-500 hover:bg-neutral-100"
+        className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
         style={{ paddingLeft: pad }}
         onClick={() => onToggle(key)}
       >
-        <span className="w-3 text-[9px] text-neutral-400">{open ? "▾" : "▸"}</span>
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={12} className="shrink-0 text-slate-400 dark:text-slate-500" />
         {node.name}
       </button>
       {open &&
@@ -124,17 +121,26 @@ export default function CodeAnalysis() {
   const toast = useToast();
   const { selectedFile, setSelectedFile, activeRepo } = useAppStore();
   const state = (location.state as { pr?: string; repoId?: number } | null) ?? null;
-  const [pr, setPr] = useState<number>(parsePr(state?.pr) ?? 142);
+  const initialPr = state?.pr ? parsePr(state.pr) : undefined;
+  const [selectedPr, setSelectedPr] = useState<{ repoId: number; pr: number } | null>(
+    state?.repoId != null && initialPr != null ? { repoId: state!.repoId!, pr: initialPr } : null,
+  );
 
   const { data: repos } = useRepos();
   const repo = repos?.find((r) => r.id === state?.repoId) ?? repos?.find((r) => r.fullName === activeRepo) ?? repos?.[0];
   const repoId = repo?.id;
+  const pr = selectedPr && selectedPr.repoId === repoId ? selectedPr.pr : null;
+
+  const prevRepoId = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (repoId == null) return;
+    if (prevRepoId.current != null && prevRepoId.current !== repoId) setSelectedPr(null);
+    prevRepoId.current = repoId;
+  }, [repoId]);
 
   const { data: tree } = useRepoTree(repoId);
   const { data: pulls } = usePulls(repoId, 10);
   const { data: diff } = usePullDiff(repoId, pr);
-  const { data: quality } = useQuality();
-  const { data: adapters } = useQualityAdapters();
 
   const diffFiles = useMemo(() => (diff ? parseUnifiedDiff(diff.diff) : []), [diff]);
 
@@ -189,22 +195,67 @@ export default function CodeAnalysis() {
     }
   };
 
-  const [retryNonce, setRetryNonce] = useState(0);
+  const [staticRuns, setStaticRuns] = useState<Record<number, number>>({});
+  const [qualityRuns, setQualityRuns] = useState<Record<number, number>>({});
+  const staticToken = pr != null ? staticRuns[pr] ?? 0 : 0;
+  const qualityToken = pr != null ? qualityRuns[pr] ?? 0 : 0;
+
+  const staticQuery = useQuery({
+    queryKey: ["quality-adapters", pr, staticToken],
+    queryFn: () => apiGet<QualityAdapter[]>("/api/quality/adapters"),
+    enabled: staticToken > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const qualityQuery = useQuery({
+    queryKey: ["quality-summary", pr, qualityToken],
+    queryFn: async () => {
+      await apiGet<{ jobId: string; status: string }>("/api/quality/scan");
+      return apiGet<QualitySummary>("/api/quality/summary");
+    },
+    enabled: qualityToken > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const runStatic = () => {
+    if (pr != null) setStaticRuns((prev) => ({ ...prev, [pr]: (prev[pr] ?? 0) + 1 }));
+  };
+  const runQuality = () => {
+    if (pr != null) setQualityRuns((prev) => ({ ...prev, [pr]: (prev[pr] ?? 0) + 1 }));
+  };
+
+  const [reviewRuns, setReviewRuns] = useState<Record<number, number>>({});
+  const [activeReview, setActiveReview] = useState<{ pr: number; token: number } | null>(null);
   const fail = devFail();
-  const { events: streamEvents, done: findingsDone } = useSSE(
-    sseUrl(`/api/analyze/stream?pr=${pr}${fail ? `&fail=${fail}` : ""}&r=${retryNonce}`),
-  );
+  const reviewPath = activeReview
+    ? sseUrl(`/api/analyze/stream?pr=${activeReview.pr}${fail ? `&fail=${fail}` : ""}&r=${activeReview.token}`)
+    : null;
+  const { events: streamEvents, done: findingsDone } = useSSE(reviewPath);
   const streamError = useMemo(() => {
     const hit = (streamEvents as Array<{ error?: { code: string; message: string; retryAfterMs?: number } }>).find(
       (e) => e?.error,
     );
     return hit?.error ? new ApiError(hit.error.message, hit.error.code, 0, hit.error.retryAfterMs) : null;
   }, [streamEvents]);
-  const findingList = useMemo(
+  const liveFindings = useMemo(
     () => (streamEvents as Array<Finding | { done: boolean }>).filter((f) => "severity" in (f as Finding)) as Finding[],
     [streamEvents],
   );
-  const retryAnalyze = () => setRetryNonce((n) => n + 1);
+
+  const startReviewFor = (targetPr: number) => {
+    const token = (reviewRuns[targetPr] ?? 0) + 1;
+    setReviewRuns((prev) => ({ ...prev, [targetPr]: token }));
+    setActiveReview({ pr: targetPr, token });
+  };
+  const startReview = () => {
+    if (pr != null) startReviewFor(pr);
+  };
+
+  const reviewMatchesPr = activeReview?.pr === pr;
+  const findingList = reviewMatchesPr ? liveFindings : [];
+  const reviewError = reviewMatchesPr ? streamError : null;
+  const reviewDone = reviewMatchesPr && findingsDone;
+  const reviewRunning = reviewMatchesPr && !findingsDone && !streamError;
 
   const fileContent = useFileContent(repoId, selectedFile);
   const diffEntry = selectedFile ? diffFiles.find((f) => f.path === selectedFile) : undefined;
@@ -231,11 +282,12 @@ export default function CodeAnalysis() {
     }
   };
 
+  const quality = qualityQuery.data;
   const tiles: { label: string; value: string; danger?: boolean }[] = [
-    { label: "Coverage", value: `${Math.round((quality?.coverage ?? 0) * 100)}%` },
-    { label: "Complexity", value: `${quality?.complexity ?? 0}` },
-    { label: "Maintainability", value: `${quality?.maintainability ?? "—"}` },
-    { label: "Vulns", value: `${quality?.vulnCount ?? 0}`, danger: true },
+    { label: "Coverage", value: quality ? `${Math.round(quality.coverage * 100)}%` : "—" },
+    { label: "Complexity", value: quality ? `${quality.complexity}` : "—" },
+    { label: "Maintainability", value: quality?.maintainability ?? "—" },
+    { label: "Vulns", value: quality ? `${quality.vulnCount}` : "—", danger: true },
   ];
 
   return (
@@ -244,10 +296,11 @@ export default function CodeAnalysis() {
         title="Files"
         subtitle={repo?.fullName ?? "—"}
         className="col-span-1 overflow-hidden"
-        actions={<span className="text-[10px] uppercase tracking-[0.12em] text-neutral-400">↑↓ · ⏎</span>}
+        icon="layers"
+        actions={<span className="text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">↑↓ · ⏎</span>}
       >
         <div
-          className="max-h-[560px] overflow-auto rounded-lg outline-none focus:ring-1 focus:ring-neutral-300"
+          className="max-h-[560px] overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
           tabIndex={0}
           onKeyDown={onTreeKeyDown}
         >
@@ -272,22 +325,25 @@ export default function CodeAnalysis() {
         <Card
           title={diffEntry ? "Diff" : "Code"}
           subtitle={selectedFile ?? "select a file"}
+          icon="code"
           actions={
-            <select
-              className="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-xs"
-              value={pr}
-              onChange={(e) => setPr(Number(e.target.value))}
+            <Select
+              className="w-28"
+              value={pr ?? ""}
+              onChange={(e) =>
+                setSelectedPr(e.target.value && repoId != null ? { repoId, pr: Number(e.target.value) } : null)
+              }
             >
+              <option value="">Select a PR</option>
               {(pulls ?? []).map((p) => (
                 <option key={p.id} value={p.number}>
                   #{p.number}
                 </option>
               ))}
-              {!pulls?.length && <option value={pr}>#{pr}</option>}
-            </select>
+            </Select>
           }
         >
-          <div className="h-[420px] overflow-hidden rounded-lg border border-neutral-200">
+          <div className="h-[420px] overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
             {diffEntry ? (
               <DiffEditor
                 height="100%"
@@ -314,73 +370,169 @@ export default function CodeAnalysis() {
           </div>
         </Card>
 
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+            {qualityQuery.isFetching
+              ? "Analyzing…"
+              : qualityQuery.isError
+                ? "Analysis failed"
+                : qualityToken > 0
+                  ? `Analyzed · PR #${pr}`
+                  : "Not analyzed yet"}
+          </span>
+          <Button
+            size="xs"
+            variant="secondary"
+            uppercase
+            icon="zap"
+            disabled={pr == null || qualityQuery.isFetching}
+            onClick={runQuality}
+          >
+            {qualityQuery.isFetching ? "Analyzing…" : "Analyze Quality"}
+          </Button>
+        </div>
+        {qualityQuery.isError && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-danger dark:border-red-500/30 dark:bg-red-500/10">
+            <span>{qualityQuery.error?.message ?? "Quality analysis failed"}</span>
+            <Button size="xs" variant="secondary" uppercase onClick={runQuality}>
+              Retry
+            </Button>
+          </div>
+        )}
         <div className="grid grid-cols-4 gap-3">
           {tiles.map((t) => (
             <button
               key={t.label}
               onClick={() => setReportOpen(true)}
-              className="rounded-xl border border-neutral-200 bg-white p-3 text-left hover:border-neutral-300"
+              className="rounded-xl border border-slate-200 bg-white p-3 text-left shadow-card hover:border-brand-300 hover:shadow-card-hover dark:border-slate-800 dark:bg-slate-900 dark:hover:border-brand-500/40"
             >
-              <div className="text-[10px] uppercase tracking-[0.16em] text-neutral-500">{t.label}</div>
-              <div className={`mt-1 text-lg font-semibold ${t.danger ? "text-danger" : ""}`}>{t.value}</div>
+              <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">{t.label}</div>
+              <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-900 dark:text-slate-100"}`}>
+                {t.value}
+              </div>
             </button>
           ))}
         </div>
 
-        <Card title="Static analysis" subtitle="adapters">
-          {adapters == null && <SkeletonRows rows={3} />}
-          <ul className={`divide-y divide-neutral-100 ${adapters == null ? "hidden" : ""}`}>
-            {(adapters ?? []).map((a) => (
-              <li key={a.tool}>
-                <button
-                  className="flex w-full items-center justify-between py-2 text-left text-xs hover:text-neutral-900"
-                  onClick={() => setActiveAdapter(a)}
-                >
-                  <span className="uppercase tracking-[0.12em] text-neutral-500">{a.tool}</span>
-                  <span className="flex items-center gap-2">
-                    <span className="text-neutral-700">
-                      {a.available === false ? "unavailable" : `${a.issues?.length ?? 0} issues`}
+        <Card
+          title="Static analysis"
+          subtitle={pr != null ? `PR #${pr}` : "select a PR"}
+          icon="shield"
+          actions={
+            <Button
+              size="xs"
+              variant="secondary"
+              uppercase
+              disabled={pr == null || staticQuery.isFetching}
+              onClick={runStatic}
+            >
+              {staticQuery.isFetching ? "Running…" : "Run Static Analysis"}
+            </Button>
+          }
+        >
+          {staticQuery.isError && (
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-danger dark:border-red-500/30 dark:bg-red-500/10">
+              <span>{staticQuery.error?.message ?? "Static analysis failed"}</span>
+              <Button size="xs" variant="secondary" uppercase onClick={runStatic}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {staticToken > 0 && !staticQuery.isFetching && !staticQuery.isError && (
+            <p className="mb-1 text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">Analyzed · PR #{pr}</p>
+          )}
+          {staticQuery.isFetching && <SkeletonRows rows={3} />}
+          {staticQuery.isSuccess && !staticQuery.data?.length && (
+            <EmptyState title="No adapters" hint="No static analysis adapters are available." icon="shield" />
+          )}
+          {!staticToken && !staticQuery.isFetching && (
+            <EmptyState title="Not analyzed yet" hint="Click Run Static Analysis to scan this PR." icon="shield" />
+          )}
+          {!!staticQuery.data?.length && (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {staticQuery.data.map((a) => (
+                <li key={a.tool}>
+                  <button
+                    className="group flex w-full items-center justify-between py-2 text-left text-xs"
+                    onClick={() => setActiveAdapter(a)}
+                  >
+                    <span className="flex items-center gap-2 uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                      <Icon name="shield" size={13} className="text-slate-400 group-hover:text-brand-500 dark:text-slate-500" />
+                      {a.tool}
                     </span>
-                    <span className="text-neutral-300">›</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                    <span className="flex items-center gap-2">
+                      <span className="text-slate-700 dark:text-slate-300">
+                        {a.available === false ? "unavailable" : `${a.issues?.length ?? 0} issues`}
+                      </span>
+                      <Icon name="chevron-right" size={13} className="text-slate-300 dark:text-slate-600" />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
 
-      <Card title="AI review" subtitle={`${findingList.length} findings · pr ${pr}`} className="col-span-1 overflow-auto">
-        {streamError && (
+      <Card
+        title="AI review"
+        subtitle={`${findingList.length} findings · pr ${pr ?? "—"}`}
+        className="col-span-1 overflow-auto"
+        icon="sparkles"
+        actions={
+          <Button
+            size="xs"
+            variant="primary"
+            uppercase
+            icon="sparkles"
+            disabled={pr == null || reviewRunning}
+            onClick={startReview}
+          >
+            {reviewRunning ? "Reviewing…" : "Start AI Review"}
+          </Button>
+        }
+      >
+        {reviewError && (
           <div className="mb-3">
-            <ErrorState error={streamError} onRetry={retryAnalyze} onNewThread={retryAnalyze} />
+            <ErrorState error={reviewError} onRetry={startReview} onNewThread={startReview} />
           </div>
+        )}
+        {reviewRunning && !findingList.length && !reviewError && (
+          <p className="mb-2 text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">Reviewing PR #{pr}…</p>
         )}
         <ul className="flex max-h-[560px] flex-col gap-3 overflow-auto">
           {findingList.map((f) => (
-            <li key={f.id} className="rounded-lg border border-neutral-200 p-3">
+            <li key={f.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold">F-{f.id}</span>
+                <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">F-{f.id}</span>
                 <Pill label={f.severity} tone={f.severity} />
               </div>
-              <p className="mt-1 text-xs text-neutral-700">{f.message}</p>
-              <p className="mt-1 text-[10px] text-neutral-400">
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">{f.message}</p>
+              <p className="mt-1 flex items-center gap-1 font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                <Icon name="file-code" size={11} />
                 {f.path}:{f.line} · {f.category}
               </p>
-              <button
-                className="mt-2 rounded-lg bg-neutral-900 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white hover:bg-neutral-800"
-                onClick={() => setPatchFinding(f)}
-              >
+              <Button size="xs" variant="subtle" uppercase className="mt-2" onClick={() => setPatchFinding(f)}>
                 Apply
-              </button>
+              </Button>
             </li>
           ))}
-          {!findingList.length && !streamError && (
+          {!findingList.length && !reviewError && (
             <li>
-              {findingsDone ? (
-                <EmptyState title="No findings" hint="This PR looks clean." />
-              ) : (
+              {reviewRunning ? (
                 <SkeletonRows rows={4} />
+              ) : (
+                <EmptyState
+                  title={reviewDone ? "No findings" : "Not reviewed yet"}
+                  hint={
+                    reviewDone
+                      ? "This PR looks clean."
+                      : pr != null
+                        ? "Click Start AI Review to analyze this PR."
+                        : "Select a PR first."
+                  }
+                  icon={reviewDone ? "check" : "sparkles"}
+                />
               )}
             </li>
           )}
@@ -394,26 +546,20 @@ export default function CodeAnalysis() {
         wide
         footer={
           <>
-            <button
-              className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs text-neutral-600 hover:bg-neutral-100"
-              onClick={() => setPatchFinding(null)}
-            >
+            <Button variant="secondary" size="sm" onClick={() => setPatchFinding(null)}>
               Cancel
-            </button>
-            <button
-              className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
-              disabled={applying}
-              onClick={applyPatch}
-            >
+            </Button>
+            <Button variant="primary" size="sm" icon="check" loading={applying} onClick={applyPatch}>
               {applying ? "Applying…" : "Apply patch"}
-            </button>
+            </Button>
           </>
         }
       >
-        <p className="mb-2 text-xs text-neutral-500">
-          Writes to branch <code className="rounded bg-neutral-100 px-1">ai-review/pr-{pr}</code> via the Docker sandbox.
+        <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+          Writes to branch <code className="rounded bg-slate-100 px-1 font-mono text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">ai-review/pr-{pr}</code>{" "}
+          via the Docker sandbox.
         </p>
-        <pre className="overflow-auto rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-xs">
+        <pre className="overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
           {patchFinding?.suggested_patch || "(no patch provided)"}
         </pre>
       </Modal>
@@ -421,20 +567,22 @@ export default function CodeAnalysis() {
       <Modal open={reportOpen} title="Static analysis report" onClose={() => setReportOpen(false)} wide>
         <div className="grid grid-cols-4 gap-3">
           {tiles.map((t) => (
-            <div key={t.label} className="rounded-lg border border-neutral-200 p-3">
-              <div className="text-[10px] uppercase tracking-[0.16em] text-neutral-500">{t.label}</div>
-              <div className={`mt-1 text-lg font-semibold ${t.danger ? "text-danger" : ""}`}>{t.value}</div>
+            <div key={t.label} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+              <div className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">{t.label}</div>
+              <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-900 dark:text-slate-100"}`}>
+                {t.value}
+              </div>
             </div>
           ))}
         </div>
-        {(adapters ?? []).map((a) => (
+        {(staticQuery.data ?? []).map((a) => (
           <div key={a.tool} className="mt-4">
-            <div className="text-[10px] uppercase tracking-[0.16em] text-neutral-500">
+            <div className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
               {a.tool} · {a.issues?.length ?? 0} issues
             </div>
             <table className="mt-2 w-full text-xs">
               <thead>
-                <tr className="text-left text-neutral-400">
+                <tr className="text-left text-slate-400 dark:text-slate-500">
                   <th className="py-1">line</th>
                   <th className="py-1">rule</th>
                   <th className="py-1">message</th>
@@ -443,9 +591,9 @@ export default function CodeAnalysis() {
               </thead>
               <tbody>
                 {(a.issues ?? []).map((issue, i) => (
-                  <tr key={i} className="border-t border-neutral-100">
+                  <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                     <td className="py-1 tabular-nums">{issue.line}</td>
-                    <td className="py-1 text-neutral-500">{issue.rule}</td>
+                    <td className="py-1 text-slate-500 dark:text-slate-400">{issue.rule}</td>
                     <td className="py-1">{issue.message}</td>
                     <td className="py-1">
                       <Pill label={issue.severity} tone={issue.severity} />
@@ -465,16 +613,19 @@ export default function CodeAnalysis() {
       >
         <ul className="flex flex-col gap-2">
           {(activeAdapter?.issues ?? []).map((issue, i) => (
-            <li key={i} className="flex items-start justify-between gap-3 rounded-lg border border-neutral-200 p-2 text-xs">
+            <li
+              key={i}
+              className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/40"
+            >
               <span>
-                <span className="text-neutral-400">line {issue.line} · </span>
+                <span className="font-mono text-slate-400 dark:text-slate-500">line {issue.line} · </span>
                 {issue.message}
-                <span className="ml-1 text-neutral-400">({issue.rule})</span>
+                <span className="ml-1 font-mono text-slate-400 dark:text-slate-500">({issue.rule})</span>
               </span>
               <Pill label={issue.severity} tone={issue.severity} />
             </li>
           ))}
-          {!activeAdapter?.issues?.length && <li className="text-xs text-neutral-400">No issues reported.</li>}
+          {!activeAdapter?.issues?.length && <li className="text-xs text-slate-400 dark:text-slate-500">No issues reported.</li>}
         </ul>
       </Modal>
     </div>

@@ -17,11 +17,15 @@ export function formatUsd(value: number): string {
 export function severityClasses(severity: string): string {
   switch (severity) {
     case "critical":
-      return "text-danger border-danger/30 bg-danger/10";
+    case "danger":
+      return "text-danger border-danger/25 bg-danger/10";
     case "warning":
-      return "text-warn border-warn/30 bg-warn/10";
+    case "warn":
+      return "text-amber-600 border-warn/30 bg-warn/10";
+    case "success":
+      return "text-emerald-600 border-success/25 bg-success/10";
     default:
-      return "text-blue-600 border-blue-600/30 bg-blue-600/10";
+      return "text-brand-600 border-brand-500/25 bg-brand-50";
   }
 }
 

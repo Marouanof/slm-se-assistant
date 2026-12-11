@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
+import { Icon } from "../components/Icon";
+import type { IconName } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { Pill } from "../components/Pill";
+import { Select } from "../components/Select";
 import { SkeletonRows } from "../components/Skeleton";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
 import { ApiError, apiPost, apiPut, sseUrl } from "../api/client";
 import { useApprovals, useAudit, useSafeguards, useSecurityCounts } from "../api/queries";
 import { useSSE } from "../lib/sse";
-import type { ThreatEvent } from "../api/types";
+import type { SecurityCounts, ThreatEvent } from "../api/types";
 
 const LABELS: Record<string, string> = {
   input_validation: "Input validation",
@@ -29,6 +33,18 @@ const KPI_CATEGORY: Record<string, string> = {
   toolViolations: "tool_blocked",
   unsafeOutputs: "output_redacted",
 };
+
+const KPI_TILES: Array<{
+  key: keyof Omit<SecurityCounts, "window">;
+  label: string;
+  icon: IconName;
+  accent: "brand" | "warn" | "danger";
+}> = [
+  { key: "blockedPrompts", label: "Blocked prompts", icon: "shield", accent: "brand" },
+  { key: "secretsFiltered", label: "Secrets filtered", icon: "lock", accent: "warn" },
+  { key: "toolViolations", label: "Tool violations", icon: "alert-triangle", accent: "danger" },
+  { key: "unsafeOutputs", label: "Unsafe outputs", icon: "alert-octagon", accent: "danger" },
+];
 
 export default function Security() {
   const qc = useQueryClient();
@@ -113,26 +129,21 @@ export default function Security() {
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-4 gap-4">
-        {(
-          [
-            ["blockedPrompts", "Blocked prompts"],
-            ["secretsFiltered", "Secrets filtered"],
-            ["toolViolations", "Tool violations"],
-            ["unsafeOutputs", "Unsafe outputs"],
-          ] as const
-        ).map(([key, label]) => {
+        {KPI_TILES.map(({ key, label, icon, accent }) => {
           const category = KPI_CATEGORY[key];
           const active = filter === category;
           return (
             <button
               key={key}
               onClick={() => setFilter(active ? null : category)}
-              className={`rounded-xl text-left transition-shadow ${active ? "ring-2 ring-neutral-900" : ""}`}
+              className={`rounded-2xl text-left transition-shadow ${active ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950" : ""}`}
             >
               <KpiTile
                 label={label}
                 value={(counts?.[key] as number | undefined) ?? 0}
                 hint={active ? "filtering · click to clear" : "click to filter"}
+                icon={icon}
+                accent={accent}
               />
             </button>
           );
@@ -144,38 +155,45 @@ export default function Security() {
           title="Threat feed"
           subtitle={filter ? `${filter} · ${threats.length} shown` : "live"}
           className="col-span-2"
+          icon="shield-check"
           actions={
             filter ? (
-              <button className="text-xs text-neutral-500" onClick={() => setFilter(null)}>
+              <Button size="xs" variant="ghost" onClick={() => setFilter(null)}>
                 clear filter
-              </button>
+              </Button>
             ) : (
-              <span className="text-[10px] uppercase tracking-[0.12em] text-neutral-400">↑↓ · ⏎</span>
+              <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
+                ↑↓ · ⏎
+              </span>
             )
           }
         >
           <div
-            className="max-h-[320px] overflow-auto rounded-lg outline-none focus:ring-1 focus:ring-neutral-300"
+            className="max-h-[320px] overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
             tabIndex={0}
             onKeyDown={onThreatKeyDown}
           >
-            <ul className="divide-y divide-neutral-100">
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {visibleThreats.map((t, i) => (
                 <li key={t.id} className="py-2 text-xs">
                   <button
                     ref={(el) => registerThreatRef(t.id, el)}
-                    className={`flex w-full items-center justify-between gap-2 rounded-md px-1 text-left ${
-                      i === threatCursor ? "ring-2 ring-neutral-400" : ""
+                    className={`flex w-full items-center justify-between gap-2 rounded-md px-1.5 py-1 text-left ${
+                      i === threatCursor ? "bg-slate-50 dark:bg-slate-950 ring-1 ring-inset ring-slate-200" : ""
                     }`}
                     onClick={() => setOpenThreat(openThreat === t.id ? null : t.id)}
                   >
-                    <span className="truncate">
-                      <span className="text-neutral-400">{t.detector}</span> · {t.detail}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Icon name="alert-triangle" size={13} className="shrink-0 text-slate-300 dark:text-slate-600" />
+                      <span className="truncate text-slate-700 dark:text-slate-300">
+                        <span className="font-mono text-slate-400 dark:text-slate-500">{t.detector}</span> · {t.detail}
+                      </span>
                     </span>
                     <Pill label={t.severity} tone={t.severity} />
                   </button>
                   {openThreat === t.id && (
-                    <div className="mt-2 flex flex-col gap-1 rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+                    <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950 p-3">
                       <Row k="Raw input" v={t.rawInput} />
                       <Row k="Detector" v={t.detector} />
                       <Row k="Action" v={t.action} />
@@ -186,7 +204,7 @@ export default function Security() {
                 </li>
               ))}
               {!visibleThreats.length && (
-                <li className="py-6 text-center text-xs text-neutral-400">
+                <li className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">
                   {filter ? "No events in this category" : "Waiting for events…"}
                 </li>
               )}
@@ -194,11 +212,11 @@ export default function Security() {
           </div>
         </Card>
 
-        <Card title="Safeguards" subtitle={`${safeguards?.active ?? 0} / ${safeguards?.total ?? 6} active`}>
+        <Card title="Safeguards" subtitle={`${safeguards?.active ?? 0} / ${safeguards?.total ?? 6} active`} icon="lock">
           <ul className="flex flex-col gap-3">
             {Object.entries(safeguards?.flags ?? {}).map(([name, enabled]) => (
               <li key={name} className="flex items-center justify-between text-xs">
-                <span>{LABELS[name] ?? name}</span>
+                <span className="text-slate-700 dark:text-slate-300">{LABELS[name] ?? name}</span>
                 <Toggle checked={enabled} onChange={(v) => toggle(name, v)} label={name} />
               </li>
             ))}
@@ -209,74 +227,67 @@ export default function Security() {
       <Card
         title="Tool call console"
         subtitle="runs a tool through the full middleware pipeline — the toggle above changes the outcome"
+        icon="terminal"
       >
-        <div className="flex items-center gap-3">
-          <select
-            value={tool}
-            onChange={(e) => setTool(e.target.value)}
-            className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs"
-          >
+        <div className="flex flex-wrap items-center gap-3">
+          <Select className="w-40" value={tool} onChange={(e) => setTool(e.target.value)}>
             {["deploy", "rollback", "read_logs", "apply_patch"].map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
             ))}
-          </select>
-          <button
-            className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white disabled:opacity-50"
-            onClick={runTool}
-            disabled={running}
-          >
+          </Select>
+          <Button size="sm" variant="primary" uppercase icon="play" onClick={runTool} disabled={running}>
             {running ? "RUNNING…" : "RUN TOOL CALL"}
-          </button>
-          <span className="text-xs text-neutral-500">
-            Human-in-the-loop {safeguards?.flags?.human_in_loop ? "ON" : "OFF"}
+          </Button>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Human-in-the-loop{" "}
+            <span className={safeguards?.flags?.human_in_loop ? "font-medium text-success" : "font-medium text-slate-400 dark:text-slate-500"}>
+              {safeguards?.flags?.human_in_loop ? "ON" : "OFF"}
+            </span>
           </span>
         </div>
       </Card>
 
       <div className="grid grid-cols-2 gap-4">
-        <Card title="Pending approvals">
+        <Card title="Pending approvals" icon="shield-check">
           {approvals == null && <SkeletonRows rows={3} />}
           <ul className={`flex flex-col gap-2 ${approvals == null ? "hidden" : ""}`}>
             {(approvals ?? []).map((a) => (
-              <li key={a.id} className="rounded-lg border border-neutral-200 p-3 text-xs">
+              <li key={a.id} className="rounded-xl border border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40 p-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <span>
-                    #{a.id} {a.agentId} · {a.tool}
+                  <span className="font-medium text-slate-800 dark:text-slate-200">
+                    #{a.id} <span className="font-normal text-slate-500 dark:text-slate-400">{a.agentId} · {a.tool}</span>
                   </span>
-                  <span className="truncate text-neutral-400">{a.payload}</span>
+                  <span className="truncate font-mono text-slate-400 dark:text-slate-500">{a.payload}</span>
                 </div>
                 <div className="mt-2 flex gap-2">
-                  <button
-                    className="rounded-lg bg-neutral-900 px-2 py-1 text-white"
-                    onClick={() => resolve(a.id, "approve")}
-                  >
+                  <Button size="xs" variant="primary" uppercase icon="check" onClick={() => resolve(a.id, "approve")}>
                     APPROVE
-                  </button>
-                  <button className="rounded-lg border border-neutral-200 px-2 py-1" onClick={() => resolve(a.id, "deny")}>
+                  </Button>
+                  <Button size="xs" variant="secondary" uppercase onClick={() => resolve(a.id, "deny")}>
                     DENY
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
             {approvals != null && !approvals.length && (
               <li>
-                <EmptyState title="None pending" />
+                <EmptyState title="None pending" icon="check" />
               </li>
             )}
           </ul>
         </Card>
 
-        <Card title="Audit log" subtitle="latest 20">
+        <Card title="Audit log" subtitle="latest 20" icon="clock">
           {audit == null && <SkeletonRows rows={6} className="h-6" />}
           <ul className={`flex flex-col gap-1 text-xs ${audit == null ? "hidden" : ""}`}>
             {(audit ?? []).map((a) => (
-              <li key={a.id} className="flex items-center justify-between border-b border-neutral-50 py-1">
-                <span className="truncate">
-                  <span className="text-neutral-400">{a.action}</span> · {a.agentId} · {a.tool}
+              <li key={a.id} className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 py-1">
+                <span className="truncate text-slate-600 dark:text-slate-300">
+                  <span className="font-mono text-slate-400 dark:text-slate-500">{a.action}</span> · {a.agentId} · {a.tool}
                 </span>
-                <span className="text-neutral-400">{a.createdAt.slice(11, 19)}</span>
+                <span className="font-mono text-slate-400 dark:text-slate-500">{a.createdAt.slice(11, 19)}</span>
               </li>
             ))}
           </ul>
@@ -289,8 +300,8 @@ export default function Security() {
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <span className="uppercase tracking-[0.12em] text-neutral-400">{k}</span>
-      <span className="truncate text-right text-neutral-700">{v}</span>
+      <span className="uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">{k}</span>
+      <span className="truncate text-right text-slate-700 dark:text-slate-300">{v}</span>
     </div>
   );
 }

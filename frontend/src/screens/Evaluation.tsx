@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
@@ -55,6 +56,17 @@ const KPI_TILES = [
   { label: "Latency", key: "latencyMs", fmt: (v: number) => formatMs(v) },
 ];
 
+const AXIS_TICK = { fontSize: 10, fill: "var(--chart-tick)" } as const;
+
+const TOOLTIP_STYLE = {
+  fontSize: 12,
+  fontFamily: "inherit",
+  borderRadius: 10,
+  background: "var(--chart-tooltip-bg)",
+  border: "1px solid var(--chart-tooltip-border)",
+  boxShadow: "0 8px 24px -8px rgb(15 23 42 / 0.2)",
+} as const;
+
 export default function Evaluation() {
   const { data } = useEvalRuns();
   const toast = useToast();
@@ -87,13 +99,9 @@ export default function Evaluation() {
   }
 
   const runButton = (
-    <button
-      className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs disabled:opacity-50"
-      disabled={running}
-      onClick={runEvaluation}
-    >
+    <Button size="sm" variant="secondary" uppercase icon="play" disabled={running} onClick={runEvaluation}>
       {running ? "RUNNING…" : "RUN EVALUATION"}
-    </button>
+    </Button>
   );
 
   async function exportReport() {
@@ -129,8 +137,8 @@ export default function Evaluation() {
 
   if (!runs.length) {
     return (
-      <Card title="Evaluation" actions={runButton}>
-        <EmptyState title="No evaluation runs" hint="Run an evaluation to populate this view." />
+      <Card title="Evaluation" icon="chart" actions={runButton}>
+        <EmptyState title="No evaluation runs" hint="Run an evaluation to populate this view." icon="chart" />
       </Card>
     );
   }
@@ -145,23 +153,23 @@ export default function Evaluation() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Card title="Pipeline" subtitle={stage ? `filtering by ${stage}` : "SLM → FT → Quant → Token → Agent → Task"}>
+      <Card title="Pipeline" subtitle={stage ? `filtering by ${stage}` : "SLM → FT → Quant → Token → Agent → Task"} icon="layers">
         <div className="flex flex-wrap items-center gap-2">
           {STAGES.map((s, i) => (
             <div key={s} className="flex items-center gap-2">
               <button
                 onClick={() => setStage(stage === s ? null : s)}
-                className={`rounded-lg border px-3 py-1.5 text-xs ${
-                  stage === s ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 text-neutral-600"
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                  stage === s ? "border-brand-600 bg-brand-600 text-white shadow-sm" : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
                 }`}
               >
                 {s}
               </button>
-              {i < STAGES.length - 1 && <span className="text-neutral-300">→</span>}
+              {i < STAGES.length - 1 && <span className="text-slate-300 dark:text-slate-600">→</span>}
             </div>
           ))}
           {stage && (
-            <button className="text-xs text-neutral-400" onClick={() => setStage(null)}>
+            <button className="text-xs font-medium text-slate-400 dark:text-slate-500 hover:text-slate-600" onClick={() => setStage(null)}>
               clear
             </button>
           )}
@@ -170,17 +178,17 @@ export default function Evaluation() {
 
       <div className="grid grid-cols-4 gap-4">
         {KPI_TILES.map((t) => (
-          <button key={t.key} onClick={() => setMetric(t)} className="rounded-xl text-left hover:opacity-90">
+          <button key={t.key} onClick={() => setMetric(t)} className="rounded-2xl text-left hover:opacity-95">
             <KpiTile label={t.label} value={t.fmt(latest.metrics[t.key])} hint="click for trend" />
           </button>
         ))}
       </div>
 
       <div className="grid grid-cols-2 gap-4">
-        <Card title="Ablations" subtitle={ablationFilter ? `filtered · ${stage}` : `run ${latest.id}`}>
+        <Card title="Ablations" subtitle={ablationFilter ? `filtered · ${stage}` : `run ${latest.id}`} icon="git-branch">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="text-[10px] uppercase tracking-[0.16em] text-neutral-500">
+              <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
                 <th className="py-2">Ablation</th>
                 <th>Before</th>
                 <th>After</th>
@@ -189,16 +197,18 @@ export default function Evaluation() {
             </thead>
             <tbody>
               {ablations.map(([name, a]) => (
-                <tr key={name} className="border-t border-neutral-100">
-                  <td className="py-2 text-xs">{name}</td>
-                  <td>{a.before}</td>
-                  <td>{a.after}</td>
-                  <td className={a.deltaPct >= 0 ? "text-success" : "text-danger"}>{a.deltaPct}%</td>
+                <tr key={name} className="border-t border-slate-100 dark:border-slate-800">
+                  <td className="py-2 text-xs text-slate-700 dark:text-slate-300">{name}</td>
+                  <td className="tabular-nums text-slate-600 dark:text-slate-300">{a.before}</td>
+                  <td className="tabular-nums text-slate-600 dark:text-slate-300">{a.after}</td>
+                  <td className={`tabular-nums font-medium ${a.deltaPct >= 0 ? "text-success" : "text-danger"}`}>
+                    {a.deltaPct}%
+                  </td>
                 </tr>
               ))}
               {!ablations.length && (
                 <tr>
-                  <td colSpan={4} className="py-6 text-center text-xs text-neutral-400">
+                  <td colSpan={4} className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
                     No ablation for this stage
                   </td>
                 </tr>
@@ -207,15 +217,15 @@ export default function Evaluation() {
           </table>
         </Card>
 
-        <Card title="Latency p50 / p95" subtitle="last 7 runs">
+        <Card title="Latency p50 / p95" subtitle="last 7 runs" icon="gauge">
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={latency}>
-                <XAxis dataKey="id" tick={{ fontSize: 10 }} stroke="#a3a3a3" />
-                <YAxis tick={{ fontSize: 10 }} stroke="#a3a3a3" />
-                <Tooltip contentStyle={{ fontSize: 12, fontFamily: "inherit" }} />
-                <Line type="monotone" dataKey="p50" stroke="#111111" dot={false} strokeWidth={2} />
-                <Line type="monotone" dataKey="p95" stroke="#f59e0b" dot={false} strokeWidth={2} />
+              <LineChart data={latency} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
+                <XAxis dataKey="id" tick={AXIS_TICK} stroke="var(--chart-grid)" tickLine={false} axisLine={false} />
+                <YAxis tick={AXIS_TICK} stroke="var(--chart-grid)" tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ stroke: "var(--chart-cursor)" }} />
+                <Line type="monotone" dataKey="p50" stroke="var(--chart-brand)" dot={false} strokeWidth={2} />
+                <Line type="monotone" dataKey="p95" stroke="var(--chart-warn)" dot={false} strokeWidth={2} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -225,18 +235,19 @@ export default function Evaluation() {
       <Card
         title="Detailed metrics"
         subtitle={`${runs.length} runs${stage ? ` · ${stage}` : ""}`}
+        icon="chart"
         actions={
           <div className="flex items-center gap-2">
             {runButton}
-            <button className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-white" onClick={exportReport}>
+            <Button size="sm" variant="primary" uppercase icon="arrow-up-right" onClick={exportReport}>
               EXPORT REPORT
-            </button>
+            </Button>
           </div>
         }
       >
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="text-[10px] uppercase tracking-[0.16em] text-neutral-500">
+            <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
               <th className="py-2">Run</th>
               <th>Model</th>
               {cols.map((c) => (
@@ -248,22 +259,24 @@ export default function Evaluation() {
             {runs.map((r) => (
               <tr
                 key={r.id}
-                className="cursor-pointer border-t border-neutral-100 hover:bg-neutral-50"
+                className="cursor-pointer border-t border-slate-100 text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
                 onClick={() => {
                   setDetail(r);
                   setRawOpen(false);
                 }}
               >
-                <td className="py-2">{r.id}</td>
+                <td className="py-2 font-medium text-slate-900 dark:text-slate-100">{r.id}</td>
                 <td>{r.model}</td>
                 {cols.map((c) => (
-                  <td key={c}>{fmtMetric(c, r.metrics[c])}</td>
+                  <td key={c} className="tabular-nums">
+                    {fmtMetric(c, r.metrics[c])}
+                  </td>
                 ))}
               </tr>
             ))}
             {!runs.length && (
               <tr>
-                <td colSpan={2 + cols.length} className="py-6 text-center text-xs text-neutral-400">
+                <td colSpan={2 + cols.length} className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
                   No runs
                 </td>
               </tr>
@@ -276,11 +289,11 @@ export default function Evaluation() {
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <ScatterChart>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
-              <XAxis type="number" dataKey="x" name="run" tick={{ fontSize: 10 }} stroke="#a3a3a3" />
-              <YAxis type="number" dataKey="y" tick={{ fontSize: 10 }} stroke="#a3a3a3" />
-              <Tooltip contentStyle={{ fontSize: 12, fontFamily: "inherit" }} />
-              <Scatter data={scatterPoints} fill="#111111" />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+              <XAxis type="number" dataKey="x" name="run" tick={AXIS_TICK} stroke="var(--chart-grid)" tickLine={false} axisLine={false} />
+              <YAxis type="number" dataKey="y" tick={AXIS_TICK} stroke="var(--chart-grid)" tickLine={false} axisLine={false} />
+              <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ strokeDasharray: "3 3" }} />
+              <Scatter data={scatterPoints} fill="var(--chart-brand)" />
             </ScatterChart>
           </ResponsiveContainer>
         </div>
@@ -292,19 +305,16 @@ export default function Evaluation() {
         title={`Run ${detail?.id ?? ""} · ${detail?.model ?? ""}`}
         onClose={() => setDetail(null)}
         footer={
-          <button
-            className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs"
-            onClick={() => setRawOpen((v) => !v)}
-          >
+          <Button size="sm" variant="secondary" uppercase onClick={() => setRawOpen((v) => !v)}>
             {rawOpen ? "HIDE METRIC DUMP" : "VIEW FULL METRIC DUMP"}
-          </button>
+          </Button>
         }
       >
         <div className="grid grid-cols-3 gap-2">
           {Object.entries(detail?.metrics ?? {}).map(([k, v]) => (
-            <div key={k} className="rounded-lg border border-neutral-200 p-2">
-              <div className="text-[10px] uppercase tracking-[0.14em] text-neutral-500">{k}</div>
-              <div className="mt-1 text-sm font-semibold tabular-nums">{fmtMetric(k, v)}</div>
+            <div key={k} className="rounded-xl border border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40 p-2.5">
+              <div className="text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{k}</div>
+              <div className="mt-1 text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">{fmtMetric(k, v)}</div>
             </div>
           ))}
         </div>
