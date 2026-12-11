@@ -135,10 +135,11 @@ def summary(branch: str = "main", session: Session = Depends(get_session)):
 @router.get("/scan")
 def scan(session: Session = Depends(get_session)):
     job_id = f"scan-{uuid.uuid4().hex[:8]}"
-    for adapter in ADAPTERS:
-        _persist_findings(session, adapter.run())
+    results = [adapter.run() for adapter in ADAPTERS]
+    for result in results:
+        _persist_findings(session, result)
     return {"jobId": job_id, "status": "completed",
-            "adapters": [{"tool": a.tool, "available": a.run().get("available", False)} for a in ADAPTERS]}
+            "adapters": [{"tool": r["tool"], "available": r.get("available", False)} for r in results]}
 
 
 @router.get("/adapters")
