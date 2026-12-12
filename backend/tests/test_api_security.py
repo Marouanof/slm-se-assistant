@@ -1,4 +1,4 @@
-"""Security routes: counts, safeguards, approvals, audit and the tool simulator."""
+"""Security routes: runtime threats, safeguards, approvals, audit, repo scan."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ def test_toggle_changes_behaviour(client):
 def test_counts_read_threat_table(client):
     counts = client.get("/api/security/counts").json()
     assert set(counts) >= {"blockedPrompts", "secretsFiltered", "toolViolations", "unsafeOutputs"}
+    assert all(isinstance(counts[k], int) for k in
+               ("blockedPrompts", "secretsFiltered", "toolViolations", "unsafeOutputs"))
 
 
 def test_check_input_flags_injection(client):
@@ -40,8 +42,34 @@ def test_audit_list(client):
     assert isinstance(client.get("/api/security/audit").json(), list)
 
 
-def test_approvals_filtering_and_deny(client):
-    created = client.post("/api/deploy/promote", json={"env": "canary", "version": "v7.7.7"}).json()
+def test_repository_scan_persists_real_findings(client, repo):
+    result = client.post("/api/security/scan", json={"repo": repo["fullName"]}).json()
+    assert result["status"] == "completed"
+    assert result["repo"] == repo["fullName"]
+    assert result["filesScanned"] >= 1
+    assert result["findings"] >= 1
+
+    findings = client.get(f"/api/security/findings?repo={repo['fullName']}").json()
+    assert findings
+    assert all(f["repo"] == repo["fullName"] for f in findings)
+    assert {f["severity"] for f in findings} & {"critical", "warning"}
+    # The committed AWS key in the fixture repo is detected with a location.
+    assert any("aws" in f["message"].lower() for f in findings)
+
+
+def test_scan_requires_repo(client):
+    assert client.post("/api/security/scan", json={"repo": ""}).status_code == 400
+
+
+def test_findings_require_repo(client):
+    assert client.get("/api/security/findings").status_code == 400
+
+
+def test_approvals_filtering_and_deny(client, repo):
+    created = client.post(
+        "/api/deploy/promote",
+        json={"env": "canary", "repo": repo["fullName"], "version": "v7.7.7"},
+    ).json()
     approval_id = created["approvalId"]
     denied = client.post(f"/api/security/approvals/{approval_id}/deny").json()
     assert denied["status"] == "denied"

@@ -1,136 +1,277 @@
-"""AI code review: the LLM-driven findings pipeline.
+"""AI code review over real repository data.
 
-`/api/analyze/stream` is what the Code Analysis screen opens on mount. The
-pipeline calls the (mock) inference server with the Code Review agent's system
-prompt, parses the completion into structured findings, persists them as
-`Finding` rows against the PR, and streams them one at a time so the UI shows the
-AI "thinking". `POST /api/analyze` runs the same pipeline and returns the batch.
-`POST /api/fixes/apply` applies a finding's patch in the sandbox and marks it
-applied.
+The pipeline fetches a real GitHub pull-request diff (or a real file at a ref),
+sends it to the configured Ollama model through the inference gateway, parses a
+strict JSON finding array, persists the findings, and streams them. Applying a
+finding posts a real GitHub PR review comment — it never pretends to write a
+branch that does not exist.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from functools import lru_cache
-from pathlib import Path
 
-from fastapi import APIRouter, Depends, Request
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
 from agents import code_review
 from agents.llm_client import LLMError, complete
+from api.common import github_error, repo_identity
+from config import settings
 from db.models import Finding, PullRequest, Repository
 from db.session import engine, get_session
-from security import audit, sandbox
+from integrations import github_app
+from integrations.github_app import GitHubNotConfigured
+from security import audit
 
 router = APIRouter(prefix="/api", tags=["analyze"])
 
-FIXTURES = Path(__file__).resolve().parent.parent / "integrations" / "fixtures"
+REVIEW_CATEGORIES = {"security", "bug", "style", "perf"}
+SEVERITIES = {"info", "warning", "critical"}
+MAX_CONTEXT_CHARS = 60_000
 
-DEFAULT_MODEL = "qwen-7b-lora"
-DEFAULT_PATH = "src/api/users.py"  # fallback when the model names no file
-
-_FENCE = re.compile(r"```[a-z0-9]*\n(.*?)```", re.DOTALL)
+_JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 _LOCATION = re.compile(r"([\w./-]+\.[A-Za-z0-9]+):(\d+)")
 _SEVERITY = re.compile(r"severity[:\s]+(critical|warning|info)", re.IGNORECASE)
-_BARE_SEVERITY = re.compile(r"\b(critical|warning|info)\b", re.IGNORECASE)
 _CATEGORY = re.compile(r"category[:\s]+(security|bug|style|perf)", re.IGNORECASE)
 
+_JSON_INSTRUCTION = (
+    "Return only a JSON array (no prose, no markdown fences). Each element must be "
+    '{"path": "<repo-relative file path>", "line": <integer>, "category": '
+    '"security|bug|style|perf", "severity": "info|warning|critical", '
+    '"message": "<one sentence>", "suggested_patch": "<replacement code or empty>"}. '
+    "Only reference files present in the supplied diff or file. Return [] when there "
+    "are no real findings."
+)
 
-@lru_cache(maxsize=1)
-def _fixture_files() -> dict[str, str]:
+
+def _diff_paths(diff: str) -> set[str]:
+    paths: set[str] = set()
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            paths.add(line[6:].strip())
+        elif line.startswith("diff --git "):
+            parts = line.split(" ")
+            if len(parts) >= 4 and parts[3].startswith("b/"):
+                paths.add(parts[3][2:])
+    return paths
+
+
+def _normalize_path(candidate: str, allowed: set[str], default: str) -> str:
+    cleaned = candidate.lstrip("./") if candidate else ""
+    if cleaned in allowed:
+        return cleaned
+    for path in allowed:
+        if path.endswith("/" + cleaned):
+            return path
+    return default
+
+
+def _extract_json(text: str) -> list[dict] | None:
+    candidate = text.strip()
+    fenced = _JSON_FENCE.search(candidate)
+    if fenced:
+        candidate = fenced.group(1).strip()
+    start = candidate.find("[")
+    end = candidate.rfind("]")
+    if start < 0 or end <= start:
+        return None
     try:
-        return json.loads((FIXTURES / "files.json").read_text())
-    except (OSError, ValueError):
-        return {}
+        parsed = json.loads(candidate[start : end + 1])
+    except ValueError:
+        return None
+    if isinstance(parsed, dict):
+        parsed = parsed.get("findings", [])
+    if not isinstance(parsed, list):
+        return None
+    return [item for item in parsed if isinstance(item, dict)]
 
 
-def _normalize_path(path: str) -> str:
-    """Map `api/users.py` onto the tree's `src/api/users.py` when it exists."""
-    files = _fixture_files()
-    if path in files:
-        return path
-    for key in files:
-        if key.endswith("/" + path.lstrip("./")):
-            return key
-    return path
+def _from_dicts(items: list[dict], allowed: set[str], default_path: str) -> list[dict]:
+    default = default_path or (next(iter(allowed), ""))
+    out: list[dict] = []
+    for item in items:
+        if not default:
+            continue
+        path = _normalize_path(str(item.get("path", "")), allowed, default)
+        try:
+            line = max(1, int(item.get("line", 1)))
+        except (TypeError, ValueError):
+            line = 1
+        severity = str(item.get("severity", "warning")).lower()
+        category = str(item.get("category", "bug")).lower()
+        message = str(item.get("message") or "").strip()
+        if not message:
+            continue
+        out.append(
+            {
+                "path": path,
+                "line": line,
+                "category": category if category in REVIEW_CATEGORIES else "bug",
+                "severity": severity if severity in SEVERITIES else "warning",
+                "message": message,
+                "suggested_patch": str(item.get("suggested_patch") or ""),
+            }
+        )
+    return out
 
 
-def _message(text: str) -> str:
-    for raw in text.splitlines():
-        stripped = raw.strip()
-        if _LOCATION.search(stripped):
-            parts = re.split(r"\s[—–-]{1,2}\s", stripped, maxsplit=1)
-            detail = parts[1] if len(parts) == 2 else stripped
-            return detail.strip().rstrip(":")
-    lines = text.strip().splitlines()
-    return lines[0].strip() if lines else "Review finding"
-
-
-def parse_findings(text: str) -> list[dict]:
-    """Turn the Code Review agent's prose into structured findings."""
-    blocks = [b.strip() for b in _FENCE.findall(text)]
+def _from_prose(text: str, allowed: set[str], default_path: str) -> list[dict]:
+    """Last-resort parse: one finding from prose, attributed only to a real path."""
+    if not allowed and not default_path:
+        return []
     loc = _LOCATION.search(text)
-    sev = _SEVERITY.search(text) or _BARE_SEVERITY.search(text)
+    path = _normalize_path(loc.group(1) if loc else "", allowed, default_path)
+    if not path:
+        return []
+    sev = _SEVERITY.search(text)
     cat = _CATEGORY.search(text)
+    message = next((ln.strip() for ln in text.splitlines() if ln.strip()), "Review finding")
+    fenced = _JSON_FENCE.search(text)
     return [
         {
-            "path": _normalize_path(loc.group(1)) if loc else DEFAULT_PATH,
+            "path": path,
             "line": int(loc.group(2)) if loc else 1,
-            "category": cat.group(1).lower() if cat else "security",
+            "category": cat.group(1).lower() if cat else "bug",
             "severity": sev.group(1).lower() if sev else "warning",
-            "message": _message(text),
-            "suggested_patch": blocks[-1] if blocks else "",
+            "message": message[:500],
+            "suggested_patch": fenced.group(1).strip() if fenced else "",
         }
     ]
 
 
-def _resolve_pr(session: Session, repo: str | None, pr_number: int | None) -> PullRequest | None:
-    if pr_number is None:
-        return None
-    stmt = select(PullRequest).where(PullRequest.number == pr_number)
-    if repo:
-        owner, _, name = repo.partition("/")
-        repo_row = session.exec(
-            select(Repository).where(Repository.owner == owner, Repository.name == name)
-        ).first()
-        if repo_row is not None:
-            stmt = stmt.where(PullRequest.repo_id == repo_row.id)
-    return session.exec(stmt).first()
+def parse_findings(
+    text: str,
+    allowed_paths: set[str] | None = None,
+    default_path: str = "",
+) -> list[dict]:
+    """Parse a model completion into structured findings without inventing paths."""
+    allowed = set(allowed_paths or set())
+    if default_path:
+        allowed.add(default_path)
+    structured = _extract_json(text)
+    if structured is not None:
+        return _from_dicts(structured, allowed, default_path)
+    return _from_prose(text, allowed, default_path)
+
+
+class ReviewContext(BaseModel):
+    repo: str
+    pr: int | None = None
+    file: str | None = None
+    ref: str | None = None
+    model: str = settings.default_model
+
+
+async def _load_context(body: ReviewContext) -> tuple[str, set[str], str]:
+    """Fetch the real diff/file; return (prompt context, allowed paths, default path)."""
+    if body.pr is not None:
+        diff = await github_app.get_pull_diff(body.repo, body.pr)
+        if not diff.strip():
+            raise HTTPException(
+                status_code=422,
+                detail={"error": {"code": "EMPTY_DIFF", "message": f"PR #{body.pr} has no diff"}},
+            )
+        paths = _diff_paths(diff)
+        default = next(iter(paths), "")
+        return (
+            f"Repository: {body.repo}\nPull request: #{body.pr}\n\nUnified diff:\n"
+            f"{diff[:MAX_CONTEXT_CHARS]}",
+            paths,
+            default,
+        )
+    if body.file:
+        content = await github_app.get_file(body.repo, body.file, ref=body.ref)
+        if content is None:
+            raise HTTPException(
+                status_code=404,
+                detail={"error": {"code": "FILE_NOT_FOUND", "message": body.file}},
+            )
+        return (
+            f"Repository: {body.repo}\nFile: {body.file}\n\nFile content:\n"
+            f"{content[:MAX_CONTEXT_CHARS]}",
+            {body.file},
+            body.file,
+        )
+    raise HTTPException(
+        status_code=400,
+        detail={"error": {"code": "REVIEW_TARGET_REQUIRED", "message": "pass pr or file"}},
+    )
+
+
+async def _review(body: ReviewContext, fail: str | None = None) -> tuple[dict, set[str], str]:
+    context, allowed, default_path = await _load_context(body)
+    result = await complete(
+        [
+            {"role": "system", "content": f"{code_review.SYSTEM_PROMPT}\n\n{_JSON_INSTRUCTION}"},
+            {"role": "user", "content": context},
+        ],
+        model=body.model,
+        fail=fail,
+    )
+    return result, allowed, default_path
 
 
 def _finding_out(row: Finding) -> dict:
     return {
         "id": str(row.id),
+        "repo": row.repo,
         "path": row.path,
         "line": row.line,
         "category": row.category,
         "severity": row.severity,
         "message": row.message,
         "suggested_patch": row.suggested_patch,
+        "status": row.status,
     }
 
 
+def _pr_row(session: Session, repo: str, pr_number: int | None) -> PullRequest | None:
+    if pr_number is None:
+        return None
+    owner, _, name = repo.partition("/")
+    repo_row = session.exec(
+        select(Repository).where(Repository.owner == owner, Repository.name == name)
+    ).first()
+    if repo_row is None:
+        return None
+    return session.exec(
+        select(PullRequest).where(
+            PullRequest.repo_id == repo_row.id, PullRequest.number == pr_number
+        )
+    ).first()
+
+
 def _persist(
-    session: Session, parsed: list[dict], repo: str | None, pr_number: int | None
+    session: Session,
+    parsed: list[dict],
+    repo: str,
+    pr_number: int | None,
+    default_path: str,
 ) -> list[dict]:
-    """Replace the PR's open findings with the freshly parsed ones."""
-    pr_row = _resolve_pr(session, repo, pr_number)
+    pr_row = _pr_row(session, repo, pr_number)
     pr_id = pr_row.id if pr_row else None
-    if pr_id is not None:
-        for old in session.exec(
-            select(Finding).where(Finding.pr_id == pr_id, Finding.status == "open")
-        ).all():
-            session.delete(old)
-        session.flush()
+
+    existing = session.exec(select(Finding).where(Finding.repo == repo)).all()
+    for old in existing:
+        if old.category not in REVIEW_CATEGORIES:
+            continue
+        if pr_id is not None and old.pr_id != pr_id:
+            continue
+        if pr_id is None and default_path and old.path != default_path:
+            continue
+        if old.status == "applied":
+            continue
+        session.delete(old)
+    session.flush()
 
     rows: list[Finding] = []
     for item in parsed:
-        row = Finding(pr_id=pr_id, **item)
+        row = Finding(pr_id=pr_id, repo=repo, **item)
         session.add(row)
         rows.append(row)
     session.commit()
@@ -139,36 +280,41 @@ def _persist(
     return [_finding_out(r) for r in rows]
 
 
-async def _review(
-    repo: str | None, pr_number: int | None, model: str, fail: str | None = None
-) -> dict:
-    return await complete(
-        [
-            {"role": "system", "content": code_review.SYSTEM_PROMPT},
-            {"role": "user", "content": f"Review the diff for repo={repo} pr={pr_number}."},
-        ],
-        model=model,
-        fail=fail,
-    )
-
-
 class AnalyzeBody(BaseModel):
-    repo: str | None = None
+    repo: str
     pr: int | None = None
-    model: str = DEFAULT_MODEL
+    file: str | None = None
+    ref: str | None = None
+    model: str = settings.default_model
+    fail: str | None = None
 
 
 class FixBody(BaseModel):
     finding_id: str
     target_file: str = ""
+    repo: str | None = None
 
 
 @router.post("/analyze")
 async def analyze(body: AnalyzeBody, session: Session = Depends(get_session)):
-    result = await _review(body.repo, body.pr, body.model)
-    findings = _persist(session, parse_findings(result["text"]), body.repo, body.pr)
-    usage = result["usage"]
+    require = ReviewContext(repo=body.repo, pr=body.pr, file=body.file, ref=body.ref, model=body.model)
+    try:
+        repo = repo_identity(session, body.repo)
+        result, allowed, default_path = await _review(require, body.fail)
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        raise github_error(exc) from exc
+    findings = _persist(
+        session,
+        parse_findings(result["text"], allowed, default_path),
+        repo,
+        body.pr,
+        default_path,
+    )
+    usage = result.get("usage", {}) or {}
     return {
+        "repo": repo,
         "findings": findings,
         "tokensUsed": int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0)),
         "latencyMs": int(usage.get("latency_ms", 0)),
@@ -177,26 +323,62 @@ async def analyze(body: AnalyzeBody, session: Session = Depends(get_session)):
 
 @router.get("/analyze/stream")
 async def analyze_stream(
-    request: Request, repo: str = "acme/backend", pr: int = 142, fail: str | None = None
+    request: Request,
+    repo: str = "",
+    pr: int | None = None,
+    file: str | None = None,
+    ref: str | None = None,
+    model: str = settings.default_model,
+    fail: str | None = None,
 ):
     async def gen():
-        yield {"data": json.dumps({"status": "reviewing"})}
+        if not repo or (pr is None and not file):
+            yield {
+                "data": json.dumps(
+                    {"error": {"code": "REVIEW_TARGET_REQUIRED", "message": "pass repo and pr or file"}}
+                )
+            }
+            yield {"data": "[DONE]"}
+            return
+        yield {"data": json.dumps({"status": "reviewing", "repo": repo, "pr": pr, "file": file})}
+        body = ReviewContext(repo=repo, pr=pr, file=file, ref=ref, model=model)
         try:
-            result = await _review(repo, pr, DEFAULT_MODEL, fail)
+            result, allowed, default_path = await _review(body, fail)
         except LLMError as exc:
             audit.log("llm_error", "code-review", "chat", {"code": exc.code})
             yield {"data": json.dumps({"error": exc.as_error()})}
             yield {"data": "[DONE]"}
             return
+        except (httpx.HTTPError, GitHubNotConfigured, HTTPException) as exc:
+            if isinstance(exc, HTTPException):
+                error = exc.detail.get("error", {"code": "REVIEW_FAILED", "message": str(exc.detail)})
+            else:
+                mapped = github_error(exc)
+                error = mapped.detail["error"]
+            yield {"data": json.dumps({"error": error})}
+            yield {"data": "[DONE]"}
+            return
         if await request.is_disconnected():
             return
         with Session(engine) as session:
-            findings = _persist(session, parse_findings(result["text"]), repo, pr)
+            try:
+                canonical = repo_identity(session, repo)
+                findings = _persist(
+                    session,
+                    parse_findings(result["text"], allowed, default_path),
+                    canonical,
+                    pr,
+                    default_path,
+                )
+            except Exception as exc:  # persistence failure is reported, not hidden
+                yield {"data": json.dumps({"error": {"code": "PERSIST_FAILED", "message": str(exc)}})}
+                yield {"data": "[DONE]"}
+                return
         for finding in findings:
             if await request.is_disconnected():
                 return
             yield {"data": json.dumps(finding)}
-        yield {"data": json.dumps({"done": True})}
+        yield {"data": json.dumps({"done": True, "count": len(findings)})}
         yield {"data": "[DONE]"}
 
     return EventSourceResponse(gen())
@@ -204,38 +386,56 @@ async def analyze_stream(
 
 @router.post("/fixes/apply")
 async def apply_fix(body: FixBody, session: Session = Depends(get_session)):
-    finding = session.get(Finding, int(body.finding_id)) if body.finding_id.isdigit() else None
+    if not body.finding_id.isdigit():
+        raise HTTPException(status_code=400, detail={"error": {"code": "BAD_FINDING_ID"}})
+    finding = session.get(Finding, int(body.finding_id))
     if finding is None:
-        finding = session.exec(
-            select(Finding).where(Finding.status == "open").order_by(Finding.id.desc())
-        ).first()
+        raise HTTPException(status_code=404, detail={"error": {"code": "FINDING_NOT_FOUND"}})
 
-    patch = finding.suggested_patch if finding else ""
-    target = body.target_file or (finding.path if finding else DEFAULT_PATH)
-    finding_id = finding.id if finding else None
-    pr_id = finding.pr_id if finding else None
+    repo = body.repo or finding.repo
+    if not repo:
+        raise HTTPException(status_code=400, detail={"error": {"code": "REPO_REQUIRED"}})
+    if finding.pr_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": {
+                    "code": "APPLY_REQUIRES_PR",
+                    "message": "This finding came from a file review; open a pull request to apply it.",
+                }
+            },
+        )
+    pr_row = session.get(PullRequest, finding.pr_id)
+    if pr_row is None:
+        raise HTTPException(status_code=404, detail={"error": {"code": "PR_NOT_FOUND"}})
 
-    result = await sandbox.apply_patch(target, patch)
+    patch = (finding.suggested_patch or "").strip()
+    message = finding.message.strip()
+    comment = f"**DevSLM AI review · {finding.severity}/{finding.category}**\n\n{message}"
+    if patch:
+        comment += f"\n\n```suggestion\n{patch}\n```"
+    try:
+        created = await github_app.create_pr_comment(
+            repo, pr_row.number, comment, path=finding.path, line=finding.line
+        )
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        raise github_error(exc) from exc
 
-    branch = "ai-review/pr-142"
-    if finding_id is not None:
-        # The `/api/analyze/stream` SSE handler may re-persist (delete then
-        # re-insert) the PR's open findings while we were in the sandbox, so the
-        # instance loaded above can be gone by now. Update by id in a fresh
-        # transaction — a no-op if the row was already replaced, instead of a
-        # StaleDataError on commit.
-        with Session(engine) as fresh:
-            row = fresh.get(Finding, finding_id)
-            if row is not None:
-                row.status = "applied"
-                fresh.add(row)
-                fresh.commit()
-        if pr_id:
-            with Session(engine) as fresh:
-                pr_row = fresh.get(PullRequest, pr_id)
-                if pr_row is not None:
-                    branch = f"ai-review/pr-{pr_row.number}"
-
-    audit.log("fix_applied", "code-review", "apply_patch",
-              {"finding": body.finding_id, "sha": result["sha"]})
-    return {"sha": result["sha"], "branch": branch, "preview": patch}
+    finding.status = "applied"
+    session.add(finding)
+    session.commit()
+    audit.log(
+        "fix_applied",
+        "code-review",
+        "post_pr_comment",
+        {"finding": finding.id, "repo": repo, "pr": pr_row.number, "comment": created.get("id")},
+    )
+    return {
+        "status": "commented",
+        "repo": repo,
+        "pr": pr_row.number,
+        "path": finding.path,
+        "line": finding.line,
+        "commentId": created.get("id"),
+        "url": created.get("html_url", ""),
+    }

@@ -1,11 +1,10 @@
-"""Evaluation routes.
+"""Evaluation harness over real repository files and the real model.
 
-`GET /runs` reads the JSON the model track writes (`models/evaluation-runs.json`).
-`POST /run` is the real harness: it asks the (mock) inference server to solve each
-dataset instance, executes whatever code the model returns inside the Docker
-sandbox, and writes a fresh run whose metrics are derived from that execution.
-Only the fixture numbers that genuinely require the teammate's labelled dataset
-(the semantic-quality and hardware metrics) are carried over from the prior run.
+Every metric is measured from model inference plus sandbox execution. Metrics
+that require a labelled dataset (bug precision/recall/F1, vulnerability
+detection, hallucination rate, hardware energy) are omitted rather than carried
+forward from a fixture. Ablations are omitted because no controlled experiment is
+run.
 """
 
 from __future__ import annotations
@@ -13,143 +12,184 @@ from __future__ import annotations
 import json
 import re
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
+from sqlmodel import Session, select
 
 from agents.llm_client import complete
+from api.common import github_error, repo_identity
+from api.tests import _repo_files
 from config import settings
+from db.models import EvaluationRun
+from db.session import get_session
+from integrations import github_app
+from integrations.github_app import GitHubNotConfigured
 from security import audit, sandbox
+from security.flags import get_flag
 
 router = APIRouter(prefix="/api/evaluation", tags=["evaluation"])
 
-MODELS_DIR = Path(settings.models_dir)
-
-METRIC_ORDER = [
-    "passAt10", "unitTestPassRate", "coverage", "bugPrecision", "bugRecall", "bugF1",
-    "vulnDetection", "compileSuccess", "hallucinationRate", "latencyMs", "ttftMs",
-    "tokensPerSec", "inputTokens", "outputTokens", "costPerTask", "vramGB", "energyWh",
-]
+FENCE_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL)
+TASKS = ["test-gen", "bug-detect", "refactor", "explain"]
 
 
-def _runs() -> list[dict]:
-    path = MODELS_DIR / "evaluation-runs.json"
-    if not path.exists():
-        fixtures = Path(__file__).resolve().parent.parent.parent / "mock-llm" / "fixtures" / "evaluation-runs.json"
-        return json.loads(fixtures.read_text())["runs"]
-    return json.loads(path.read_text())["runs"]
+def _public(row: EvaluationRun) -> dict:
+    try:
+        metrics = json.loads(row.metrics or "{}")
+    except ValueError:
+        metrics = {}
+    try:
+        ablations = json.loads(row.ablations or "{}")
+    except ValueError:
+        ablations = {}
+    return {
+        "id": row.id,
+        "repo": row.repo,
+        "model": row.model,
+        "dataset": row.dataset,
+        "metrics": metrics,
+        "ablations": ablations,
+        "createdAt": row.created_at.isoformat(),
+    }
 
 
 @router.get("/runs")
-def runs():
-    return {"runs": _runs()}
+def runs(session: Session = Depends(get_session)):
+    rows = session.exec(select(EvaluationRun).order_by(EvaluationRun.created_at.desc())).all()
+    return {"runs": [_public(row) for row in rows]}
 
 
 @router.get("/runs/{run_id}")
-def run_detail(run_id: str):
-    for r in _runs():
-        if r["id"] == run_id:
-            return r
-    raise HTTPException(status_code=404, detail={"error": {"code": "RUN_NOT_FOUND", "message": run_id}})
+def run_detail(run_id: str, session: Session = Depends(get_session)):
+    row = session.get(EvaluationRun, run_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail={"error": {"code": "RUN_NOT_FOUND", "message": run_id}})
+    return _public(row)
 
 
 def _sparkline(values: list[float]) -> str:
-    """Tiny inline SVG as a data URI so the exported .md renders a chart."""
-    if not values:
+    if len(values) < 2:
         return ""
     lo, hi = min(values), max(values)
     span = (hi - lo) or 1
     pts = " ".join(f"{i * 20},{40 - (v - lo) / span * 36:.1f}" for i, v in enumerate(values))
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{len(values) * 20}" height="40">'
-           f'<polyline fill="none" stroke="#10b981" stroke-width="2" points="{pts}"/></svg>')
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{len(values) * 20}" height="40">'
+        f'<polyline fill="none" stroke="#10b981" stroke-width="2" points="{pts}"/></svg>'
+    )
     import base64
 
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 
 @router.post("/export")
-def export():
-    runs_data = _runs()
-    latest = runs_data[0]
-    lines: list[str] = ["# DevSLM Evaluation Report", ""]
-    lines += [f"- Dataset: `{latest['dataset']}`", f"- Models: {len(runs_data)} runs", f"- Latest: `{latest['id']}` ({latest['model']})", ""]
+def export(session: Session = Depends(get_session)):
+    rows = session.exec(select(EvaluationRun).order_by(EvaluationRun.created_at.desc())).all()
+    lines = ["# DevSLM Evaluation Report", ""]
+    if not rows:
+        lines += ["No evaluation runs have been recorded yet.", ""]
+    else:
+        latest = _public(rows[0])
+        lines += [
+            f"- Runs: {len(rows)}",
+            f"- Latest: `{latest['id']}` ({latest['model']})",
+            f"- Repository: `{latest['repo'] or '—'}`",
+            "",
+        ]
+        values = [
+            _public(row)["metrics"].get("passAt10")
+            for row in reversed(rows)
+            if _public(row)["metrics"].get("passAt10") is not None
+        ]
+        chart = _sparkline([float(v) for v in values])
+        lines += ["## Pass@10 trend", ""]
+        lines.append(f"![pass@10]({chart})" if chart else "Not enough measured runs for a trend.")
+        lines.append("")
 
-    lines += ["## Pass@10 trend", "", f"![pass@10]({_sparkline([r['metrics']['passAt10'] for r in reversed(runs_data)])})", ""]
-
-    lines += ["## Ablation", "", "| Ablation | Before | After | Δ |", "| --- | ---: | ---: | ---: |"]
-    for name, a in latest["ablations"].items():
-        lines.append(f"| {name} | {a['before']} | {a['after']} | {a['deltaPct']}% |")
-    lines.append("")
-
-    cols = ["id", "model", "passAt10", "ttftMs", "tokensPerSec", "costPerTask"]
-    lines += ["## Metrics", "", "| " + " | ".join(cols) + " |", "| " + " | ".join("---" for _ in cols) + " |"]
-    for r in runs_data:
-        m = r["metrics"]
-        lines.append(f"| {r['id']} | {r['model']} | {m['passAt10']} | {m['ttftMs']} | {m['tokensPerSec']} | {m['costPerTask']} |")
-    lines.append("")
-
-    body = "\n".join(lines)
+        columns: list[str] = []
+        for row in rows:
+            for key in _public(row)["metrics"]:
+                if key not in columns:
+                    columns.append(key)
+        headers = ["id", "repo", "model", *columns]
+        lines += ["## Metrics", "", "| " + " | ".join(headers) + " |",
+                  "| " + " | ".join("---" for _ in headers) + " |"]
+        for row in rows:
+            data = _public(row)
+            cells = [data["id"], data["repo"], data["model"]]
+            cells += [str(data["metrics"].get(key, "—")) for key in columns]
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.append("")
+        lines += [
+            "_Metrics are measured from real model inference and sandbox execution. "
+            "Labelled-dataset metrics and ablations are intentionally omitted._",
+            "",
+        ]
     return Response(
-        content=body,
+        content="\n".join(lines),
         media_type="text/markdown",
         headers={"Content-Disposition": 'attachment; filename="devslm-evaluation-report.md"'},
     )
 
 
-# --------------------------------------------------------------------------------------
-# POST /run — the real evaluation harness
-# --------------------------------------------------------------------------------------
-
-# The benchmark's task mix (see models/benchmark.json).
-TASKS = ["code-gen", "completion", "bug-detect", "explain", "refactor", "test-gen"]
-
-# $ per 1K tokens — the fixture cost model behind costPerTask.
-PRICE_IN_PER_1K = 0.0004
-PRICE_OUT_PER_1K = 0.0016
-
-# Metrics that need the teammate's labelled dataset / hardware telemetry. The model
-# track owns these; the harness carries them forward from the prior run.
-CARRIED = [
-    "bugPrecision", "bugRecall", "bugF1", "vulnDetection", "hallucinationRate",
-    "vramGB", "energyWh",
-]
-
-FENCE_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL)
-
-
 class RunBody(BaseModel):
-    model: str = "qwen-7b-lora"
-    dataset: str = "swesmith-v1"
-    limit: int = 10
+    repo: str
+    model: str = settings.default_model
+    dataset: str = "repository"
+    limit: int = 4
+    path: str | None = None
+    ref: str | None = None
 
 
 def _extract_code(text: str) -> str | None:
     match = FENCE_RE.search(text)
-    if not match:
-        return None
-    return match.group(1).strip() or None
+    return match.group(1).strip() if match and match.group(1).strip() else None
 
 
-def _next_id(runs_data: list[dict]) -> str:
+def _next_id(session: Session) -> str:
+    rows = session.exec(select(EvaluationRun.id)).all()
     best = 0
-    for r in runs_data:
-        match = re.match(r"run-(\d+)$", r.get("id", ""))
+    for run_id in rows:
+        match = re.match(r"run-(\d+)$", run_id or "")
         if match:
             best = max(best, int(match.group(1)))
     return f"run-{best + 1:04d}"
 
 
-async def _run_instance(model: str, dataset: str, task: str, i: int) -> dict:
-    """Solve one dataset instance: call the model, execute its code in the sandbox."""
+async def _candidate_files(repo: str, path: str | None, ref: str | None) -> list[str]:
+    if path:
+        return [path]
+    if ref is None:
+        info = await github_app.get_repo(repo)
+        ref = info.get("default_branch") or "main"
+    tree = await github_app.get_tree(repo, ref, repo.split("/")[-1])
+    paths = [p for p in github_app.flatten_tree(tree) if p.endswith(".py")]
+    return paths[:20] or []
+
+
+async def _run_instance(repo: str, path: str, ref: str | None, model: str, task: str, i: int) -> dict:
+    try:
+        content = await github_app.get_file(repo, path, ref=ref)
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        raise github_error(exc) from exc
+    if content is None:
+        raise HTTPException(status_code=404, detail={"error": {"code": "FILE_NOT_FOUND", "message": path}})
+
     prompt = [
-        {"role": "system", "content": f"You are DevSLM solving a {task} task from {dataset}."},
-        {"role": "user", "content": (
-            f"Instance {i}: {task}. Produce the pytest tests (with assertions) and the "
-            "coverage they should reach for the target module."
-        )},
+        {
+            "role": "system",
+            "content": (
+                "You are DevSLM running a real repository task. Produce a complete pytest file "
+                "with assertions that imports the real module. Output only one fenced python block."
+            ),
+        },
+        {
+            "role": "user",
+            "content": f"Task: {task}\nRepository: {repo}\nFile: {path}\n\n```python\n{content[:20000]}\n```",
+        },
     ]
     started = time.perf_counter()
     result = await complete(prompt, model=model, temperature=0.2)
@@ -157,17 +197,25 @@ async def _run_instance(model: str, dataset: str, task: str, i: int) -> dict:
     usage = result.get("usage", {}) or {}
     code = _extract_code(result.get("text", ""))
 
-    run = {"passed": 0, "failed": 0, "coverage": 0.0, "runtimeMs": 0, "sandboxed": False}
+    execution = {"passed": 0, "failed": 0, "coverage": None, "runtimeMs": 0, "sandboxed": False}
     if code:
-        run = await sandbox.run_test_file(code, filename=f"eval_{task}_{i}.py")
+        files, target = await _repo_files(repo, path, ref)
+        runner = sandbox.run_test_file if get_flag("sandbox_execution") else sandbox.run_test_file_host
+        execution = await runner(code, filename=f"eval_{task}_{i}.py", files=files, target=target)
+        if execution.get("error") == "SANDBOX_UNAVAILABLE":
+            raise HTTPException(
+                status_code=503,
+                detail={"error": {"code": "SANDBOX_UNAVAILABLE", "message": execution.get("output", "")}},
+            )
 
     return {
+        "path": path,
         "compiled": code is not None,
-        "passed": int(run.get("passed", 0)),
-        "failed": int(run.get("failed", 0)),
-        "coverage": float(run.get("coverage", 0.0)),
-        "sandboxed": bool(run.get("sandboxed", False)),
-        "runtimeMs": int(run.get("runtimeMs", 0)),
+        "passed": int(execution.get("passed", 0)),
+        "failed": int(execution.get("failed", 0)),
+        "coverage": execution.get("coverage"),
+        "sandboxed": bool(execution.get("sandboxed", False)),
+        "runtimeMs": int(execution.get("runtimeMs", 0)),
         "llmMs": llm_ms,
         "tokensIn": int(usage.get("prompt_tokens", 0)),
         "tokensOut": int(usage.get("completion_tokens", 0)),
@@ -175,61 +223,61 @@ async def _run_instance(model: str, dataset: str, task: str, i: int) -> dict:
     }
 
 
-def _summarise(results: list[dict], base: dict) -> dict:
+def _summarise(results: list[dict]) -> dict:
     n = len(results) or 1
     passed = sum(r["passed"] for r in results)
     failed = sum(r["failed"] for r in results)
     compiled = [r for r in results if r["compiled"]]
+    measured = [r for r in compiled if r["coverage"] is not None]
     total_out = sum(r["tokensOut"] for r in results)
     total_gen_s = sum(max(r["llmMs"] - r["ttftMs"], 1) / 1000 for r in results)
-    cost = sum(
-        r["tokensIn"] / 1000 * PRICE_IN_PER_1K + r["tokensOut"] / 1000 * PRICE_OUT_PER_1K
-        for r in results
-    )
-
-    metrics = {
+    metrics: dict = {
         "passAt10": round(sum(1 for r in results if r["compiled"] and r["failed"] == 0 and r["passed"] > 0) / n, 4),
-        "unitTestPassRate": round(passed / (passed + failed), 4) if (passed + failed) else 0.0,
-        "coverage": round(sum(r["coverage"] for r in compiled) / len(compiled), 4) if compiled else 0.0,
+        "unitTestPassRate": round(passed / (passed + failed), 4) if (passed + failed) else None,
+        "coverage": round(sum(float(r["coverage"]) for r in measured) / len(measured), 4) if measured else None,
         "compileSuccess": round(len(compiled) / n, 4),
         "latencyMs": round(sum(r["runtimeMs"] + r["llmMs"] for r in results) / n),
         "ttftMs": round(sum(r["ttftMs"] for r in results) / n),
-        "tokensPerSec": round(total_out / total_gen_s, 1) if total_gen_s else 0.0,
+        "tokensPerSec": round(total_out / total_gen_s, 1) if total_gen_s else None,
         "inputTokens": sum(r["tokensIn"] for r in results),
         "outputTokens": total_out,
-        "costPerTask": round(cost / n, 4),
+        "sandboxed": all(r["sandboxed"] for r in compiled) if compiled else False,
     }
-    for key in CARRIED:
-        metrics[key] = base.get(key, 0.0)
     return metrics
 
 
 @router.post("/run")
-async def run(body: RunBody):
-    """Run the evaluation harness over the dataset and persist a fresh run."""
-    runs_data = _runs()
-    base_metrics = runs_data[0]["metrics"] if runs_data else {}
-    base_ablations = runs_data[0]["ablations"] if runs_data else {}
+async def run(body: RunBody, session: Session = Depends(get_session)):
+    repo = repo_identity(session, body.repo)
+    files = await _candidate_files(repo, body.path, body.ref)
+    if not files:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": {"code": "NO_PYTHON_FILES", "message": "repository has no Python files to evaluate"}},
+        )
 
-    limit = max(1, min(body.limit, 24))
-    results = [
-        await _run_instance(body.model, body.dataset, TASKS[i % len(TASKS)], i + 1)
-        for i in range(limit)
-    ]
+    limit = max(1, min(body.limit, 10))
+    results = []
+    for i in range(limit):
+        path = files[i % len(files)]
+        results.append(await _run_instance(repo, path, body.ref, body.model, TASKS[i % len(TASKS)], i + 1))
 
-    new_run = {
-        "id": _next_id(runs_data),
-        "model": body.model,
-        "dataset": body.dataset,
-        "metrics": _summarise(results, base_metrics),
-        "ablations": base_ablations,
-        "createdAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    }
-
-    payload = {"runs": [new_run, *runs_data][:20]}
-    (MODELS_DIR / "evaluation-runs.json").write_text(json.dumps(payload, indent=2))
-    executed = [r for r in results if r["compiled"]]
-    audit.log("evaluation_run", "eval-harness", "run_eval",
-              {"run": new_run["id"], "dataset": body.dataset, "instances": limit,
-               "sandboxed": bool(executed) and all(r["sandboxed"] for r in executed)})
-    return {"run": new_run, "instances": limit}
+    metrics = _summarise(results)
+    run_id = _next_id(session)
+    row = EvaluationRun(
+        id=run_id,
+        repo=repo,
+        model=body.model,
+        dataset=body.dataset,
+        metrics=json.dumps(metrics),
+        ablations="{}",
+    )
+    session.add(row)
+    session.commit()
+    audit.log(
+        "evaluation_run",
+        "eval-harness",
+        "run_eval",
+        {"run": run_id, "repo": repo, "instances": limit, "sandboxed": metrics["sandboxed"]},
+    )
+    return {"run": _public(row), "instances": limit, "results": results}

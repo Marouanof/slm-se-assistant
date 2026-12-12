@@ -1,7 +1,7 @@
 """LangGraph orchestration + the agent registry.
 
 The graph walks plan -> analyze -> code -> test -> review -> deploy -> monitor -> done.
-Each node is an async function that calls the (mock) inference server with that
+Each node is an async function that calls the live inference gateway with that
 agent's system prompt. `run_workflow` streams node transitions for the UI.
 """
 
@@ -80,6 +80,7 @@ _NODE_PROMPTS = {
 class WorkflowState(TypedDict, total=False):
     repo: str
     pr: int
+    context: str
     node: str
     log: list[str]
 
@@ -87,9 +88,12 @@ class WorkflowState(TypedDict, total=False):
 def _make_node(name: str):
     async def _node(state: WorkflowState) -> WorkflowState:
         system, user = _NODE_PROMPTS[name]
+        prompt = f"{user} (repo={state.get('repo')} pr={state.get('pr')})"
+        context = state.get("context") or ""
+        if context:
+            prompt += f"\n\nReal pull-request diff:\n{context}"
         result = await complete(
-            [{"role": "system", "content": system},
-             {"role": "user", "content": f"{user} (repo={state.get('repo')} pr={state.get('pr')})"}],
+            [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             temperature=0.2,
         )
         log = list(state.get("log", []))
@@ -110,10 +114,10 @@ def build_graph():
     return graph.compile()
 
 
-async def run_workflow(repo: str, pr: int) -> AsyncIterator[dict]:
+async def run_workflow(repo: str, pr: int, context: str = "") -> AsyncIterator[dict]:
     """Stream {node, log} transitions as the graph executes."""
     compiled = build_graph()
-    state: WorkflowState = {"repo": repo, "pr": pr, "node": "plan", "log": []}
+    state: WorkflowState = {"repo": repo, "pr": pr, "context": context, "node": "plan", "log": []}
     async for event in compiled.astream(state):
         # event is {node_name: state_delta}
         for node_name, delta in event.items():

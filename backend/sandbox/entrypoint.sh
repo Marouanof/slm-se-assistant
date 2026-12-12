@@ -1,17 +1,42 @@
 #!/bin/sh
-# Real sandbox entrypoint. The generated test file arrives on stdin, is written
-# to the tmpfs, then executed with pytest + coverage inside this locked-down
-# container. Nothing is fetched from the network.
+# Real sandbox entrypoint. The backend writes a JSON payload on stdin:
+#   {"test_file": "...", "test_code": "...", "files": {"path": "content"}, "target": "pkg.mod"}
+# The repository files are materialised under the tmpfs, then pytest + coverage
+# run inside this locked-down container. Nothing is fetched from the network.
 set -e
 
-cp /app/app.py /tmp/app.py
-cp /app/conftest.py /tmp/conftest.py
-cat > /tmp/test_generated.py
+cat > /tmp/devslm_payload.json
+
+python - <<'PY'
+import json
+import os
+
+payload = json.load(open("/tmp/devslm_payload.json"))
+for path, content in (payload.get("files") or {}).items():
+    dest = os.path.join("/tmp", path)
+    os.makedirs(os.path.dirname(dest) or "/tmp", exist_ok=True)
+    with open(dest, "w") as handle:
+        handle.write(content)
+test_file = payload.get("test_file", "test_generated.py")
+with open(os.path.join("/tmp", test_file), "w") as handle:
+    handle.write(payload.get("test_code", ""))
+with open("/tmp/devslm_target", "w") as handle:
+    handle.write(payload.get("target", "") or "")
+with open("/tmp/devslm_test_file", "w") as handle:
+    handle.write(test_file)
+PY
 
 cd /tmp
 export PYTHONDONTWRITEBYTECODE=1
 export COVERAGE_FILE=/tmp/.coverage
 export PYTHONPATH=/tmp
 
-exec python -m pytest -q -p no:cacheprovider \
-    --cov=app --cov-report=term-missing /tmp/test_generated.py
+TARGET="$(cat /tmp/devslm_target)"
+TEST_FILE="$(cat /tmp/devslm_test_file)"
+if [ -n "$TARGET" ]; then
+    COV="--cov=$TARGET"
+else
+    COV="--cov=."
+fi
+
+exec python -m pytest -q -p no:cacheprovider $COV --cov-report=term-missing "/tmp/$TEST_FILE"

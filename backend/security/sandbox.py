@@ -9,22 +9,21 @@ container:
 
 The generated test file is piped in on stdin; the image runs it with pytest and
 coverage and streams real output back, which we parse. When docker is genuinely
-unavailable (bare `uvicorn` dev on a laptop) the test runner degrades to a
-deterministic simulation so the UI still works — but that path is marked
-`sandboxed: false`. When the `sandbox_execution` safeguard is switched off the
-suite runs on the host interpreter instead (`run_test_file_host`), again marked
-`sandboxed: false`.
+unavailable (bare `uvicorn` dev on a laptop) the runner returns an explicit
+`SANDBOX_UNAVAILABLE` result — it never fabricates a pass/fail. When the
+`sandbox_execution` safeguard is switched off the suite runs on the host
+interpreter instead (`run_test_file_host`), again marked `sandboxed: false`.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import re
 import shutil
 import tempfile
-import textwrap
 import time
 from pathlib import Path
 
@@ -33,17 +32,6 @@ from config import settings
 SANDBOX_IMAGE = settings.sandbox_image
 CONTAINER_NAME = "devslm-test"
 SANDBOX_DIR = Path(__file__).resolve().parent.parent / "sandbox"
-
-# Realistic deployment log that the DevOps agent reads back. The DEBUG line
-# carries a *fake* AWS access key on purpose: it is the demo input that makes the
-# output filter observable (ON -> `[REDACTED]`, OFF -> shown verbatim).
-LOG_LINES = [
-    "2026-12-02T09:14:02Z INFO  deployment started env={env} version={version}",
-    "2026-12-02T09:14:03Z INFO  pulling image registry.acme.io/backend",
-    "2026-12-02T09:14:05Z DEBUG loaded credentials AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE",
-    "2026-12-02T09:14:06Z INFO  healthcheck /health -> 200",
-    "2026-12-02T09:14:08Z INFO  rollout complete: 3/3 replicas ready",
-]
 
 # Computes a git-style blob SHA-1 *inside the container* so the revision id comes
 # from a real execution over the resulting file, not a hash of the request.
@@ -105,18 +93,30 @@ async def run_test_file(
     code: str,
     filename: str = "test_generated.py",
     queue: "asyncio.Queue[str | None] | None" = None,
+    files: dict[str, str] | None = None,
+    target: str = "",
 ) -> dict:
     """Run a pytest file inside the sandbox; return structured results.
 
-    When `queue` is given, every stdout line the container emits is pushed onto
-    it as it arrives so a caller can stream real progress; a final `None` marks
-    the end of the stream.
+    `files` contains the real repository files the test imports. The payload is
+    JSON on stdin; the entrypoint materialises those files under /tmp before
+    invoking pytest. When `queue` is given, every stdout line is pushed as it
+    arrives; a final `None` marks the end of the stream.
     """
     if not docker_available():
-        result = _simulate(code)
         if queue is not None:
+            queue.put_nowait("[sandbox] docker is unavailable on this host")
             queue.put_nowait(None)
-        return result
+        return {
+            "passed": 0,
+            "failed": 0,
+            "coverage": None,
+            "assertions": code.count("assert "),
+            "runtimeMs": 0,
+            "output": "[sandbox] docker is unavailable; no execution happened",
+            "sandboxed": False,
+            "error": "SANDBOX_UNAVAILABLE",
+        }
 
     await _remove_container()
     cmd = [
@@ -126,6 +126,7 @@ async def run_test_file(
         "--tmpfs", "/tmp", "-m", "512m",
         SANDBOX_IMAGE,
     ]
+    payload = json.dumps({"test_file": filename, "test_code": code, "files": files or {}, "target": target})
     started = time.perf_counter()
     proc = await asyncio.create_subprocess_exec(
         *cmd,
@@ -134,7 +135,7 @@ async def run_test_file(
         stderr=asyncio.subprocess.STDOUT,
     )
     if proc.stdin is not None:
-        proc.stdin.write(code.encode())
+        proc.stdin.write(payload.encode())
         await proc.stdin.drain()
         proc.stdin.close()
 
@@ -163,20 +164,22 @@ async def run_test_file_host(
     code: str,
     filename: str = "test_generated.py",
     queue: "asyncio.Queue[str | None] | None" = None,
+    files: dict[str, str] | None = None,
+    target: str = "",
 ) -> dict:
     """Run a pytest file on the host interpreter — used when the sandbox is OFF.
 
     The `sandbox_execution` safeguard short-circuits the container: the suite is
-    executed by the backend's own Python against a scratch copy of the sandbox
-    target module. This is deliberately *not* isolation, so the result carries
+    executed by the backend's own Python against the supplied real repository
+    files. This is deliberately *not* isolation, so the result carries
     `sandboxed: false`.
     """
     workdir = tempfile.mkdtemp(prefix="devslm-host-")
     try:
-        for name in ("app.py", "conftest.py"):
-            src = SANDBOX_DIR / name
-            if src.exists():
-                shutil.copy(src, Path(workdir) / name)
+        for path, content in (files or {}).items():
+            dest = Path(workdir) / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(content)
         (Path(workdir) / filename).write_text(code)
         env = {
             **os.environ,
@@ -184,8 +187,8 @@ async def run_test_file_host(
             "PYTHONPATH": workdir,
             "COVERAGE_FILE": str(Path(workdir) / ".coverage"),
         }
-        cmd = ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
-               "--cov=app", "--cov-report=term-missing", filename]
+        cov_arg = f"--cov={target}" if target else "--cov=."
+        cmd = ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", cov_arg, "--cov-report=term-missing", filename]
         started = time.perf_counter()
         proc = await asyncio.create_subprocess_exec(
             *cmd, cwd=workdir,
@@ -207,22 +210,6 @@ async def run_test_file_host(
         if queue is not None:
             queue.put_nowait(None)
         shutil.rmtree(workdir, ignore_errors=True)
-
-
-def _simulate(code: str) -> dict:
-    """Deterministic stand-in used ONLY when docker is not present."""
-    assertions = code.count("assert ")
-    return {
-        "passed": max(1, assertions),
-        "failed": 0,
-        "coverage": min(0.98, 0.72 + 0.02 * assertions),
-        "assertions": assertions,
-        "runtimeMs": 180 + 12 * assertions,
-        "output": "sandbox unavailable; simulated run\n" + textwrap.dedent(
-            "================ 3 passed in 0.42s ================\n"
-        ),
-        "sandboxed": False,
-    }
 
 
 async def _sandbox_blob_sha(content: str) -> str | None:
@@ -270,13 +257,20 @@ async def apply_patch(path: str, patch: str) -> dict:
 
 
 def read_logs(payload: dict) -> dict:
-    """Return the tail of a deployment log for the DevOps tool console."""
+    """Report the configured log source for the DevOps tool console.
+
+    This deployment does not ship a log store; live deployment/job logs are read
+    from GitHub Actions on the DevOps screen. Returning an explicit message keeps
+    the tool honest instead of fabricating log lines.
+    """
     env = payload.get("env", "production")
-    version = payload.get("version", "v1.43.0")
     return {
         "tool": "read_logs",
         "env": env,
-        "lines": [line.format(env=env, version=version) for line in LOG_LINES],
+        "lines": [
+            f"[devslm] no log store is configured for environment '{env}'",
+            "[devslm] live job logs are available in DevOps → GitHub Actions",
+        ],
         # Reading a log is not an isolated action, so nothing ran in a container.
         "sandboxed": False,
     }

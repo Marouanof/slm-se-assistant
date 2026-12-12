@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Contract tests for the frozen app <-> mock-llm boundary (docs/contract.md).
+"""Contract tests for the frozen app <-> inference-gateway boundary (docs/contract.md).
 
-Runs against a live `mock-llm` (docker compose publishes it on :8001). Uses only
-the standard library so it runs anywhere `python`/`python3` does — no extra deps.
-Exits non-zero if any assertion fails, so it is safe to gate a commit on.
+Runs against a live inference-gateway (docker compose publishes it on :8002).
+Uses only the standard library so it runs anywhere `python`/`python3` does — no
+extra deps. Exits non-zero if any assertion fails, so it is safe to gate a commit on.
 
-    python3 scripts/contract_test.py
-    LLM_BASE_URL=http://localhost:8001 python3 scripts/contract_test.py
+    LLM_BASE_URL=http://localhost:8002 python3 scripts/contract_test.py
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = os.environ.get("LLM_BASE_URL", "http://localhost:8001").rstrip("/")
+BASE = os.environ.get("LLM_BASE_URL", "http://localhost:8002").rstrip("/")
 
 _checks = 0
 _failures: list[str] = []
@@ -92,22 +91,16 @@ def check_gpu() -> None:
     check("GET /v1/gpu/stats -> 200 with full telemetry shape", status == 200 and _has_keys(body, keys))
 
 
-def check_jobs() -> None:
-    status, body = _get_json("/v1/jobs")
-    check("GET /v1/jobs -> 200 {jobs:[...]}", status == 200 and _has_keys(body, ("jobs",)))
-    jobs = body.get("jobs", []) if isinstance(body, dict) else []
-    keys = ("id", "name", "baseModel", "method", "status", "progress", "config", "createdAt")
-    check("GET /v1/jobs -> job entries carry the documented fields",
-          bool(jobs) and all(_has_keys(j, keys) for j in jobs))
-
-    frames = _sse_frames("/v1/jobs/job-001/loss", max_frames=1, timeout=15.0)
-    check("GET /v1/jobs/:id/loss -> SSE {step,loss} frames", bool(frames) and _has_keys(frames[0], ("step", "loss")))
+def check_no_finetuning() -> None:
+    status, _ = _get_json("/v1/jobs")
+    check("GET /v1/jobs -> 404 (fine-tuning removed)", status == 404)
 
 
 def check_chat() -> None:
+    model = os.environ.get("DEFAULT_MODEL", "slm-qwen3-base:q4_k_m")
     frames = _sse_frames(
         "/v1/chat/completions",
-        {"model": "qwen-7b-lora", "messages": [{"role": "user", "content": "hello"}], "stream": True},
+        {"model": model, "messages": [{"role": "user", "content": "hello"}], "stream": True},
     )
     deltas = [f for f in frames if "choices" in f]
     usage = [f for f in frames if "usage" in f]
@@ -139,35 +132,17 @@ def check_errors() -> None:
           _has_keys(body, ("error",)) and "retryAfterMs" in body["error"])
 
 
-def check_static() -> None:
-    status, body = _get_json("/api/models/benchmark")
-    check("GET /api/models/benchmark -> run/dataset/tasks/models shape",
-          status == 200 and _has_keys(body, ("lastRun", "dataset", "tasks", "models")))
-    models = body.get("models", []) if isinstance(body, dict) else []
-    keys = ("name", "params", "code", "tests", "bugs", "latencyMs", "vramGB", "costPerTask", "best")
-    check("GET /api/models/benchmark -> model rows carry the documented metrics",
-          bool(models) and all(_has_keys(m, keys) for m in models))
-
-    status, body = _get_json("/api/evaluation/runs")
-    check("GET /api/evaluation/runs -> {runs:[...]}", status == 200 and _has_keys(body, ("runs",)))
-    runs = body.get("runs", []) if isinstance(body, dict) else []
-    check("GET /api/evaluation/runs -> run rows carry metrics/ablations/createdAt",
-          bool(runs) and all(_has_keys(r, ("id", "model", "dataset", "metrics", "ablations", "createdAt"))
-                             for r in runs))
-
-
 def main() -> int:
     print(f"== contract test against {BASE} (docs/contract.md) ==")
     try:
         check_models()
         check_gpu()
-        check_jobs()
+        check_no_finetuning()
         check_chat()
         check_errors()
-        check_static()
     except urllib.error.URLError as exc:
-        print(f"[FAIL] cannot reach mock-llm at {BASE}: {exc}")
-        print("\nECONTRACT: mock-llm is not running (start it with `make up`).")
+        print(f"[FAIL] cannot reach the inference gateway at {BASE}: {exc}")
+        print("\nECONTRACT: the gateway is not running (start it with `make up`).")
         return 1
 
     print(f"\n{_checks - len(_failures)}/{_checks} contract assertions passed")

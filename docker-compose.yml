@@ -15,21 +15,6 @@ services:
       timeout: 3s
       retries: 10
 
-  mock-llm:
-    build: ./mock-llm
-    environment:
-      MOCK_FAIL_RATE: "0.0"
-      MODELS_DIR: /app/models
-    volumes:
-      - ./models:/app/models
-    ports:
-      - "8001:8001"
-    healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8001/v1/models').status==200 else 1)\""]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   # Builds the sandbox image once, then exits. The backend drives it over the
   # mounted docker socket with `docker run --network=none ...`.
   sandbox-image:
@@ -38,12 +23,11 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command: ["echo sandbox image ready"]
 
-  # --- Real models (opt-in) ---------------------------------------------------
-  # `docker compose --profile models up`. Keeps the default stack light: Ollama
-  # + the gateway only start when the `models` profile is selected.
+  # --- Real models -----------------------------------------------------------
+  # Ollama serves the packaged GGUF tags; the gateway exposes the /v1 contract
+  # the backend consumes. Both start by default in production.
   ollama:
     image: ollama/ollama:latest
-    profiles: ["models"]
     volumes:
       - ollama:/root/.ollama
       # GGUF weights + Modelfiles live outside the repo (never committed).
@@ -59,14 +43,11 @@ services:
 
   inference-gateway:
     build: ./inference-gateway
-    profiles: ["models"]
     environment:
       OLLAMA_BASE_URL: http://ollama:11434
-      MODELS_DIR: /app/models
-      RAM_GUARD_GIB: ${RAM_GUARD_GIB:-3.0}
-      OLLAMA_NUM_THREAD: "2"
-    volumes:
-      - ./models:/app/models
+      RAM_GUARD_GIB: ${RAM_GUARD_GIB:-1.5}
+      OLLAMA_NUM_THREAD: ${OLLAMA_NUM_THREAD:-2}
+      ROUTING_DEFAULT_TAG: ${DEFAULT_MODEL:-slm-qwen3-base:q4_k_m}
     ports:
       - "8002:8001"
     depends_on:
@@ -75,24 +56,28 @@ services:
   backend:
     build: ./backend
     environment:
-      # Switch to the real models with LLM_BASE_URL=http://inference-gateway:8001
-      # in .env (requires the `models` profile). Default keeps the deterministic demo.
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://mock-llm:8001}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://inference-gateway:8001}
+      DEFAULT_MODEL: ${DEFAULT_MODEL:-slm-qwen3-base:q4_k_m}
       DATABASE_URL: postgresql+psycopg://devslm:devslm@postgres:5432/devslm
-      JWT_SECRET: dev-only-change-me
-      GITHUB_TOKEN: ${GITHUB_TOKEN:-mock}
-      MODELS_DIR: /app/models
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@devslm.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      DEPLOY_STAGING_URL: ${DEPLOY_STAGING_URL:-}
+      DEPLOY_CANARY_URL: ${DEPLOY_CANARY_URL:-}
+      DEPLOY_PRODUCTION_URL: ${DEPLOY_PRODUCTION_URL:-}
       SANDBOX_IMAGE: devslm-sandbox:latest
     volumes:
-      - ./models:/app/models
       - /var/run/docker.sock:/var/run/docker.sock
     ports:
       - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
-      mock-llm:
-        condition: service_healthy
+      inference-gateway:
+        condition: service_started
       sandbox-image:
         condition: service_completed_successfully
 
@@ -100,7 +85,6 @@ services:
     build: ./frontend
     environment:
       VITE_API_BASE_URL: http://localhost:8000
-      VITE_LLM_BASE_URL: http://localhost:8001
       AGENTS_POLL_MS: "10000"
       GPU_POLL_MS: "5000"
       THREATS_POLL_MS: "5000"

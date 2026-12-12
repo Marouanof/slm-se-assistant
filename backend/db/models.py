@@ -53,6 +53,7 @@ class PullRequest(SQLModel, table=True):
 class Finding(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     pr_id: Optional[int] = Field(default=None, foreign_key="pullrequest.id", index=True)
+    repo: str = ""  # owner/name the finding belongs to
     path: str
     line: int
     category: str
@@ -129,9 +130,11 @@ class LLMTrace(SQLModel, table=True):
 
 
 class WorkflowRun(SQLModel, table=True):
-    """A CI pipeline run. Written by the GitHub webhook and read by the DevOps screen."""
+    """A CI pipeline run. Written by the GitHub webhook / Actions sync and read by
+    the DevOps screen."""
 
-    id: str = Field(primary_key=True)  # e.g. "run-9021"
+    id: str = Field(primary_key=True)  # GitHub Actions run id
+    repo: str = ""  # owner/name
     name: str = "ci"
     branch: str = "main"
     sha: str = ""
@@ -146,7 +149,32 @@ class Environment(SQLModel, table=True):
     """A deployment environment. `url` is health-checked over HTTP on read."""
 
     name: str = Field(primary_key=True)  # staging | canary | production
-    version: str = "v1.0.0"
+    version: str = ""
     previous_version: str = ""
     url: str = ""
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+class GeneratedSuite(SQLModel, table=True):
+    """A model-generated test suite for one repository file."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    repo: str = Field(index=True)
+    path: str = Field(index=True)
+    type: str = "unit"
+    tests: str = "[]"  # JSON: [{"id","name","code"}]
+    last_result: str = "{}"  # JSON: last sandbox result (real execution only)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class EvaluationRun(SQLModel, table=True):
+    """A real evaluation harness run (model inference + sandbox execution)."""
+
+    id: str = Field(primary_key=True)
+    repo: str = Field(default="", index=True)
+    model: str
+    dataset: str = ""
+    metrics: str = "{}"  # JSON: measured metrics only
+    ablations: str = "{}"  # JSON: empty unless controlled experiments were run
+    created_at: datetime = Field(default_factory=utcnow)

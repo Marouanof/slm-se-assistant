@@ -1,56 +1,65 @@
-"""Model routes. Static benchmark/eval files are read from disk; jobs, GPU stats
-and model availability are proxied straight to the mock inference server.
+"""Model routes backed by the live inference gateway.
+
+`GET /api/models` lists the real tags the gateway reports plus the latest real
+evaluation run per model. Fine-tuning is intentionally absent: it is handled
+outside this application.
 """
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, Request
-from sse_starlette.sse import EventSourceResponse
+from fastapi import APIRouter, Depends, HTTPException
+from sqlmodel import Session, select
 
 from config import settings
+from db.models import EvaluationRun
+from db.session import get_session
 
 router = APIRouter(prefix="/api/models", tags=["models"])
 
-MODELS_DIR = Path(settings.models_dir)
+
+def _unavailable(exc: Exception) -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail={"error": {"code": "INFERENCE_UNAVAILABLE", "message": str(exc)}},
+    )
 
 
-def _read(name: str) -> dict:
-    path = MODELS_DIR / name
-    if not path.exists():
-        fixtures = Path(__file__).resolve().parent.parent.parent / "mock-llm" / "fixtures" / name
-        return json.loads(fixtures.read_text())
-    return json.loads(path.read_text())
+async def _proxy(path: str) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(f"{settings.llm_base_url}{path}")
+            resp.raise_for_status()
+            return resp.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise _unavailable(exc) from exc
 
 
-async def _proxy(path: str, method: str = "GET", json_body: dict | None = None):
-    async with httpx.AsyncClient(timeout=10) as client:
-        resp = await client.request(method, f"{settings.llm_base_url}{path}", json=json_body)
-        return resp.json()
+def _latest_evaluations(session: Session) -> dict[str, dict]:
+    rows = session.exec(select(EvaluationRun).order_by(EvaluationRun.created_at.desc())).all()
+    latest: dict[str, dict] = {}
+    for row in rows:
+        if row.model in latest:
+            continue
+        try:
+            metrics = json.loads(row.metrics or "{}")
+        except ValueError:
+            metrics = {}
+        latest[row.model] = {"runId": row.id, "repo": row.repo, "createdAt": row.created_at.isoformat(),
+                             "metrics": metrics}
+    return latest
 
 
-@router.get("/benchmark")
-def benchmark():
-    return _read("benchmark.json")
-
-
-@router.get("/jobs")
-async def jobs():
-    return await _proxy("/v1/jobs")
-
-
-@router.post("/jobs")
-async def create_job(request: Request):
-    body = await request.json()
-    return await _proxy("/v1/jobs", "POST", body)
-
-
-@router.get("/gpu")
-async def gpu():
-    return await _proxy("/v1/gpu/stats")
+@router.get("")
+async def models(session: Session = Depends(get_session)):
+    data = await _proxy("/v1/models")
+    return {
+        "models": data.get("models", []),
+        "default": settings.default_model,
+        "evaluations": _latest_evaluations(session),
+    }
 
 
 @router.get("/available")
@@ -58,15 +67,6 @@ async def available():
     return await _proxy("/v1/models")
 
 
-@router.get("/jobs/{job_id}/loss")
-async def job_loss(job_id: str):
-    async def gen():
-        url = f"{settings.llm_base_url}/v1/jobs/{job_id}/loss"
-        timeout = httpx.Timeout(connect=5.0, read=None, write=30.0, pool=5.0)
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            async with client.stream("GET", url) as resp:
-                async for line in resp.aiter_lines():
-                    if line.startswith("data:"):
-                        yield {"data": line[len("data:"):].strip()}
-
-    return EventSourceResponse(gen())
+@router.get("/gpu")
+async def gpu():
+    return await _proxy("/v1/gpu/stats")

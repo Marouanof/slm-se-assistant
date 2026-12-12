@@ -1,14 +1,17 @@
 # DevSLM
 
-An AI software engineering platform for small language models (SLM). This repo is
-the **course-project app**: real routing, real database, real security middleware,
-real LangGraph orchestration, real MCP server, real Docker sandbox. Only model
-inference is **mocked** (`mock-llm`), so the app runs with no GPU.
+An AI software engineering platform for small language models (SLM). Every screen
+operates on real data: the connected GitHub repository, real Ollama models behind
+the inference gateway, real Postgres state, real Docker-sandbox execution, and real
+GitHub Actions/deployment APIs. There is no demo/mock inference path.
+
+Fine-tuning is intentionally out of scope (handled externally, e.g. in Colab).
 
 ## Quickstart
 
 ```bash
 cp .env.example .env
+# set GITHUB_TOKEN (fine-grained PAT) and ADMIN_PASSWORD in .env
 docker compose up --build
 ```
 
@@ -18,53 +21,62 @@ Then open:
 | --- | --- |
 | Frontend | http://localhost:3000 |
 | Backend API | http://localhost:8000/api/health |
-| Mock inference | http://localhost:8001/v1/models |
+| Inference gateway | http://localhost:8002/v1/models |
+| Ollama | http://localhost:11434 |
 
-Seeded user: `alex@devslm.app` / `password`.
+The admin login is seeded from `ADMIN_EMAIL` / `ADMIN_PASSWORD` (there is no
+public sign-up). GitHub repositories are imported live with `GITHUB_TOKEN`.
 
-## The demo (5 minutes)
+## What each screen does
 
-1. **Dashboard** — KPIs from the DB, recent PRs, agent status, Pass@10 trend.
-2. Click a PR → **Code Analysis** with that PR preselected; AI findings stream in.
-3. **AI Agents** — chat with a specialist agent; tokens stream with a real TTFT delay.
-4. **Tests** — generate, run in the Docker sandbox, commit.
-5. **Models** — benchmark table, fine-tuning jobs, live loss curve, GPU polling.
-6. **Evaluation** — metrics, ablations, export a Markdown report.
-7. **DevOps** — pipeline steps + live logs; PROMOTE on production.
-8. **Security** — approve the pending promotion; the DevOps environment updates.
+1. **Dashboard** — real KPIs, recent PRs, agent status, evaluation trend, quality
+   snapshot. “Connect GitHub” syncs the authenticated user's live repositories.
+2. **Code Analysis** — PR review or single-file review. The real diff/file is sent
+   to the model; findings are parsed from strict JSON and persisted. “Apply” posts a
+   real GitHub PR review comment.
+3. **AI Agents** — chat with a specialist agent. The request carries the active repo
+   and the real contents of any file mentioned in the prompt; each run is recorded.
+4. **Tests** — generate tests from a real file, run them in the Docker sandbox
+   against real repo files, and commit the suite to a real GitHub branch.
+5. **Models** — the live model tags from the gateway, real GPU/CPU telemetry, and
+   metrics from real evaluation runs. No fine-tuning UI.
+6. **Evaluation** — runs a real model + sandbox harness and reports only measured
+   metrics. Labelled-dataset metrics and ablations are omitted.
+7. **DevOps** — live GitHub Actions runs/jobs/logs. Promote/rollback creates a real
+   GitHub deployment after approval, or returns an explicit integration error.
+8. **Security** — runtime threat feed/safeguards plus a real repository scan that
+   fetches repo files and persists secret/pattern findings.
 
 ## Architecture
 
 ```
 frontend (React 18 + Vite + Tailwind + TanStack Query + Zustand)
         │  REST + SSE
-backend  (FastAPI + SQLModel + LangGraph + httpx)  ──► mock-llm (FastAPI, /v1/*)
-        │                                                │
-        └──► postgres                                    └──► models/*.json
+backend  (FastAPI + SQLModel + LangGraph + httpx)
+        │                    │
+        ▼                    ▼
+   postgres          inference-gateway ──► ollama (real SLM tags)
+        │
+        └──► GitHub REST API (repos, PRs, files, Actions, deployments)
+        └──► Docker sandbox (real test execution)
 ```
 
-The boundary between `backend` and `mock-llm` is frozen in
-[docs/contract.md](docs/contract.md). When the real model track ships, only
-`mock-llm` is replaced.
+The frozen `/v1/*` inference contract lives in [docs/contract.md](docs/contract.md);
+the gateway implements it in front of Ollama.
 
 ## Layout
 
 ```
 devslm/
-├── docker-compose.yml     # frontend, backend, mock-llm, postgres
-├── Makefile               # make dev | mock-check | test | e2e | screenshots
+├── docker-compose.yml     # frontend, backend, ollama, inference-gateway, postgres
+├── Makefile               # make dev | test | gateway-check | e2e | screenshots
 ├── docs/contract.md       # the /v1/* contract (frozen)
 ├── frontend/              # React app, 8 screens
 ├── backend/               # FastAPI app (api, agents, security, mcp, llmops, db)
-├── mock-llm/              # mocked inference + fixtures
-└── models/                # benchmark.json, evaluation-runs.json (shared volume)
+└── inference-gateway/     # /v1/* contract + Ollama routing/telemetry
 ```
 
-## Screens
-
-Dashboard · Code Analysis · AI Agents · Tests · Models · Evaluation · DevOps · Security.
-
-### Screenshots
+## Screenshots
 
 Full-page screenshots of every screen live in
 [`docs/screenshots/`](docs/screenshots/). With the app running, regenerate them
@@ -81,10 +93,9 @@ make screenshots
 | ![Models](docs/screenshots/models.png) | ![Evaluation](docs/screenshots/evaluation.png) |
 | ![DevOps](docs/screenshots/devops.png) | ![Security](docs/screenshots/security.png) |
 
-## End-to-end demo
+## End-to-end run
 
-`make e2e` runs the 5-minute demo script (Playwright) against a running stack —
-the same path a reviewer clicks through by hand:
+`make e2e` runs the Playwright script against a running stack:
 
 ```bash
 docker compose up -d
@@ -96,15 +107,18 @@ make e2e
 All configuration is via environment variables — see [.env.example](.env.example).
 Notable knobs:
 
-- `LLM_BASE_URL` — where the backend finds inference (`http://mock-llm:8001`).
-- `MOCK_FAIL_RATE` — set `0.1` to have the mock randomly return errors for QA.
-- `GITHUB_TOKEN` — `mock` uses bundled fixtures; anything else hits the live API.
+- `LLM_BASE_URL` — where the backend finds inference (`http://inference-gateway:8001`).
+- `DEFAULT_MODEL` — default real tag (`slm-qwen3-base:q4_k_m`).
+- `GITHUB_TOKEN` — a real fine-grained PAT; required for every repository call.
+- `GITHUB_WEBHOOK_SECRET` — verifies inbound GitHub webhooks.
+- `DEPLOY_{STAGING,CANARY,PRODUCTION}_URL` — health-probe targets for environments.
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` — seeded admin login.
 
 ## Local development (no Docker)
 
 ```bash
-# mock-llm
-cd mock-llm && pip install -r requirements.txt && uvicorn main:app --port 8001
+# inference gateway + ollama (or point LLM_BASE_URL at a running gateway)
+cd inference-gateway && pip install -r requirements.txt && uvicorn main:app --port 8001
 
 # backend
 cd backend && pip install -r requirements.txt && uvicorn main:app --reload --port 8000
@@ -117,6 +131,5 @@ With `DATABASE_URL` unset the backend falls back to SQLite (`devslm.db`).
 
 ## Build phases
 
-Phase 1 (foundation: shell, mock contract, API skeleton, design system) is in
-place and runs end to end. Later phases deepen each screen — see the spec in
-`prompt.md`.
+The foundation (shell, `/v1/*` contract, API skeleton, design system) is in place
+and runs end to end. The production remediation is captured in `fix.md`.

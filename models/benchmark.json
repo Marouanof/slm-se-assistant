@@ -1,9 +1,0 @@
-{
-  "lastRun": "2026-12-03T00:08:28Z",
-  "dataset": "swesmith-v1",
-  "tasks": ["code-gen", "completion", "bug-detect", "explain", "refactor", "test-gen"],
-  "models": [
-    {"name": "Qwen2.5-Coder-3B", "params": "3B", "code": 74, "tests": 67, "bugs": 56, "latencyMs": 1574, "vramGB": 2.6, "costPerTask": 0.0003, "best": true},
-    {"name": "Qwen2.5-Coder-1.5B-SFT-v3", "params": "1.5B", "code": 98, "tests": 57, "bugs": 56, "latencyMs": 609, "vramGB": 1.2, "costPerTask": 0.0002, "best": false}
-  ]
-}

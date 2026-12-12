@@ -1,6 +1,8 @@
-"""Agent registry routes, the streaming chat proxy, and the analyze pipeline."""
+"""Agent registry routes, streaming chat with repo context, and analyze."""
 
 from __future__ import annotations
+
+import json
 
 
 # --- agents ------------------------------------------------------------------------------
@@ -28,7 +30,7 @@ def test_agent_tools_unknown_404(client):
 
 
 def test_agent_chat_streams_tokens(client, monkeypatch):
-    async def fake_stream(messages, model="m", temperature=0.2, max_tokens=2048, fail=None):
+    async def fake_stream(messages, model="m", fail=None, **kwargs):
         yield ("token", "hello ")
         yield ("token", "world")
         yield ("usage", {"prompt_tokens": 3, "completion_tokens": 2, "latency_ms": 10, "ttft_ms": 5})
@@ -52,18 +54,36 @@ def test_agent_chat_blocks_injection(client):
     assert "blocked" in body
 
 
+def test_agent_chat_includes_real_file_context(client, repo, monkeypatch):
+    captured: list[list[dict]] = []
+
+    async def fake_stream(messages, model="m", fail=None, **kwargs):
+        captured.append(messages)
+        yield ("token", "ok")
+        yield ("usage", {})
+
+    monkeypatch.setattr("api.agents.stream_chat", fake_stream)
+    client.post("/api/agents/code-review/chat", json={
+        "threadId": "ctx",
+        "repo": repo["fullName"],
+        "messages": [{"role": "user", "content": "explain src/app.py"}],
+    })
+    system = captured[0][0]["content"]
+    assert "Repository: octo/demo" in system
+    assert "def add(a, b):" in system
+
+
 def test_agent_chat_records_a_trace(client, monkeypatch):
     from sqlmodel import Session, select
 
     from db.models import LLMTrace
     from db.session import engine
 
-    async def fake_stream(messages, model="m", temperature=0.2, max_tokens=2048, fail=None):
+    async def fake_stream(messages, model="m", fail=None, **kwargs):
         yield ("token", "ok")
         yield ("usage", {"prompt_tokens": 1, "completion_tokens": 1})
 
     monkeypatch.setattr("api.agents.stream_chat", fake_stream)
-    before = 0
     with Session(engine) as session:
         before = len(session.exec(select(LLMTrace)).all())
     client.post("/api/agents/code-review/chat", json={
@@ -74,12 +94,15 @@ def test_agent_chat_records_a_trace(client, monkeypatch):
     assert after == before + 1
 
 
-def test_workflow_run_stream(client, monkeypatch):
+def test_workflow_run_stream(client, repo, monkeypatch):
     async def fake_complete(messages, **kwargs):
         return {"text": "ok", "usage": {}}
 
     monkeypatch.setattr("agents.graph.complete", fake_complete)
-    body = client.post("/api/agents/workflow/run", json={"repo": "acme/backend", "pr": 142}).text
+    body = client.post(
+        "/api/agents/workflow/run",
+        json={"repo": repo["fullName"], "pr": 1},
+    ).text
     assert "plan" in body
     assert "[DONE]" in body
 
@@ -87,67 +110,143 @@ def test_workflow_run_stream(client, monkeypatch):
 # --- analyze -----------------------------------------------------------------------------
 
 
-def test_parse_findings_structures_prose():
+def test_parse_findings_structures_json():
     from api.analyze import parse_findings
 
-    text = (
-        "1. src/api/users.py:42 — severity: critical category: security SQL injection\n"
-        "```python\nquery = 'parameterised'\n```"
-    )
-    findings = parse_findings(text)
+    text = json.dumps([{
+        "path": "src/app.py", "line": 2, "category": "security", "severity": "critical",
+        "message": "SQL injection", "suggested_patch": "query = 'parameterised'",
+    }])
+    findings = parse_findings(text, {"src/app.py"}, "src/app.py")
     assert findings[0]["severity"] == "critical"
     assert findings[0]["category"] == "security"
     assert findings[0]["suggested_patch"].startswith("query =")
 
 
-def test_parse_findings_defaults_when_vague():
+def test_parse_findings_prose_uses_real_path():
     from api.analyze import parse_findings
 
-    findings = parse_findings("Looks fine to me")
-    assert findings[0]["path"] == "src/api/users.py"
+    text = "1. src/app.py:42 — severity: warning category: bug bad thing\n```python\nx\n```"
+    findings = parse_findings(text, {"src/app.py"}, "src/app.py")
+    assert findings[0]["path"] == "src/app.py"
+    assert findings[0]["line"] == 42
     assert findings[0]["severity"] == "warning"
 
 
-def test_analyze_endpoint_persists_findings(client, monkeypatch):
+def test_parse_findings_never_invents_unknown_paths():
+    from api.analyze import parse_findings
+
+    text = json.dumps([{"path": "evil.py", "line": 1, "message": "bad"}])
+    findings = parse_findings(text, {"src/app.py"}, "src/app.py")
+    assert findings[0]["path"] == "src/app.py"
+    assert parse_findings(text, set(), "") == []
+
+
+def test_analyze_endpoint_persists_findings(client, repo, monkeypatch):
     async def fake_complete(messages, **kwargs):
-        return {"text": "1. src/api/users.py:10 — severity: warning category: bug bad thing\n```python\nx\n```",
-                "usage": {"prompt_tokens": 10, "completion_tokens": 5, "latency_ms": 20}}
+        return {
+            "text": json.dumps([{
+                "path": "src/app.py", "line": 2, "category": "bug", "severity": "warning",
+                "message": "bad thing", "suggested_patch": "return a - b",
+            }]),
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "latency_ms": 20},
+        }
 
     monkeypatch.setattr("api.analyze.complete", fake_complete)
-    data = client.post("/api/analyze", json={"repo": "acme/backend", "pr": 142}).json()
+    data = client.post("/api/analyze", json={"repo": repo["fullName"], "pr": 1}).json()
     assert data["findings"]
     assert data["tokensUsed"] == 15
+    assert data["findings"][0]["repo"] == repo["fullName"]
 
 
-def test_analyze_stream(client, monkeypatch):
+def test_analyze_file_mode_persists_findings(client, repo, monkeypatch):
     async def fake_complete(messages, **kwargs):
-        return {"text": "1. src/api/users.py:10 — severity: info category: style note\n```python\nx\n```",
-                "usage": {}}
+        return {
+            "text": json.dumps([{
+                "path": "src/app.py", "line": 1, "category": "style", "severity": "info",
+                "message": "docstring missing", "suggested_patch": "",
+            }]),
+            "usage": {},
+        }
 
     monkeypatch.setattr("api.analyze.complete", fake_complete)
-    body = client.get("/api/analyze/stream?repo=acme/backend&pr=142").text
+    data = client.post("/api/analyze", json={"repo": repo["fullName"], "file": "src/app.py"}).json()
+    assert data["findings"][0]["path"] == "src/app.py"
+
+
+def test_analyze_requires_pr_or_file(client, repo):
+    resp = client.post("/api/analyze", json={"repo": repo["fullName"]})
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["error"]["code"] == "REVIEW_TARGET_REQUIRED"
+
+
+def test_analyze_stream(client, repo, monkeypatch):
+    async def fake_complete(messages, **kwargs):
+        return {
+            "text": json.dumps([{
+                "path": "src/app.py", "line": 1, "category": "style", "severity": "info",
+                "message": "note", "suggested_patch": "",
+            }]),
+            "usage": {},
+        }
+
+    monkeypatch.setattr("api.analyze.complete", fake_complete)
+    body = client.get(f"/api/analyze/stream?repo={repo['fullName']}&pr=1").text
     assert "done" in body
     assert "[DONE]" in body
 
 
-def test_analyze_llm_error_is_rendered(client, monkeypatch):
+def test_analyze_llm_error_is_rendered(client, repo, monkeypatch):
     from agents.llm_client import LLMError
 
     async def boom(messages, **kwargs):
         raise LLMError("MODEL_OVERLOADED", "busy", 503, 3000)
 
     monkeypatch.setattr("api.analyze.complete", boom)
-    resp = client.post("/api/analyze", json={"repo": "acme/backend", "pr": 142})
+    resp = client.post("/api/analyze", json={"repo": repo["fullName"], "pr": 1})
     assert resp.status_code == 503
     assert resp.json()["error"]["code"] == "MODEL_OVERLOADED"
     assert resp.json()["error"]["retryAfterMs"] == 3000
 
 
-def test_apply_fix(client, monkeypatch):
-    async def fake_patch(path, patch):
-        return {"sha": "abc123", "path": path, "applied": True}
+def test_apply_fix_posts_real_pr_comment(client, repo, monkeypatch):
+    async def fake_complete(messages, **kwargs):
+        return {
+            "text": json.dumps([{
+                "path": "src/app.py", "line": 2, "category": "bug", "severity": "warning",
+                "message": "off by one", "suggested_patch": "return a + b",
+            }]),
+            "usage": {},
+        }
 
-    monkeypatch.setattr("security.sandbox.apply_patch", fake_patch)
-    data = client.post("/api/fixes/apply", json={"finding_id": "1"}).json()
-    assert data["sha"] == "abc123"
-    assert data["branch"].startswith("ai-review/pr-")
+    # Sync PR #1 so the finding is attributable to a stored pull request.
+    client.get(f"/api/repos/{repo['id']}/pulls")
+    monkeypatch.setattr("api.analyze.complete", fake_complete)
+    finding = client.post("/api/analyze", json={"repo": repo["fullName"], "pr": 1}).json()["findings"][0]
+
+    data = client.post(
+        "/api/fixes/apply",
+        json={"finding_id": finding["id"], "repo": repo["fullName"]},
+    ).json()
+    assert data["status"] == "commented"
+    assert data["pr"] == 1
+    assert data["commentId"] == 9001
+
+
+def test_apply_fix_rejects_file_review(client, repo):
+    from sqlmodel import Session
+
+    from db.models import Finding
+    from db.session import engine
+
+    with Session(engine) as session:
+        row = Finding(repo=repo["fullName"], path="src/app.py", line=1, category="bug",
+                      severity="warning", message="file-only")
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        finding_id = row.id
+
+    resp = client.post("/api/fixes/apply", json={"finding_id": str(finding_id)})
+    assert resp.status_code == 409
+    assert resp.json()["detail"]["error"]["code"] == "APPLY_REQUIRES_PR"

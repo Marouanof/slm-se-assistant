@@ -1,4 +1,4 @@
-"""Deployment routes: real HTTP health probes + the promote/approve chain."""
+"""Deployment routes: real health probes + the promote/approve chain."""
 
 from __future__ import annotations
 
@@ -7,18 +7,23 @@ import httpx
 from api.deploy import health_of
 
 
-def test_environments_probe_health(client, monkeypatch):
-    class FakeResponse:
-        status_code = 200
-
-    monkeypatch.setattr("api.deploy.httpx.get", lambda url, timeout=2: FakeResponse())
+def test_environments_are_configuration_rows(client):
     envs = client.get("/api/deploy/environments").json()["environments"]
     assert {e["name"] for e in envs} >= {"staging", "canary", "production"}
-    assert all(e["health"] == "healthy" for e in envs)
+    # URLs default to empty in tests, so health is honestly "unknown".
+    assert all(e["health"] == "unknown" for e in envs)
 
 
 def test_health_of_unknown_url():
     assert health_of("") == "unknown"
+
+
+def test_health_of_healthy(monkeypatch):
+    class FakeResponse:
+        status_code = 200
+
+    monkeypatch.setattr("api.deploy.httpx.get", lambda url, timeout=2: FakeResponse())
+    assert health_of("http://x") == "healthy"
 
 
 def test_health_of_unreachable(monkeypatch):
@@ -37,26 +42,51 @@ def test_health_of_degraded(monkeypatch):
     assert health_of("http://x") == "degraded"
 
 
-def test_promote_creates_pending_approval_then_updates_env(client):
-    resp = client.post("/api/deploy/promote", json={"env": "production", "version": "v9.9.9"})
+def test_promote_creates_pending_approval_then_deploys(client, repo):
+    resp = client.post(
+        "/api/deploy/promote",
+        json={"env": "production", "repo": repo["fullName"], "version": "v9.9.9"},
+    )
     assert resp.status_code == 200
     approval_id = resp.json()["approvalId"]
+    assert resp.json()["status"] == "pending"
 
     pending = client.get("/api/security/approvals?status=pending").json()
     assert any(a["id"] == approval_id for a in pending)
 
     approved = client.post(f"/api/security/approvals/{approval_id}/approve").json()
     assert approved["status"] == "approved"
+    assert approved["deployment"]["status"] == "deployed"
+    assert approved["deployment"]["deploymentId"] == 42
 
     envs = {e["name"]: e for e in client.get("/api/deploy/environments").json()["environments"]}
     assert envs["production"]["version"] == "v9.9.9"
 
 
-def test_rollback_swaps_versions(client):
-    resp = client.post("/api/deploy/rollback", json={"env": "staging"})
-    assert resp.json()["status"] == "rolled_back"
-
-
-def test_promote_unknown_environment_still_records_approval(client):
-    resp = client.post("/api/deploy/promote", json={"env": "ghost", "version": "v0.0.1"})
+def test_rollback_creates_pending_approval(client, repo):
+    resp = client.post("/api/deploy/rollback", json={"env": "staging", "repo": repo["fullName"]})
     assert resp.json()["status"] == "pending"
+    assert resp.json()["approvalId"]
+
+
+def test_denied_promotion_does_not_deploy(client, repo):
+    created = client.post(
+        "/api/deploy/promote",
+        json={"env": "canary", "repo": repo["fullName"], "version": "v0.0.1"},
+    ).json()
+    denied = client.post(f"/api/security/approvals/{created['approvalId']}/deny").json()
+    assert denied["status"] == "denied"
+    assert denied["deployment"] is None
+
+
+def test_promote_unknown_environment_still_records_approval(client, repo):
+    resp = client.post(
+        "/api/deploy/promote",
+        json={"env": "ghost", "repo": repo["fullName"], "version": "v0.0.1"},
+    )
+    assert resp.json()["status"] == "pending"
+
+
+def test_promote_requires_repo(client):
+    # `repo` is a required field; an explicit empty value is rejected by the route.
+    assert client.post("/api/deploy/promote", json={"env": "production", "repo": ""}).status_code == 400

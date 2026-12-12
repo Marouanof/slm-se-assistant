@@ -1,4 +1,4 @@
-"""SSE client for the (mock) inference server.
+"""SSE client for the inference gateway.
 
 This is the single place the backend talks to `LLM_BASE_URL`. Agent nodes, the
 chat proxy and the analyze pipeline all go through here so LLMOps tracing has one
@@ -63,7 +63,7 @@ def _error_from(status: int, body: bytes) -> LLMError:
 
 async def stream_chat(
     messages: list[dict],
-    model: str = "qwen-7b-lora",
+    model: str = settings.default_model,
     temperature: float = 0.2,
     max_tokens: int = 2048,
     fail: str | None = None,
@@ -95,7 +95,7 @@ async def stream_chat(
 
 async def complete(
     messages: list[dict],
-    model: str = "qwen-7b-lora",
+    model: str = settings.default_model,
     temperature: float = 0.2,
     max_tokens: int = 2048,
     fail: str | None = None,

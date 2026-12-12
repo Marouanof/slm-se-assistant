@@ -17,8 +17,9 @@ REPO_ROOT = BACKEND_ROOT.parent
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # Inference
-    llm_base_url: str = "http://localhost:8001"
+    # Inference (real models served by the inference gateway)
+    llm_base_url: str = "http://localhost:8002"
+    default_model: str = "slm-qwen3-base:q4_k_m"
 
     # Database
     database_url: str = "sqlite:///./devslm.db"
@@ -26,9 +27,17 @@ class Settings(BaseSettings):
     # Auth
     jwt_secret: str = "dev-only-change-me"
     jwt_expire_minutes: int = 1440
+    admin_email: str = "admin@devslm.local"
+    admin_password: str = "change-me"
 
-    # GitHub
-    github_token: str = "mock"
+    # GitHub (a real token is required in production)
+    github_token: str = ""
+    github_webhook_secret: str = ""
+
+    # Deployment environment health URLs (empty -> "unknown", never faked)
+    deploy_staging_url: str = ""
+    deploy_canary_url: str = ""
+    deploy_production_url: str = ""
 
     # Security safeguard defaults (mirrored into the Setting table on startup)
     input_validation: bool = True
@@ -38,14 +47,12 @@ class Settings(BaseSettings):
     human_in_loop: bool = True
     audit_logging: bool = True
 
-    models_dir: str = str(REPO_ROOT / "models")
-
     # Sandbox
     sandbox_image: str = "devslm-sandbox:latest"
 
     @property
-    def github_mock(self) -> bool:
-        return self.github_token.lower() in ("", "mock")
+    def github_configured(self) -> bool:
+        return bool(self.github_token)
 
 
 settings = Settings()

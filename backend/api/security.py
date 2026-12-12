@@ -1,18 +1,26 @@
-"""Security routes: counts, threat feed, safeguard toggles, approvals, audit."""
+"""Security routes: real threat counts/feed, safeguard toggles, approvals,
+audit, and a repository security scan over real GitHub file contents.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session, func, select
 from sse_starlette.sse import EventSourceResponse
 
-from db.models import Approval, AuditLog, ThreatEvent
+from api.common import github_error, repo_identity
+from api.deploy import execute_approval, parse_payload
+from api.quality import PythonStaticAdapter, SecretPatternAdapter
+from db.models import Approval, AuditLog, Finding, ThreatEvent
 from db.session import engine, get_session
-from api.deploy import apply_promotion
+from integrations import github_app
+from integrations.github_app import GitHubNotConfigured
 from security import approval as approval_mod, audit
 from security import input_filter
 from security.flags import FLAG_NAMES, all_flags, set_flag
@@ -20,12 +28,10 @@ from security.pipeline import secure_tool_call
 
 router = APIRouter(prefix="/api/security", tags=["security"])
 
-_COUNT_MAP = {
-    "blocked": "input_blocked",
-    "secrets": "output_redacted",
-    "violations": "tool_blocked",
-    "unsafe": "output_redacted",
-}
+SCAN_CATEGORY = "security-scan"
+SCAN_TOOLS = [PythonStaticAdapter(), SecretPatternAdapter()]
+MAX_SCAN_FILES = 60
+MAX_SCAN_CHARS = 60_000
 
 
 @router.get("/counts")
@@ -51,12 +57,8 @@ def _threat_public(t: ThreatEvent) -> dict:
 
 @router.get("/threats")
 async def threats(request: Request):
-    """Live threat feed. Streams existing rows, then polls the DB for new ones.
+    """Live threat feed: real events written by the security pipeline."""
 
-    Every event written by the security pipeline (input filter, output filter,
-    tool allowlist) lands in the ThreatEvent table, so this feed is a real
-    tail of that table rather than any synthetic event.
-    """
     def fetch(after_id: int) -> list[ThreatEvent]:
         with Session(engine) as session:
             return list(
@@ -117,29 +119,28 @@ def approvals(status: str = "pending", session: Session = Depends(get_session)):
     ]
 
 
-def _resolve(approval_id: int, status: str, session: Session):
-    row = approval_mod.resolve(approval_id, status)
+async def _resolve(approval_id: int, status: str, session: Session):
+    row = session.get(Approval, approval_id)
     if row is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "APPROVAL_NOT_FOUND"}})
-    audit.log(f"approval_{status}", row.agent_id, row.tool_name, {"approval": row.id})
-    # Demo thread: approving a deploy updates the DevOps environment version.
+    deployment = None
     if status == "approved" and row.tool_name == "deploy":
-        try:
-            payload = json.loads(row.payload)
-            apply_promotion(session, payload.get("env", "production"), payload.get("version", "v1.42.0"))
-        except json.JSONDecodeError:
-            pass
-    return {"id": row.id, "status": row.status}
+        payload = parse_payload(row.payload)
+        if payload.get("repo"):
+            deployment = await execute_approval(payload)
+    resolved = approval_mod.resolve(approval_id, status)
+    audit.log(f"approval_{status}", row.agent_id, row.tool_name, {"approval": row.id})
+    return {"id": resolved.id, "status": resolved.status, "deployment": deployment}
 
 
 @router.post("/approvals/{approval_id}/approve")
-def approve(approval_id: int, session: Session = Depends(get_session)):
-    return _resolve(approval_id, "approved", session)
+async def approve(approval_id: int, session: Session = Depends(get_session)):
+    return await _resolve(approval_id, "approved", session)
 
 
 @router.post("/approvals/{approval_id}/deny")
-def deny(approval_id: int, session: Session = Depends(get_session)):
-    return _resolve(approval_id, "denied", session)
+async def deny(approval_id: int, session: Session = Depends(get_session)):
+    return await _resolve(approval_id, "denied", session)
 
 
 @router.get("/audit")
@@ -150,6 +151,84 @@ def audit_log(limit: int = 100, session: Session = Depends(get_session)):
          "detail": a.detail, "userId": a.user_id, "createdAt": a.created_at.isoformat()}
         for a in rows
     ]
+
+
+def _finding_public(f: Finding) -> dict:
+    return {"id": f.id, "repo": f.repo, "path": f.path, "line": f.line, "severity": f.severity,
+            "message": f.message, "category": f.category, "status": f.status}
+
+
+class ScanBody(BaseModel):
+    repo: str
+    path: str | None = None
+    ref: str | None = None
+
+
+@router.post("/scan")
+async def scan(body: ScanBody, session: Session = Depends(get_session)):
+    repo = repo_identity(session, body.repo)
+    try:
+        if body.path:
+            files = {body.path: await github_app.get_file(repo, body.path, ref=body.ref) or ""}
+        else:
+            info = await github_app.get_repo(repo)
+            ref = body.ref or info.get("default_branch") or "main"
+            tree = await github_app.get_tree(repo, ref, repo.split("/")[-1])
+            paths = [p for p in github_app.flatten_tree(tree) if github_app.is_text_path(p)]
+            files = {}
+            for path in paths[:MAX_SCAN_FILES]:
+                content = await github_app.get_file(repo, path, ref=ref)
+                if content is not None:
+                    files[path] = content[:MAX_SCAN_CHARS]
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        raise github_error(exc) from exc
+
+    issues: list[dict] = []
+    for path, content in files.items():
+        for adapter in SCAN_TOOLS:
+            for issue in adapter.run(path, content).get("issues", []):
+                if adapter.tool == "python-static" and issue.get("severity") == "info":
+                    continue
+                issues.append({**issue, "rule": f"{adapter.tool}/{issue.get('rule', '')}"})
+
+    for old in session.exec(
+        select(Finding).where(Finding.repo == repo, Finding.category == SCAN_CATEGORY)
+    ).all():
+        session.delete(old)
+    for issue in issues:
+        session.add(
+            Finding(
+                pr_id=None,
+                repo=repo,
+                path=issue.get("path", ""),
+                line=int(issue.get("line", 0)),
+                category=SCAN_CATEGORY,
+                severity=issue.get("severity", "info"),
+                message=f"{issue.get('rule')}: {issue.get('message', '')}",
+            )
+        )
+    session.commit()
+    audit.log("security_scan", "security", "scan_repository",
+              {"repo": repo, "files": len(files), "findings": len(issues)})
+    return {
+        "jobId": f"sec-{uuid.uuid4().hex[:8]}",
+        "status": "completed",
+        "repo": repo,
+        "filesScanned": len(files),
+        "findings": len(issues),
+    }
+
+
+@router.get("/findings")
+def findings(repo: str = "", session: Session = Depends(get_session)):
+    if not repo:
+        raise HTTPException(status_code=400, detail={"error": {"code": "REPO_REQUIRED"}})
+    rows = session.exec(
+        select(Finding)
+        .where(Finding.repo == repo, Finding.category == SCAN_CATEGORY)
+        .order_by(Finding.severity.desc(), Finding.path, Finding.line)
+    ).all()
+    return [_finding_public(row) for row in rows]
 
 
 class CheckInputBody(BaseModel):
@@ -173,10 +252,8 @@ class ToolTriggerBody(BaseModel):
 async def simulate_tool(body: ToolTriggerBody):
     """Run a tool call through the whole middleware pipeline.
 
-    This is what makes the safeguard toggles observable: with Human-in-the-loop
-    on, a destructive tool returns APPROVAL_REQUIRED (409) and leaves a pending
-    approval; with it off, the tool executes in the sandbox and returns its
-    result.
+    With Human-in-the-loop on, a destructive tool returns APPROVAL_REQUIRED (409)
+    and leaves a pending approval; with it off the tool executes in the sandbox.
     """
     result = await secure_tool_call(body.agent_id, body.tool, body.payload, wait_timeout=0)
     return {"status": "executed", "tool": body.tool, "result": result}

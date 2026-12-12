@@ -7,6 +7,7 @@ import hashlib
 import os
 
 from api.auth import _verify_pbkdf2, hash_password, verify_password
+from config import settings
 
 
 def test_hash_password_is_bcrypt():
@@ -30,19 +31,25 @@ def test_verify_password_rejects_bad_format():
 
 
 def test_login_returns_jwt(client):
-    resp = client.post("/api/auth/login", json={"email": "alex@devslm.app", "password": "password"})
+    resp = client.post(
+        "/api/auth/login",
+        json={"email": settings.admin_email, "password": settings.admin_password},
+    )
     assert resp.status_code == 200
     assert resp.json()["token"]
-    assert resp.json()["user"]["email"] == "alex@devslm.app"
+    assert resp.json()["user"]["email"] == settings.admin_email
 
 
 def test_login_rejects_wrong_password(client):
-    resp = client.post("/api/auth/login", json={"email": "alex@devslm.app", "password": "wrong"})
+    resp = client.post(
+        "/api/auth/login",
+        json={"email": settings.admin_email, "password": "wrong"},
+    )
     assert resp.status_code == 401
 
 
 def test_login_rejects_unknown_user(client):
-    resp = client.post("/api/auth/login", json={"email": "nobody@devslm.app", "password": "x"})
+    resp = client.post("/api/auth/login", json={"email": "nobody@test.local", "password": "x"})
     assert resp.status_code == 401
 
 
@@ -53,7 +60,7 @@ def test_me_requires_token(client):
 def test_me_returns_user_with_token(client, auth_headers):
     resp = client.get("/api/auth/me", headers=auth_headers)
     assert resp.status_code == 200
-    assert resp.json()["email"] == "alex@devslm.app"
+    assert resp.json()["email"] == settings.admin_email
 
 
 def test_me_rejects_invalid_token(client):

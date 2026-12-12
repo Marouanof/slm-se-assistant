@@ -10,7 +10,7 @@
 #   MODELS_ARCHIVE=/path/to/archive scripts/models_setup.sh
 #
 # A host `ollama` install is used when present; otherwise the command runs inside
-# the compose `ollama` service (start it with `make models-up`).
+# the compose `ollama` service (start it with `docker compose up -d ollama`).
 set -euo pipefail
 
 ARCHIVE="${MODELS_ARCHIVE:-/home/ibrahim/Desktop/models/archive}"
@@ -33,7 +33,7 @@ ollama_run() {
   if command -v ollama >/dev/null 2>&1; then
     (cd "$ARCHIVE" && ollama "$@")
   else
-    (cd "$REPO_ROOT" && docker compose --profile models exec -T -w /weights ollama ollama "$@")
+    (cd "$REPO_ROOT" && docker compose exec -T -w /weights ollama ollama "$@")
   fi
 }
 

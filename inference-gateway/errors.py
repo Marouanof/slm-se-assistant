@@ -26,7 +26,7 @@ class LLMError(RuntimeError):
         return {"error": error}
 
 
-# `?fail=<CODE>` hook (mirrors mock-llm) so scripts/contract_test.py can exercise
+# `?fail=<CODE>` hook so scripts/contract_test.py can exercise
 # every code deterministically. (status, message, retryAfterMs)
 FAIL_CODES: dict[str, tuple[int, str, int | None]] = {
     "MODEL_OVERLOADED": (503, "Queue depth 42", 3000),

@@ -1,9 +1,4 @@
-"""Repository, tree, file and pull-request routes.
-
-In mock-token mode the repo and PR lists come from seeded DB rows; with a real
-token they are synced from GitHub. Tree / file contents / diff go through the
-GitHub App integration, which returns fixtures or calls the live REST API.
-"""
+"""Repository, tree, file and pull-request routes backed by live GitHub."""
 
 from __future__ import annotations
 
@@ -23,14 +18,33 @@ router = APIRouter(prefix="/api/repos", tags=["repos"])
 
 
 def _github_error(exc: httpx.HTTPStatusError) -> HTTPException:
+    detail = f"GitHub request failed ({exc.response.status_code})"
+    try:
+        message = exc.response.json().get("message")
+        if message:
+            detail = f"{detail}: {message}"
+    except ValueError:
+        pass
+    return HTTPException(status_code=502, detail={"error": {"code": "GITHUB_ERROR", "message": detail}})
+
+
+def _unavailable(exc: Exception) -> HTTPException:
     return HTTPException(
-        status_code=502,
-        detail={"error": {"code": "GITHUB_ERROR", "message": f"GitHub request failed ({exc.response.status_code})"}},
+        status_code=503,
+        detail={"error": {"code": "GITHUB_NOT_CONFIGURED", "message": str(exc)}},
     )
 
 
+def _severity_from_labels(labels: list[dict] | None) -> str:
+    names = " ".join((label.get("name") or "").lower() for label in (labels or []))
+    if any(word in names for word in ("security", "critical", "vulnerability")):
+        return "critical"
+    if any(word in names for word in ("bug", "fix", "regression")):
+        return "warning"
+    return "info"
+
+
 def _repo_payload(r: Repository, private: bool = False) -> dict:
-    """GitHub REST shape plus the UI-friendly aliases the screens use."""
     return {
         "id": r.id,
         "name": r.name,
@@ -45,13 +59,27 @@ def _repo_payload(r: Repository, private: bool = False) -> dict:
     }
 
 
+def get_repo_row(session: Session, full_name: str) -> Repository | None:
+    owner, _, name = full_name.partition("/")
+    if not owner or not name:
+        return None
+    return session.exec(
+        select(Repository).where(Repository.owner == owner, Repository.name == name)
+    ).first()
+
+
 async def _sync_live_repos(session: Session) -> list[tuple[Repository, bool]]:
+    if not settings.github_configured:
+        raise _unavailable(github_app.GitHubNotConfigured("GITHUB_TOKEN is not configured"))
     try:
         live = await github_app.list_repos()
+    except github_app.GitHubNotConfigured as exc:
+        raise _unavailable(exc) from exc
     except httpx.HTTPStatusError as exc:
         raise _github_error(exc) from exc
 
-    rows = []
+    rows: list[tuple[Repository, bool]] = []
+    seen: set[int] = set()
     for item in live:
         full_name = item.get("full_name", "")
         if "/" not in full_name:
@@ -61,15 +89,13 @@ async def _sync_live_repos(session: Session) -> list[tuple[Repository, bool]]:
             select(Repository).where(Repository.owner == owner, Repository.name == name)
         ).first()
         if row is None:
-            row = Repository(
-                owner=owner,
-                name=name,
-                default_branch=item.get("default_branch") or "main",
-            )
+            row = Repository(owner=owner, name=name, default_branch=item.get("default_branch") or "main")
             session.add(row)
+            session.flush()
         else:
             row.default_branch = item.get("default_branch") or row.default_branch
         rows.append((row, bool(item.get("private"))))
+        seen.add(row.id)
     session.commit()
     for row, _ in rows:
         session.refresh(row)
@@ -78,46 +104,42 @@ async def _sync_live_repos(session: Session) -> list[tuple[Repository, bool]]:
 
 @router.get("")
 async def list_repos(session: Session = Depends(get_session)):
-    """Repos in the GitHub REST shape (`full_name`, `owner.login`, `default_branch`).
-
-    In mock-token mode this reads the seeded DB rows; with a real token it reads
-    the authenticated user's repos from GitHub and syncs them into the DB so the
-    tree/file/PR routes keep working by `repo_id`.
-    """
-    if settings.github_mock:
-        return [_repo_payload(r) for r in session.exec(select(Repository)).all()]
+    """Live repositories for the authenticated GitHub user."""
     return [_repo_payload(r, private) for r, private in await _sync_live_repos(session)]
 
 
 @router.post("/connect")
-def connect(session: Session = Depends(get_session)):
-    """Seed mock repos for a brand-new user (empty-state CTA)."""
-    from db.seed import seed_all
-
-    seed_all()
-    return {"connected": True, "repos": session.exec(select(Repository)).all().__len__()}
+async def connect(session: Session = Depends(get_session)):
+    """Import the authenticated user's repositories from GitHub (no seeding)."""
+    rows = await _sync_live_repos(session)
+    return {"connected": True, "repos": len(rows)}
 
 
 @router.get("/{repo_id}/tree")
-async def tree(repo_id: int, ref: str = "main", session: Session = Depends(get_session)):
+async def tree(repo_id: int, ref: str | None = None, session: Session = Depends(get_session)):
     repo = session.get(Repository, repo_id)
     if repo is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "REPO_NOT_FOUND"}})
-    if not settings.github_mock:
-        ref = repo.default_branch or ref
+    ref = ref or repo.default_branch or "main"
     try:
         return await github_app.get_tree(f"{repo.owner}/{repo.name}", ref, repo.name)
+    except github_app.GitHubNotConfigured as exc:
+        raise _unavailable(exc) from exc
     except httpx.HTTPStatusError as exc:
         raise _github_error(exc) from exc
 
 
 @router.get("/{repo_id}/files/{path:path}")
-async def file_content(repo_id: int, path: str, session: Session = Depends(get_session)):
+async def file_content(
+    repo_id: int, path: str, ref: str | None = None, session: Session = Depends(get_session)
+):
     repo = session.get(Repository, repo_id)
     if repo is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "REPO_NOT_FOUND"}})
     try:
-        content = await github_app.get_file(f"{repo.owner}/{repo.name}", path)
+        content = await github_app.get_file(f"{repo.owner}/{repo.name}", path, ref=ref)
+    except github_app.GitHubNotConfigured as exc:
+        raise _unavailable(exc) from exc
     except httpx.HTTPStatusError as exc:
         raise _github_error(exc) from exc
     if content is None:
@@ -128,10 +150,12 @@ async def file_content(repo_id: int, path: str, session: Session = Depends(get_s
 async def _sync_live_pulls(session: Session, repo: Repository, limit: int) -> list[PullRequest]:
     try:
         live = await github_app.list_pulls(f"{repo.owner}/{repo.name}", limit)
+    except github_app.GitHubNotConfigured as exc:
+        raise _unavailable(exc) from exc
     except httpx.HTTPStatusError as exc:
         raise _github_error(exc) from exc
 
-    rows = []
+    rows: list[PullRequest] = []
     for item in live:
         number = item.get("number")
         if number is None:
@@ -140,15 +164,15 @@ async def _sync_live_pulls(session: Session, repo: Repository, limit: int) -> li
             select(PullRequest).where(PullRequest.repo_id == repo.id, PullRequest.number == number)
         ).first()
         if row is None:
-            row = PullRequest(repo_id=repo.id, number=number)
+            row = PullRequest(repo_id=repo.id, number=number, title="", author="")
             session.add(row)
         row.title = item.get("title", "")
         row.author = (item.get("user") or {}).get("login", "")
         row.state = item.get("state", "open")
-        row.severity = "info"
-        row.files_changed = item.get("changed_files", 0)
-        row.additions = item.get("additions", 0)
-        row.deletions = item.get("deletions", 0)
+        row.severity = _severity_from_labels(item.get("labels"))
+        row.files_changed = int(item.get("changed_files") or 0)
+        row.additions = int(item.get("additions") or 0)
+        row.deletions = int(item.get("deletions") or 0)
         created_at = item.get("created_at")
         if created_at:
             row.created_at = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
@@ -164,15 +188,7 @@ async def pulls(repo_id: int, limit: int = 5, session: Session = Depends(get_ses
     repo = session.get(Repository, repo_id)
     if repo is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "REPO_NOT_FOUND"}})
-    if settings.github_mock:
-        rows = session.exec(
-            select(PullRequest)
-            .where(PullRequest.repo_id == repo_id)
-            .order_by(PullRequest.created_at.desc())
-            .limit(limit)
-        ).all()
-    else:
-        rows = await _sync_live_pulls(session, repo, limit)
+    rows = await _sync_live_pulls(session, repo, limit)
     return [
         {
             "id": p.id,
@@ -196,6 +212,8 @@ async def pull_diff(repo_id: int, pr: int, session: Session = Depends(get_sessio
         raise HTTPException(status_code=404, detail={"error": {"code": "REPO_NOT_FOUND"}})
     try:
         diff = await github_app.get_pull_diff(f"{repo.owner}/{repo.name}", pr)
+    except github_app.GitHubNotConfigured as exc:
+        raise _unavailable(exc) from exc
     except httpx.HTTPStatusError as exc:
         raise _github_error(exc) from exc
     return {"pr": pr, "diff": diff}

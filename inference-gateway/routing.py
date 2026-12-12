@@ -35,17 +35,12 @@ APP_TASK_ALIASES: dict[str, str] = {
     "test-gen": "unit_test_generation",
 }
 
-# Model strings the app sends today → Ollama tag (§5.2).
+# Canonical model tags (and their underscore forms) → Ollama tag (§5.2).
 MODEL_ALIASES: dict[str, str] = {
-    "qwen-7b-lora": "slm-qwen3-base:q4_k_m",
-    "qwen-7b": "slm-qwen3-base:q4_k_m",
     "qwen3_base_q4_k_m": "slm-qwen3-base:q4_k_m",
     "slm-qwen3-base:q4_k_m": "slm-qwen3-base:q4_k_m",
-    "qwen-1.5b": "slm-qwen15-sft-v3:q4_k_m",
     "qwen15_sft_v3_q4_k_m": "slm-qwen15-sft-v3:q4_k_m",
     "slm-qwen15-sft-v3:q4_k_m": "slm-qwen15-sft-v3:q4_k_m",
-    # No Phi artifact ships in the 3-model profile; serve the base tag instead.
-    "phi-3.5-mini": "slm-qwen3-base:q4_k_m",
 }
 
 # The two tags this gateway knows about (for GET /v1/models).

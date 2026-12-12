@@ -1,9 +1,11 @@
-"""MCP server routes and the GitHub App integration helpers."""
+"""MCP server routes and the GitHub integration helpers."""
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+
+import pytest
 
 from config import settings
 from integrations import github_app
@@ -37,34 +39,44 @@ def test_mcp_call_denies_disallowed_tool(client):
 # --- GitHub integration ------------------------------------------------------------------
 
 
-def test_verify_webhook_signature():
+def test_verify_webhook_signature_uses_webhook_secret():
     body = b'{"action":"completed"}'
-    signature = "sha256=" + hmac.new(settings.github_token.encode(), body, hashlib.sha256).hexdigest()
+    signature = "sha256=" + hmac.new(
+        settings.github_webhook_secret.encode(), body, hashlib.sha256
+    ).hexdigest()
     assert github_app.verify_webhook_signature(body, signature) is True
     assert github_app.verify_webhook_signature(body, "sha256=deadbeef") is False
     assert github_app.verify_webhook_signature(body, "") is False
 
 
 def test_parse_workflow_run():
-    parsed = github_app.parse_workflow_run({"workflow_run": {
-        "id": 5, "name": "ci", "status": "completed", "conclusion": "success",
-        "head_branch": "main", "head_sha": "abcdef1234567890", "html_url": "https://x",
-    }})
+    parsed = github_app.parse_workflow_run({
+        "repository": {"full_name": "octo/demo"},
+        "workflow_run": {
+            "id": 5, "name": "ci", "status": "completed", "conclusion": "success",
+            "head_branch": "main", "head_sha": "abcdef1234567890", "html_url": "https://x",
+        },
+    })
     assert parsed["id"] == 5
+    assert parsed["repo"] == "octo/demo"
     assert parsed["branch"] == "main"
     assert len(parsed["sha"]) == 12
 
 
-async def test_list_repos_mock_mode_is_github_shape(client):
-    repos = await github_app.list_repos()
-    assert repos
-    first = repos[0]
-    assert "full_name" in first
-    assert isinstance(first["owner"], dict)
-    assert "login" in first["owner"]
+def test_headers_require_a_token(monkeypatch):
+    monkeypatch.setattr(settings, "github_token", "")
+    with pytest.raises(github_app.GitHubNotConfigured):
+        github_app._headers()
 
 
-async def test_post_pr_comment_mock_mode(client):
-    result = await github_app.post_pr_comment("acme/backend", 1, "hello")
-    assert result["mock"] is True
-    assert len(result["sha"]) == 12
+def test_tree_helpers():
+    tree = {
+        "type": "dir",
+        "children": [
+            {"type": "file", "path": "src/app.py"},
+            {"type": "file", "path": "logo.png"},
+        ],
+    }
+    assert github_app.flatten_tree(tree) == ["src/app.py", "logo.png"]
+    assert github_app.is_text_path("src/app.py") is True
+    assert github_app.is_text_path("logo.png") is False

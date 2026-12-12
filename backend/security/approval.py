@@ -29,7 +29,7 @@ def get(approval_id: int) -> Approval | None:
         return session.get(Approval, approval_id)
 
 
-def resolve(approval_id: int, status: str, resolved_by: str = "alex@devslm.app") -> Approval | None:
+def resolve(approval_id: int, status: str, resolved_by: str = "admin") -> Approval | None:
     with Session(engine) as session:
         row = session.get(Approval, approval_id)
         if row is None:

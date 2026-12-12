@@ -1,25 +1,42 @@
-"""Agent routes: registry, status polling, MCP tools and the streaming chat proxy."""
+"""Agent routes: registry, status polling, MCP tools and streaming chat.
+
+Chat requests carry the active repository. Before calling the model the backend
+resolves file paths mentioned in the prompt, fetches their real contents from
+GitHub and prepends them as context. Every chat and workflow writes a real
+`AgentRun` row, so the status panel reflects actual work.
+"""
 
 from __future__ import annotations
 
 import json
+import re
+from datetime import datetime, timezone
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
 from agents import graph as agent_graph
-from agents.graph import AGENTS_BY_ID, AGENTS
+from agents.graph import AGENTS, AGENTS_BY_ID
 from agents.llm_client import LLMError, stream_chat
+from api.common import github_error, repo_row
+from config import settings
 from db.models import AgentRun
-from db.session import get_session
+from db.session import engine, get_session
+from integrations import github_app
+from integrations.github_app import GitHubNotConfigured
 from llmops import tracing
 from security import audit, input_filter, output_filter
 from security import allowlist as allowlist_mod
 from security.flags import get_flag
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
+
+MAX_FILE_CHARS = 8_000
+MAX_CONTEXT_FILES = 3
+_TOKEN = re.compile(r"[A-Za-z0-9_./-]+\.[A-Za-z0-9]+")
 
 
 class Message(BaseModel):
@@ -30,13 +47,83 @@ class Message(BaseModel):
 class ChatBody(BaseModel):
     threadId: str = "default"
     messages: list[Message] = []
-    model: str = "qwen-7b-lora"
-    fail: str | None = None  # test hook: force a contract error from the mock
+    repo: str | None = None
+    pr: int | None = None
+    model: str = settings.default_model
+    fail: str | None = None
 
 
 class WorkflowBody(BaseModel):
     repo: str
     pr: int
+
+
+def _record_run(
+    agent_id: str,
+    thread_id: str,
+    status: str,
+    node: str = "done",
+    repo_id: int | None = None,
+    pr_number: int | None = None,
+) -> int:
+    with Session(engine) as session:
+        row = AgentRun(
+            agent_id=agent_id,
+            thread_id=thread_id,
+            repo_id=repo_id,
+            pr_number=pr_number,
+            status=status,
+            node=node,
+        )
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return int(row.id)
+
+
+def _finish_run(run_id: int, status: str, node: str = "done") -> None:
+    with Session(engine) as session:
+        row = session.get(AgentRun, run_id)
+        if row is None:
+            return
+        row.status = status
+        row.node = node
+        row.updated_at = datetime.now(timezone.utc)
+        session.add(row)
+        session.commit()
+
+
+def _mentioned_paths(text: str, paths: list[str]) -> list[str]:
+    tokens = {m.group(0).strip("./:") for m in _TOKEN.finditer(text)}
+    found: list[str] = []
+    for token in tokens:
+        for path in paths:
+            if token == path or path.endswith("/" + token) or path.split("/")[-1] == token:
+                if path not in found:
+                    found.append(path)
+                break
+    return found
+
+
+async def _repo_context(repo: str, prompt: str) -> str:
+    """Real repository context: mentioned files, or a tree overview."""
+    repo_data = await github_app.get_repo(repo)
+    default_branch = repo_data.get("default_branch") or "main"
+    tree = await github_app.get_tree(repo, default_branch, repo.split("/")[-1])
+    paths = github_app.flatten_tree(tree)
+    selected = _mentioned_paths(prompt, paths)[:MAX_CONTEXT_FILES]
+
+    sections = [f"Repository: {repo}", f"Default branch: {default_branch}"]
+    if selected:
+        for path in selected:
+            content = await github_app.get_file(repo, path, ref=default_branch)
+            if content is None:
+                continue
+            sections.append(f"File `{path}`:\n```\n{content[:MAX_FILE_CHARS]}\n```")
+    else:
+        listing = "\n".join(paths[:80])
+        sections.append(f"Repository files (first {min(len(paths), 80)} of {len(paths)}):\n{listing}")
+    return "\n\n".join(sections)
 
 
 @router.get("")
@@ -56,21 +143,54 @@ def status(session: Session = Depends(get_session)):
     for agent in AGENTS:
         run = latest.get(agent["id"])
         state = "running" if run and run.status == "running" else "idle"
-        out.append({
-            "id": agent["id"],
-            "status": state,
-            "lastSeen": run.updated_at.isoformat() if run else None,
-        })
+        out.append(
+            {
+                "id": agent["id"],
+                "status": state,
+                "lastSeen": run.updated_at.isoformat() if run else None,
+                "lastStatus": run.status if run else None,
+                "repoId": run.repo_id if run else None,
+                "node": run.node if run else None,
+            }
+        )
     return out
 
 
 @router.post("/workflow/run")
 async def workflow_run(body: WorkflowBody, request: Request):
+    if not body.repo:
+        raise HTTPException(status_code=400, detail={"error": {"code": "REPO_REQUIRED"}})
+    try:
+        diff = await github_app.get_pull_diff(body.repo, body.pr)
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        raise github_error(exc) from exc
+
+    thread = f"workflow:{body.repo}#{body.pr}"
+    running_id = _record_run("code-review", thread, "running", node="plan", pr_number=body.pr)
+    node_agent = {
+        "plan": "refactor",
+        "analyze": "code-review",
+        "code": "refactor",
+        "test": "test-gen",
+        "review": "code-review",
+        "deploy": "devops",
+        "monitor": "devops",
+    }
+
     async def gen():
-        async for event in agent_graph.run_workflow(body.repo, body.pr):
-            if await request.is_disconnected():
-                return
-            yield {"data": json.dumps(event)}
+        try:
+            async for event in agent_graph.run_workflow(body.repo, body.pr, context=diff[:60_000]):
+                if await request.is_disconnected():
+                    _finish_run(running_id, "error", node="disconnected")
+                    return
+                node = event.get("node", "done")
+                if node in node_agent:
+                    _record_run(node_agent[node], thread, "done", node=node, pr_number=body.pr)
+                yield {"data": json.dumps(event)}
+            _finish_run(running_id, "done")
+        except Exception as exc:  # surface a real failure, never a fake success
+            _finish_run(running_id, "error", node="error")
+            yield {"data": json.dumps({"error": {"code": "WORKFLOW_FAILED", "message": str(exc)}})}
         yield {"data": "[DONE]"}
 
     return EventSourceResponse(gen())
@@ -92,19 +212,48 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
     user_text = body.messages[-1].content if body.messages else ""
     threats = input_filter.scan(user_text) if get_flag("input_validation") else []
 
-    messages = [{"role": "system", "content": agent["system_prompt"]}]
-    messages += [{"role": m.role, "content": m.content} for m in body.messages]
+    repo = body.repo or ""
+    repo_id = None
+    context = ""
+    if repo:
+        with Session(engine) as session:
+            row = repo_row(session, repo)
+            repo_id = row.id if row else None
+    run_id = _record_run(agent_id, body.threadId, "running", node="context", repo_id=repo_id, pr_number=body.pr)
 
     async def gen():
+        nonlocal context
         if threats:
             audit.log("input_blocked", agent_id, "chat", threats)
             first = threats[0]
-            audit.record_threat("input_blocked", first.get("severity", "warning"),
-                                first.get("detector", ""), "Blocked malicious chat input",
-                                raw_input=first.get("snippet", ""), agent_id=agent_id)
+            audit.record_threat(
+                "input_blocked",
+                first.get("severity", "warning"),
+                first.get("detector", ""),
+                "Blocked malicious chat input",
+                raw_input=first.get("snippet", ""),
+                agent_id=agent_id,
+            )
+            _finish_run(run_id, "done", node="blocked")
             yield {"data": json.dumps({"blocked": True, "threats": threats})}
             yield {"data": "[DONE]"}
             return
+
+        if repo:
+            try:
+                context = await _repo_context(repo, user_text)
+            except (httpx.HTTPError, GitHubNotConfigured) as exc:
+                mapped = github_error(exc)
+                _finish_run(run_id, "error", node="context")
+                yield {"data": json.dumps({"error": mapped.detail["error"]})}
+                yield {"data": "[DONE]"}
+                return
+
+        system = agent["system_prompt"]
+        if context:
+            system = f"{system}\n\nYou are given live repository context. Cite real file paths.\n\n{context}"
+        messages = [{"role": "system", "content": system}]
+        messages += [{"role": m.role, "content": m.content} for m in body.messages]
 
         raw_parts: list[str] = []
         out_parts: list[str] = []
@@ -112,6 +261,7 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
         try:
             async for kind, value in stream_chat(messages, model=body.model, fail=body.fail):
                 if await request.is_disconnected():
+                    _finish_run(run_id, "error", node="disconnected")
                     return
                 if kind == "token":
                     raw_parts.append(value)
@@ -122,6 +272,7 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
                     usage = value
         except LLMError as exc:
             audit.log("llm_error", agent_id, "chat", {"code": exc.code})
+            _finish_run(run_id, "error", node="llm_error")
             yield {"data": json.dumps({"error": exc.as_error()})}
             yield {"data": "[DONE]"}
             return
@@ -131,14 +282,19 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
             if secrets:
                 first = secrets[0]
                 audit.log("secret_detected", agent_id, "chat", secrets)
-                audit.record_threat("output_redacted", first.get("severity", "critical"),
-                                    first.get("type", ""),
-                                    f"Secret {first.get('type')} redacted from chat",
-                                    raw_input=first.get("snippet", ""), agent_id=agent_id)
+                audit.record_threat(
+                    "output_redacted",
+                    first.get("severity", "critical"),
+                    first.get("type", ""),
+                    f"Secret {first.get('type')} redacted from chat",
+                    raw_input=first.get("snippet", ""),
+                    agent_id=agent_id,
+                )
         if get_flag("audit_logging"):
-            audit.log("chat", agent_id, "chat", {"thread": body.threadId})
+            audit.log("chat", agent_id, "chat", {"thread": body.threadId, "repo": repo})
         tracing.record(body.model, body.threadId, user_text, completion, usage)
-        yield {"data": json.dumps({"usage": usage})}
+        _finish_run(run_id, "done", node="done")
+        yield {"data": json.dumps({"usage": usage, "repo": repo})}
         yield {"data": "[DONE]"}
 
     return EventSourceResponse(gen())

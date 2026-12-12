@@ -1,24 +1,17 @@
 """DevSLM inference gateway.
 
-Speaks the frozen `/v1/*` contract (docs/contract.md) — the same surface as
-`mock-llm` — but forwards generation to a real Ollama server. It adds the four
-things Ollama does not provide: the exact `/v1/*` shapes, the six contract error
-codes, `prompt_tokens/completion_tokens/latency_ms/ttft_ms` telemetry, and the
-non-LLM routes (`/v1/jobs`, `/v1/jobs/:id/loss`, `/v1/gpu/stats`, static JSON).
+Speaks the frozen `/v1/*` contract (docs/contract.md) and forwards generation to
+a real Ollama server. It adds the exact response shapes, the six contract error
+codes, and `prompt_tokens/completion_tokens/latency_ms/ttft_ms` telemetry.
 
-See docs/implementation.md §5. The backend is the only caller; point
-`LLM_BASE_URL` at this service to run the app on the real models.
+Model fine-tuning is out of scope; there are no job routes here.
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
-import random
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -29,21 +22,12 @@ import routing
 from errors import LLMError, fail_for
 from ollama_client import chat_stream, list_tags
 
-HERE = Path(__file__).resolve().parent
-REPO_ROOT = HERE.parent
-FIXTURES_DIR = HERE / "fixtures"
-MODELS_DIR = Path(os.environ.get("MODELS_DIR", str(REPO_ROOT / "models")))
-
 app = FastAPI(title="DevSLM inference-gateway", version="1.0.0")
 
 
 @app.exception_handler(LLMError)
 async def _llm_error_handler(_request: Request, exc: LLMError) -> JSONResponse:
     return _from_llm_error(exc)
-
-
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _error(code: str, message: str, status: int = 500, retry_after_ms: int | None = None) -> JSONResponse:
@@ -148,7 +132,7 @@ async def chat_completions(request: Request):
 
     body = await request.json()
     messages = body.get("messages", [])
-    model = body.get("model", "qwen-7b-lora")
+    model = body.get("model", routing.DEFAULT_TAG)
     want_stream = body.get("stream", True)
     task = request.query_params.get("task") or request.headers.get("X-DevSLM-Task")
     tag = routing.resolve_tag(model, task, messages)
@@ -202,89 +186,6 @@ async def list_models():
 @app.get("/v1/gpu/stats")
 async def gpu_stats():
     return guard.cpu_stats()
-
-
-# --------------------------------------------------------------------------------------
-# /v1/jobs — model build / provenance (Ollama cannot train; §5.5)
-# --------------------------------------------------------------------------------------
-
-_JOBS: list[dict] | None = None
-
-
-def _jobs() -> list[dict]:
-    global _JOBS
-    if _JOBS is None:
-        path = FIXTURES_DIR / "jobs.json"
-        _JOBS = json.loads(path.read_text())["jobs"] if path.exists() else []
-    return _JOBS
-
-
-@app.get("/v1/jobs")
-async def list_jobs():
-    return {"jobs": _jobs()}
-
-
-@app.post("/v1/jobs")
-async def create_job(request: Request):
-    """Register a packaging job (e.g. `ollama create` from a customer adapter)."""
-    body = await request.json()
-    job = {
-        "id": body.get("id") or f"build-{int(time.time())}",
-        "name": body.get("name", "untitled build"),
-        "baseModel": body.get("baseModel", "qwen2.5-coder-3b"),
-        "method": body.get("method", "none"),
-        "status": "queued",
-        "progress": 0,
-        "config": body.get("config", {}),
-        "createdAt": _now_iso(),
-        "completedAt": None,
-    }
-    _jobs().append(job)
-    return job
-
-
-@app.get("/v1/jobs/{job_id}/loss")
-async def job_loss(job_id: str):
-    """Replay a stored training log (`fixtures/loss-<id>.jsonl`) or a deterministic curve."""
-
-    async def event_gen():
-        log = FIXTURES_DIR / f"loss-{job_id}.jsonl"
-        if log.exists():
-            for line in log.read_text().splitlines():
-                line = line.strip()
-                if line:
-                    yield {"data": line}
-            yield {"data": "[DONE]"}
-            return
-
-        rng = random.Random(hash(job_id) & 0xFFFF)
-        loss = 2.6
-        for step in range(1, 151):
-            loss = max(0.35, loss - 0.014 + (rng.random() - 0.5) * 0.05)
-            if step % 10 == 0:
-                yield {"data": json.dumps({"step": step, "loss": round(loss, 3)})}
-            await asyncio.sleep(0.2)
-        yield {"data": "[DONE]"}
-
-    return EventSourceResponse(event_gen())
-
-
-# --------------------------------------------------------------------------------------
-# Static routes (contract_test.py hits the inference port directly; §5.6)
-# --------------------------------------------------------------------------------------
-
-def _read_models_json(name: str):
-    return json.loads((MODELS_DIR / name).read_text())
-
-
-@app.get("/api/models/benchmark")
-async def benchmark():
-    return _read_models_json("benchmark.json")
-
-
-@app.get("/api/evaluation/runs")
-async def evaluation_runs():
-    return _read_models_json("evaluation-runs.json")
 
 
 @app.get("/health")

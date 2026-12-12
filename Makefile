@@ -1,23 +1,11 @@
-.PHONY: dev up down logs build test contract-test lint e2e screenshots mock-check clean models-up models-down models-setup gateway-check
+.PHONY: dev up down logs build test contract-test lint e2e screenshots gateway-check models-setup clean
 
 # Host Python interpreter (override with `make PY=python ...` if needed)
 PY ?= python3
 
-## Bring the full stack up (frontend, backend, mock-llm, postgres)
+## Bring the full stack up (frontend, backend, ollama, inference-gateway, postgres)
 dev up:
 	docker compose up --build
-
-## Bring up the real-model track (ollama + inference-gateway) on top of the stack
-models-up:
-	docker compose --profile models up -d --build ollama inference-gateway
-
-## Stop the real-model track
-models-down:
-	docker compose --profile models stop ollama inference-gateway
-
-## Import + verify the packaged SLM tags into Ollama (see scripts/models_setup.sh)
-models-setup:
-	bash scripts/models_setup.sh
 
 down:
 	docker compose down -v
@@ -28,34 +16,27 @@ logs:
 build:
 	docker compose build
 
-## Smoke-test the mock contract with curl
-mock-check:
-	@echo "== mock /v1/models =="
-	@curl -s http://localhost:8001/v1/models | head -c 300; echo
-	@echo "== mock /v1/gpu/stats =="
-	@curl -s http://localhost:8001/v1/gpu/stats; echo
-	@echo "== mock /v1/jobs =="
-	@curl -s http://localhost:8001/v1/jobs | head -c 300; echo
-	@echo "== backend /api/health =="
-	@curl -s http://localhost:8000/api/health; echo
+## Import + verify the packaged SLM tags into Ollama (see scripts/models_setup.sh)
+models-setup:
+	bash scripts/models_setup.sh
 
-## Smoke-test the real inference-gateway (published on :8002; requires `make models-up`)
+## Smoke-test the real inference-gateway (published on :8002)
 gateway-check:
 	@echo "== gateway /v1/models =="
 	@curl -s http://localhost:8002/v1/models | head -c 400; echo
 	@echo "== gateway /v1/gpu/stats =="
 	@curl -s http://localhost:8002/v1/gpu/stats; echo
-	@echo "== gateway /v1/jobs =="
-	@curl -s http://localhost:8002/v1/jobs | head -c 400; echo
 	@echo "== gateway contract =="
 	@LLM_BASE_URL=http://localhost:8002 $(PY) scripts/contract_test.py
+	@echo "== backend /api/health =="
+	@curl -s http://localhost:8000/api/health; echo
 
-## Run backend + frontend unit tests
+## Run backend tests + frontend typecheck
 test:
 	cd backend && $(PY) -m pytest -q
 	cd frontend && npm run typecheck
 
-## Assert the mock still obeys the frozen /v1/* contract (mock-llm must be up)
+## Assert the gateway obeys the frozen /v1/* contract
 contract-test:
 	$(PY) scripts/contract_test.py
 
@@ -64,7 +45,7 @@ lint:
 	cd backend && $(PY) -m ruff check .
 	cd frontend && npm run typecheck
 
-## Playwright end-to-end demo script (requires the stack to be up)
+## Playwright end-to-end run (requires the stack to be up)
 e2e:
 	cd frontend && npx playwright test
 

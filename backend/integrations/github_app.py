@@ -1,46 +1,80 @@
-"""GitHub App integration.
+"""GitHub REST integration.
 
-In dev (`GITHUB_TOKEN=mock`) every call logs and returns deterministic mock data.
-With a real token the same functions hit the live GitHub REST API. Nothing here
-is required for the app to boot.
+Every function here talks to the live GitHub API with the configured token.
+There is no fixture / mock mode: a missing token raises a clear error so the UI
+can show an integration failure instead of fabricated data.
 """
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import json
-from pathlib import Path
 
 import httpx
 
 from config import settings
 
 GITHUB_API = "https://api.github.com"
-FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+DEFAULT_TIMEOUT = httpx.Timeout(connect=5.0, read=30.0, write=30.0, pool=5.0)
 
 
-def _fixture(name: str):
-    return json.loads((FIXTURES_DIR / name).read_text())
+class GitHubNotConfigured(RuntimeError):
+    """Raised when no real GitHub token is configured."""
 
 
-def _api_headers(accept: str = "application/vnd.github+json") -> dict:
-    return {"Authorization": f"token {settings.github_token}", "Accept": accept}
+def _headers(accept: str = "application/vnd.github+json") -> dict:
+    if not settings.github_configured:
+        raise GitHubNotConfigured("GITHUB_TOKEN is not configured")
+    return {
+        "Authorization": f"token {settings.github_token}",
+        "Accept": accept,
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+
+class _RetryClient(httpx.AsyncClient):
+    """AsyncClient that retries connection-level failures (e.g. transient DNS).
+
+    Docker's embedded resolver occasionally fails an external lookup with
+    ``No address associated with hostname`` before any request reaches GitHub;
+    retrying a connect error cannot duplicate a write because nothing was sent.
+    """
+
+    async def send(self, request, **kwargs):  # type: ignore[override]
+        last_exc: Exception | None = None
+        for attempt in range(4):
+            try:
+                return await super().send(request, **kwargs)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+                last_exc = exc
+                if attempt < 3:
+                    await asyncio.sleep(0.5 * (2**attempt))
+        assert last_exc is not None
+        raise last_exc
+
+
+def _client() -> httpx.AsyncClient:
+    return _RetryClient(timeout=DEFAULT_TIMEOUT, follow_redirects=True)
 
 
 def verify_webhook_signature(body: bytes, signature: str) -> bool:
-    if not signature:
+    """HMAC-SHA256 verification using GITHUB_WEBHOOK_SECRET (not the PAT)."""
+    if not signature or not settings.github_webhook_secret:
         return False
-    mac = hmac.new(settings.github_token.encode(), body, hashlib.sha256)
+    mac = hmac.new(settings.github_webhook_secret.encode(), body, hashlib.sha256)
     expected = "sha256=" + mac.hexdigest()
     return hmac.compare_digest(expected, signature)
 
 
 def parse_workflow_run(payload: dict) -> dict:
     run = payload.get("workflow_run", payload)
+    repo = payload.get("repository", {}) or {}
     return {
         "id": run.get("id"),
+        "repo": repo.get("full_name", ""),
         "name": run.get("name", "CI"),
         "status": run.get("status", "completed"),
         "conclusion": run.get("conclusion", "success"),
@@ -50,69 +84,47 @@ def parse_workflow_run(payload: dict) -> dict:
     }
 
 
-async def post_pr_comment(repo: str, pr: int, body: str) -> dict:
-    if settings.github_mock:
-        print(f"[github:mock] comment on {repo}#{pr}:\n{body}")
-        return {"mock": True, "sha": hashlib.sha1(body.encode()).hexdigest()[:12]}
-    url = f"{GITHUB_API}/repos/{repo}/issues/{pr}/comments"
-    headers = {"Authorization": f"token {settings.github_token}", "Accept": "application/vnd.github+json"}
-    async with httpx.AsyncClient(timeout=10) as client:
-        resp = await client.post(url, headers=headers, json={"body": body})
-        resp.raise_for_status()
-        return resp.json()
+# --------------------------------------------------------------------------------------
+# Repositories / files
+# --------------------------------------------------------------------------------------
 
 
 async def list_repos() -> list[dict]:
-    if settings.github_mock:
-        # Mock-token mode: return fixtures in the exact GitHub REST shape so the
-        # `/api/repos` payload is indistinguishable in structure from the live API.
-        from db.seed import REPOS
-
-        return [
-            {
-                "id": i + 1,
-                "name": name,
-                "full_name": f"{owner}/{name}",
-                "owner": {"login": owner, "id": 1, "type": "Organization"},
-                "default_branch": "main",
-                "private": False,
-            }
-            for i, (owner, name) in enumerate(REPOS)
-        ]
-    headers = {"Authorization": f"token {settings.github_token}", "Accept": "application/vnd.github+json"}
-    async with httpx.AsyncClient(timeout=10) as client:
-        resp = await client.get(f"{GITHUB_API}/user/repos", headers=headers, params={"per_page": 50})
+    async with _client() as client:
+        resp = await client.get(
+            f"{GITHUB_API}/user/repos",
+            headers=_headers(),
+            params={"per_page": 100, "sort": "updated", "affiliation": "owner,collaborator,organization_member"},
+        )
         resp.raise_for_status()
         return resp.json()
 
 
-async def list_pulls(repo: str, limit: int = 5) -> list[dict]:
-    """Pull requests from the live GitHub REST API."""
-    async with httpx.AsyncClient(timeout=10) as client:
+async def get_repo(repo: str) -> dict:
+    async with _client() as client:
+        resp = await client.get(f"{GITHUB_API}/repos/{repo}", headers=_headers())
+        resp.raise_for_status()
+        return resp.json()
+
+
+async def list_pulls(repo: str, limit: int = 10, state: str = "all") -> list[dict]:
+    async with _client() as client:
         resp = await client.get(
             f"{GITHUB_API}/repos/{repo}/pulls",
-            headers=_api_headers(),
-            params={"state": "all", "per_page": limit, "sort": "updated", "direction": "desc"},
+            headers=_headers(),
+            params={"state": state, "per_page": limit, "sort": "updated", "direction": "desc"},
         )
         resp.raise_for_status()
         return resp.json()
 
 
 async def get_tree(repo: str, ref: str = "main", name: str = "") -> dict:
-    """Repository tree in the GitHub shape.
-
-    Mock-token mode returns the fixture rooted at the repo's real name; with a
-    real token this hits the live git-trees API.
-    """
-    if settings.github_mock:
-        tree = _fixture("tree.json")
-        tree["name"] = name or repo.split("/")[-1]
-        tree["ref"] = ref
-        return tree
-    async with httpx.AsyncClient(timeout=10) as client:
+    """Repository tree in the nested shape the UI expects."""
+    async with _client() as client:
         resp = await client.get(
             f"{GITHUB_API}/repos/{repo}/git/trees/{ref}",
-            headers=_api_headers(), params={"recursive": "1"},
+            headers=_headers(),
+            params={"recursive": "1"},
         )
         resp.raise_for_status()
         data = resp.json()
@@ -133,35 +145,229 @@ async def get_tree(repo: str, ref: str = "main", name: str = "") -> dict:
                 parent["children"].append(child)
                 dirs[prefix] = child
             parent = dirs[prefix]
-        parent["children"].append({
-            "name": parts[-1],
-            "type": "file",
-            "path": path,
-        })
+        parent["children"].append({"name": parts[-1], "type": "file", "path": path})
     return root
 
 
-async def get_file(repo: str, path: str) -> str | None:
+async def get_file(repo: str, path: str, ref: str | None = None) -> str | None:
     """Decoded file contents, or None when the path does not exist."""
-    if settings.github_mock:
-        return _fixture("files.json").get(path)
-    async with httpx.AsyncClient(timeout=10) as client:
-        resp = await client.get(f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_api_headers())
+    params = {"ref": ref} if ref else None
+    async with _client() as client:
+        resp = await client.get(
+            f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), params=params
+        )
         if resp.status_code == 404:
             return None
         resp.raise_for_status()
         payload = resp.json()
-        return base64.b64decode(payload.get("content", "")).decode()
+        if isinstance(payload, list):
+            return None
+        content = payload.get("content", "")
+        return base64.b64decode(content).decode(errors="replace")
 
 
 async def get_pull_diff(repo: str, pr: int) -> str:
-    """Unified diff for a pull request."""
-    if settings.github_mock:
-        return (FIXTURES_DIR / "diff.patch").read_text()
-    async with httpx.AsyncClient(timeout=10) as client:
+    async with _client() as client:
         resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/pulls/{pr}", headers=_api_headers("application/vnd.github.v3.diff")
+            f"{GITHUB_API}/repos/{repo}/pulls/{pr}",
+            headers=_headers("application/vnd.github.v3.diff"),
         )
         resp.raise_for_status()
         return resp.text
 
+
+# --------------------------------------------------------------------------------------
+# Writing back to GitHub (comments / commits)
+# --------------------------------------------------------------------------------------
+
+
+async def create_pr_comment(
+    repo: str,
+    pr: int,
+    body: str,
+    path: str | None = None,
+    line: int | None = None,
+) -> dict:
+    """Create a real PR review comment (with an optional inline suggestion)."""
+    payload: dict = {"body": body}
+    if path and line and line > 0:
+        payload.update({"path": path, "line": line, "side": "RIGHT"})
+    async with _client() as client:
+        resp = await client.post(
+            f"{GITHUB_API}/repos/{repo}/pulls/{pr}/comments", headers=_headers(), json=payload
+        )
+        if resp.status_code >= 400 and path and line:
+            # Line may not be part of the diff; retry as a PR conversation comment.
+            resp = await client.post(
+                f"{GITHUB_API}/repos/{repo}/issues/{pr}/comments", headers=_headers(), json={"body": body}
+            )
+        resp.raise_for_status()
+        return resp.json()
+
+
+async def _get_default_branch(repo: str) -> str:
+    data = await get_repo(repo)
+    return data.get("default_branch") or "main"
+
+
+async def _ensure_branch(client: httpx.AsyncClient, repo: str, branch: str, base_branch: str) -> None:
+    """Create `branch` from the head of `base_branch` if it does not exist yet."""
+    check = await client.get(f"{GITHUB_API}/repos/{repo}/git/ref/heads/{branch}", headers=_headers())
+    if check.status_code == 200:
+        return
+    base = await client.get(f"{GITHUB_API}/repos/{repo}/git/ref/heads/{base_branch}", headers=_headers())
+    base.raise_for_status()
+    sha = base.json()["object"]["sha"]
+    created = await client.post(
+        f"{GITHUB_API}/repos/{repo}/git/refs",
+        headers=_headers(),
+        json={"ref": f"refs/heads/{branch}", "sha": sha},
+    )
+    created.raise_for_status()
+
+
+async def commit_file(
+    repo: str,
+    path: str,
+    content: str,
+    branch: str,
+    message: str,
+    base_branch: str | None = None,
+) -> dict:
+    """Create/update a file on a branch (creating the branch if needed)."""
+    base = base_branch or await _get_default_branch(repo)
+    async with _client() as client:
+        await _ensure_branch(client, repo, branch, base)
+
+        existing = await client.get(
+            f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), params={"ref": branch}
+        )
+        payload: dict = {
+            "message": message,
+            "content": base64.b64encode(content.encode()).decode(),
+            "branch": branch,
+        }
+        if existing.status_code == 200:
+            payload["sha"] = existing.json().get("sha")
+        resp = await client.put(f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), json=payload)
+        resp.raise_for_status()
+        data = resp.json()
+        return {
+            "sha": (data.get("commit") or {}).get("sha", "")[:12],
+            "branch": branch,
+            "path": path,
+            "url": (data.get("commit") or {}).get("html_url", ""),
+        }
+
+
+# --------------------------------------------------------------------------------------
+# GitHub Actions
+# --------------------------------------------------------------------------------------
+
+
+async def list_workflow_runs(repo: str, limit: int = 20) -> list[dict]:
+    async with _client() as client:
+        resp = await client.get(
+            f"{GITHUB_API}/repos/{repo}/actions/runs",
+            headers=_headers(),
+            params={"per_page": limit},
+        )
+        resp.raise_for_status()
+        return resp.json().get("workflow_runs", [])
+
+
+async def get_run_jobs(repo: str, run_id: str | int) -> list[dict]:
+    async with _client() as client:
+        resp = await client.get(
+            f"{GITHUB_API}/repos/{repo}/actions/runs/{run_id}/jobs",
+            headers=_headers(),
+            params={"per_page": 100},
+        )
+        resp.raise_for_status()
+        return resp.json().get("jobs", [])
+
+
+async def get_job_logs(repo: str, job_id: str | int) -> str:
+    async with _client() as client:
+        resp = await client.get(
+            f"{GITHUB_API}/repos/{repo}/actions/jobs/{job_id}/logs", headers=_headers()
+        )
+        if resp.status_code == 404:
+            return ""
+        resp.raise_for_status()
+        return resp.text
+
+
+# --------------------------------------------------------------------------------------
+# Deployments
+# --------------------------------------------------------------------------------------
+
+
+async def create_deployment(
+    repo: str, ref: str, environment: str, description: str = "DevSLM promotion"
+) -> dict:
+    async with _client() as client:
+        resp = await client.post(
+            f"{GITHUB_API}/repos/{repo}/deployments",
+            headers=_headers(),
+            json={
+                "ref": ref,
+                "environment": environment,
+                "description": description,
+                "auto_merge": False,
+                "required_contexts": [],
+            },
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+
+async def create_deployment_status(
+    repo: str,
+    deployment_id: int,
+    state: str,
+    description: str = "",
+    environment_url: str = "",
+) -> dict:
+    payload: dict = {"state": state, "description": description}
+    if environment_url:
+        payload["environment_url"] = environment_url
+    async with _client() as client:
+        resp = await client.post(
+            f"{GITHUB_API}/repos/{repo}/deployments/{deployment_id}/statuses",
+            headers=_headers(),
+            json=payload,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+
+# --------------------------------------------------------------------------------------
+# Small helpers used by scans / tests
+# --------------------------------------------------------------------------------------
+
+
+def is_text_path(path: str) -> bool:
+    lowered = path.lower()
+    binary = (
+        ".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".gz", ".exe",
+        ".dll", ".so", ".dylib", ".woff", ".woff2", ".ttf", ".mp4", ".mp3", ".pyc",
+        ".lock",
+    )
+    return not lowered.endswith(binary)
+
+
+def flatten_tree(node: dict, acc: list[str] | None = None) -> list[str]:
+    acc = acc if acc is not None else []
+    if node.get("type") == "file" and node.get("path"):
+        acc.append(node["path"])
+    for child in node.get("children", []) or []:
+        flatten_tree(child, acc)
+    return acc
+
+
+def parse_json(text: str) -> dict | list | None:
+    try:
+        return json.loads(text)
+    except (ValueError, TypeError):
+        return None
