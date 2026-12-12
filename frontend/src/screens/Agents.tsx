@@ -9,7 +9,7 @@ import { Icon } from "../components/Icon";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useAgents } from "../api/queries";
-import { ApiError, devFail, streamPost } from "../api/client";
+import { ApiError, apiPost, devFail, streamPost } from "../api/client";
 import { useActiveRepo } from "../lib/useActiveRepo";
 import { useAppStore } from "../store/useAppStore";
 
@@ -48,7 +48,6 @@ export default function Agents() {
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const toast = useToast();
-  const initialized = useRef<Record<string, boolean>>({});
   const abortRef = useRef<AbortController | null>(null);
   const lastSent = useRef<string | null>(null);
 
@@ -107,6 +106,20 @@ export default function Agents() {
       ? err
       : new ApiError(err instanceof Error ? err.message : String(err), "INTERNAL", 0);
 
+  const appendStopped = (id: string) => {
+    setThreads((prev) => {
+      const list = prev[id] ?? [];
+      const last = list[list.length - 1];
+      if (!last || last.role !== "agent" || last.content.includes("[stopped]")) return prev;
+      const copy = [...list];
+      copy[copy.length - 1] = {
+        ...last,
+        content: last.content ? `${last.content}\n[stopped]` : "[stopped]",
+      };
+      return { ...prev, [id]: copy };
+    });
+  };
+
   const stream = (id: string, history: Msg[], controller: AbortController) =>
     streamPost(
       `/api/agents/${id}/chat`,
@@ -118,27 +131,22 @@ export default function Agents() {
       },
       (ev) => {
         if (ev === "[DONE]") return;
-        const e = ev as { delta?: string; blocked?: boolean; threats?: unknown };
+        const e = ev as { delta?: string; blocked?: boolean; stopped?: boolean; threats?: unknown };
         if (e?.delta) appendToLast(id, e.delta);
         if (e?.blocked) appendToLast(id, `\n[blocked by input filter: ${JSON.stringify(e.threats)}]`);
+        if (e?.stopped) appendStopped(id);
       },
       controller.signal,
     );
 
-  const greet = (id: string) => {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setError(null);
-    setThreads((prev) => ({ ...prev, [id]: [{ role: "agent", content: "" }] }));
-    stream(id, [], controller).catch((err) => {
-      if (!controller.signal.aborted) setError(toApiError(err));
-    });
-  };
-
+  // Agents never start on their own: opening this screen or switching agents
+  // only aborts whatever was streaming (nothing auto-sends). A run starts
+  // exclusively when the user sends a message.
   useEffect(() => {
-    if (!active || initialized.current[active]) return;
-    initialized.current[active] = true;
-    greet(active);
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+    setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
@@ -161,22 +169,39 @@ export default function Agents() {
     try {
       await stream(active, next, controller);
     } catch (err) {
-      if (!controller.signal.aborted) setError(toApiError(err));
+      if (controller.signal.aborted) appendStopped(active);
+      else setError(toApiError(err));
     } finally {
       setStreaming(false);
     }
   }
 
+  async function stopStreaming() {
+    if (!active) return;
+    const id = active;
+    abortRef.current?.abort();
+    setStreaming(false);
+    try {
+      await apiPost(`/api/agents/${id}/stop`, { threadId: `${id}:${repoName || "no-repo"}` });
+    } catch {
+      /* run may have just finished; the abort already closed the stream */
+    }
+    toast("Agent stopped", "success");
+  }
+
   function retry() {
     setError(null);
     if (lastSent.current) send(lastSent.current);
-    else if (active) greet(active);
   }
 
   function newThread() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
     setError(null);
     lastSent.current = null;
-    if (active) greet(active);
+    setInput("");
+    if (active) setThreads((prev) => ({ ...prev, [active]: [] }));
   }
 
   async function copy(text: string) {
@@ -316,9 +341,22 @@ export default function Agents() {
               onChange={(e) => setInput(e.target.value)}
             />
           </div>
-          <Button type="submit" variant="primary" size="md" disabled={streaming} loading={streaming} icon="play">
-            Send
-          </Button>
+          {streaming ? (
+            <Button type="button" variant="danger" size="md" icon="x" onClick={stopStreaming}>
+              Stop
+            </Button>
+          ) : (
+            <>
+              {messages.length > 0 && (
+                <Button type="button" variant="ghost" size="md" icon="plus" onClick={newThread}>
+                  New
+                </Button>
+              )}
+              <Button type="submit" variant="primary" size="md" icon="play">
+                Send
+              </Button>
+            </>
+          )}
         </form>
       </Card>
     </div>
