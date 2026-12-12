@@ -18,8 +18,8 @@ export class ApiError extends Error {
 }
 
 /**
- * Test hook: `?fail=<CODE>` in the page URL forces the mock inference server to
- * return that contract error, so each error UI can be exercised deterministically.
+ * Test hook: `?fail=<CODE>` in the page URL asks the gateway to return that
+ * contract error, so each error UI can be exercised deterministically.
  */
 export function devFail(): string | null {
   try {
@@ -64,6 +64,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const apiGet = <T>(path: string) => request<T>("GET", path);
 export const apiPost = <T>(path: string, body?: unknown) => request<T>("POST", path, body);
 export const apiPut = <T>(path: string, body?: unknown) => request<T>("PUT", path, body);
+
+/** Human-readable message for any thrown error, preferring the API contract error. */
+export function errorMessage(err: unknown): string {
+  if (err instanceof ApiError) return err.message;
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
 
 /**
  * POST a body and consume a text/event-stream response. Used for endpoints that

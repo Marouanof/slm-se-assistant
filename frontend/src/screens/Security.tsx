@@ -12,10 +12,17 @@ import { Select } from "../components/Select";
 import { SkeletonRows } from "../components/Skeleton";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
-import { ApiError, apiPost, apiPut, sseUrl } from "../api/client";
-import { useApprovals, useAudit, useSafeguards, useSecurityCounts } from "../api/queries";
+import { ApiError, apiPost, apiPut, errorMessage, sseUrl } from "../api/client";
+import {
+  useApprovals,
+  useAudit,
+  useSafeguards,
+  useSecurityCounts,
+  useSecurityFindings,
+} from "../api/queries";
+import { useActiveRepo } from "../lib/useActiveRepo";
 import { useSSE } from "../lib/sse";
-import type { SecurityCounts, ThreatEvent } from "../api/types";
+import type { SecurityCounts, SecurityScanResult, ThreatEvent } from "../api/types";
 
 const LABELS: Record<string, string> = {
   input_validation: "Input validation",
@@ -49,15 +56,21 @@ const KPI_TILES: Array<{
 export default function Security() {
   const qc = useQueryClient();
   const toast = useToast();
+  const repo = useActiveRepo();
+  const repoName = repo?.fullName ?? "";
   const { data: counts } = useSecurityCounts();
   const { data: safeguards } = useSafeguards();
   const { data: approvals } = useApprovals("pending");
   const { data: audit } = useAudit(20);
+  const { data: findings, isFetching: findingsLoading, isError: findingsError, error: findingsErr } =
+    useSecurityFindings(repoName);
   const { events } = useSSE(sseUrl("/api/security/threats"));
   const [filter, setFilter] = useState<string | null>(null);
   const [openThreat, setOpenThreat] = useState<number | null>(null);
   const [tool, setTool] = useState("deploy");
   const [running, setRunning] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [lastScan, setLastScan] = useState<SecurityScanResult | null>(null);
 
   const allThreats = (events as ThreatEvent[]).filter((t) => t?.detector);
   const threats = filter ? allThreats.filter((t) => t.category === filter) : allThreats;
@@ -93,15 +106,41 @@ export default function Security() {
   };
 
   async function toggle(name: string, enabled: boolean) {
-    await apiPut(`/api/security/safeguards/${name}`, { enabled });
-    await qc.invalidateQueries({ queryKey: ["safeguards"] });
-    toast(`${LABELS[name]} ${enabled ? "enabled" : "disabled"}`);
+    try {
+      await apiPut(`/api/security/safeguards/${name}`, { enabled });
+      await qc.invalidateQueries({ queryKey: ["safeguards"] });
+      toast(`${LABELS[name]} ${enabled ? "enabled" : "disabled"}`);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
   }
   async function resolve(id: number, action: "approve" | "deny") {
-    await apiPost(`/api/security/approvals/${id}/${action}`);
-    await qc.invalidateQueries({ queryKey: ["approvals", "pending"] });
-    await qc.invalidateQueries({ queryKey: ["environments"] });
-    toast(`Approval #${id} ${action}d`, "success");
+    try {
+      await apiPost(`/api/security/approvals/${id}/${action}`);
+      await qc.invalidateQueries({ queryKey: ["approvals", "pending"] });
+      await qc.invalidateQueries({ queryKey: ["environments"] });
+      toast(`Approval #${id} ${action}d`, "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
+  }
+  async function scanRepo() {
+    if (scanning || !repoName) return;
+    setScanning(true);
+    try {
+      const res = await apiPost<SecurityScanResult>("/api/security/scan", {
+        repo: repoName,
+        ref: repo?.defaultBranch,
+      });
+      setLastScan(res);
+      await qc.invalidateQueries({ queryKey: ["security-findings", repoName] });
+      await qc.invalidateQueries({ queryKey: ["audit", 20] });
+      toast(`Scanned ${res.filesScanned} files · ${res.findings} findings`, "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setScanning(false);
+    }
   }
   async function runTool() {
     if (running) return;
@@ -117,7 +156,7 @@ export default function Security() {
       if (err instanceof ApiError && err.code === "APPROVAL_REQUIRED") {
         toast(`Approval required for "${tool}" — see Pending approvals`);
       } else {
-        toast(`"${tool}" blocked`, "error");
+        toast(errorMessage(err), "error");
       }
     } finally {
       setRunning(false);
@@ -140,7 +179,7 @@ export default function Security() {
             >
               <KpiTile
                 label={label}
-                value={(counts?.[key] as number | undefined) ?? 0}
+                value={counts?.[key] ?? 0}
                 hint={active ? "filtering · click to clear" : "click to filter"}
                 icon={icon}
                 accent={accent}
@@ -149,6 +188,88 @@ export default function Security() {
           );
         })}
       </div>
+
+      <Card
+        title="Repository security scan"
+        subtitle={repoName || "no repository"}
+        icon="shield-check"
+        actions={
+          <Button
+            size="sm"
+            variant="primary"
+            uppercase
+            icon="shield"
+            onClick={scanRepo}
+            disabled={scanning || !repoName}
+          >
+            {scanning ? "SCANNING…" : "SCAN REPOSITORY"}
+          </Button>
+        }
+      >
+        {!repoName && (
+          <EmptyState
+            title="No repository"
+            hint="Connect GitHub from the Dashboard to scan a live repository."
+            icon="git-branch"
+          />
+        )}
+        {repoName && (
+          <>
+            <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+              <span>
+                Static analysis + secret patterns over real file contents at{" "}
+                <span className="font-mono text-slate-700 dark:text-slate-300">{repo?.defaultBranch}</span>
+              </span>
+              {lastScan && (
+                <span className="text-slate-400 dark:text-slate-500">
+                  last scan: {lastScan.filesScanned} files · {lastScan.findings} findings
+                </span>
+              )}
+            </div>
+
+            {findingsLoading && <SkeletonRows rows={4} />}
+            {findingsError && <p className="text-xs text-danger">{errorMessage(findingsErr)}</p>}
+            {!findingsLoading && !findingsError && (
+              <div className="overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-950">
+                    <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                      <th className="px-3 py-2">Severity</th>
+                      <th className="px-3 py-2">Location</th>
+                      <th className="px-3 py-2">Finding</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(findings ?? []).map((f) => (
+                      <tr key={f.id} className="border-t border-slate-100 dark:border-slate-800">
+                        <td className="px-3 py-2">
+                          <Pill label={f.severity} tone={f.severity} />
+                        </td>
+                        <td className="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">
+                          {f.path}
+                          {f.line ? `:${f.line}` : ""}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{f.message}</td>
+                      </tr>
+                    ))}
+                    {!findingsLoading && !(findings ?? []).length && (
+                      <tr>
+                        <td colSpan={3} className="px-3 py-8">
+                          <EmptyState
+                            title="No findings"
+                            hint="Run a scan to analyze this repository's real files for static issues and secrets."
+                            icon="shield-check"
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
 
       <div className="grid grid-cols-3 gap-4">
         <Card

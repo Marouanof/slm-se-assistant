@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Button } from "../components/Button";
@@ -13,24 +13,39 @@ import { Pill } from "../components/Pill";
 import { Select } from "../components/Select";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { ApiError, apiGet, apiPost, devFail, sseUrl } from "../api/client";
-import { useFileContent, usePullDiff, usePulls, useRepos, useRepoTree } from "../api/queries";
+import { ApiError, apiGet, apiPost, devFail, errorMessage, sseUrl } from "../api/client";
+import {
+  useFileContent,
+  usePullDiff,
+  usePulls,
+  useQualitySummary,
+  useRepoTree,
+} from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
+import { useActiveRepo } from "../lib/useActiveRepo";
 import { useSSE } from "../lib/sse";
 import { parseUnifiedDiff } from "../lib/diff";
+import { collectDirKeys, collectPythonFiles, flattenFiles, languageOf } from "../lib/tree";
 import type { Finding, QualityAdapter, QualitySummary, TreeNode } from "../api/types";
 
-function collectDirKeys(node: TreeNode, prefix = ""): string[] {
-  const key = prefix ? `${prefix}/${node.name}` : node.name;
-  if (node.type === "file") return [];
-  return [key, ...(node.children ?? []).flatMap((c) => collectDirKeys(c, key))];
+interface AnalysisBundle {
+  adapters: QualityAdapter[];
+  summary: QualitySummary;
 }
 
-function flattenFiles(node: TreeNode, expanded: Set<string>, prefix = ""): { path: string; name: string }[] {
-  const key = prefix ? `${prefix}/${node.name}` : node.name;
-  if (node.type === "file") return [{ path: node.path ?? key, name: node.name }];
-  if (!expanded.has(key)) return [];
-  return (node.children ?? []).flatMap((c) => flattenFiles(c, expanded, key));
+interface ReviewTarget {
+  token: number;
+  repo: string;
+  pr: number | null;
+  file: string | null;
+}
+
+function buildReviewPath(target: ReviewTarget, fail: string | null): string {
+  const params = new URLSearchParams({ repo: target.repo, r: String(target.token) });
+  if (target.pr != null) params.set("pr", String(target.pr));
+  if (target.file) params.set("file", target.file);
+  if (fail) params.set("fail", fail);
+  return sseUrl(`/api/analyze/stream?${params.toString()}`);
 }
 
 function TreeBranch({
@@ -119,30 +134,22 @@ function parsePr(value?: string): number | undefined {
 export default function CodeAnalysis() {
   const location = useLocation();
   const toast = useToast();
-  const { selectedFile, setSelectedFile, activeRepo } = useAppStore();
-  const state = (location.state as { pr?: string; repoId?: number } | null) ?? null;
-  const initialPr = state?.pr ? parsePr(state.pr) : undefined;
-  const [selectedPr, setSelectedPr] = useState<{ repoId: number; pr: number } | null>(
-    state?.repoId != null && initialPr != null ? { repoId: state!.repoId!, pr: initialPr } : null,
-  );
-
-  const { data: repos } = useRepos();
-  const repo = repos?.find((r) => r.id === state?.repoId) ?? repos?.find((r) => r.fullName === activeRepo) ?? repos?.[0];
+  const qc = useQueryClient();
+  const { selectedFile, setSelectedFile } = useAppStore();
+  const repo = useActiveRepo();
   const repoId = repo?.id;
-  const pr = selectedPr && selectedPr.repoId === repoId ? selectedPr.pr : null;
+  const repoFullName = repo?.fullName ?? "";
 
-  const prevRepoId = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (repoId == null) return;
-    if (prevRepoId.current != null && prevRepoId.current !== repoId) setSelectedPr(null);
-    prevRepoId.current = repoId;
-  }, [repoId]);
+  const state = (location.state as { pr?: string | number } | null) ?? null;
+  const initialPr = state?.pr != null ? (typeof state.pr === "number" ? state.pr : parsePr(state.pr)) : undefined;
+  const [selectedPr, setSelectedPr] = useState<number | null>(initialPr ?? null);
 
-  const { data: tree } = useRepoTree(repoId);
-  const { data: pulls } = usePulls(repoId, 10);
-  const { data: diff } = usePullDiff(repoId, pr);
+  const { data: tree, error: treeError } = useRepoTree(repoId, repo?.defaultBranch);
+  const { data: pulls, error: pullsError } = usePulls(repoId, 20);
+  const { data: diff } = usePullDiff(repoId, selectedPr);
 
   const diffFiles = useMemo(() => (diff ? parseUnifiedDiff(diff.diff) : []), [diff]);
+  const pythonFiles = useMemo(() => (tree ? collectPythonFiles(tree) : []), [tree]);
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -157,7 +164,6 @@ export default function CodeAnalysis() {
     else fileRefs.current.delete(path);
   };
 
-  // Sync cursor to the selected file; scroll it into view.
   useEffect(() => {
     const i = visibleFiles.findIndex((f) => f.path === selectedFile);
     if (i >= 0) setCursor(i);
@@ -167,10 +173,28 @@ export default function CodeAnalysis() {
     if (path) fileRefs.current.get(path)?.scrollIntoView({ block: "nearest" });
   }, [cursor, visibleFiles]);
 
+  // Reset per-repo state when the active repository changes.
+  const prevRepoId = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (repoId == null) return;
+    if (prevRepoId.current != null && prevRepoId.current !== repoId) {
+      setSelectedPr(null);
+      setSelectedFile(null);
+      setActiveReview(null);
+      setAnalysisToken(0);
+    }
+    prevRepoId.current = repoId;
+  }, [repoId, setSelectedFile]);
+
   // On a PR view, preselect the first changed file.
   useEffect(() => {
     if (!selectedFile && diffFiles.length) setSelectedFile(diffFiles[0].path);
   }, [diffFiles, selectedFile, setSelectedFile]);
+
+  // File-review mode: default to the first Python file so review is usable without a PR.
+  useEffect(() => {
+    if (!selectedFile && selectedPr == null && pythonFiles.length) setSelectedFile(pythonFiles[0].path);
+  }, [selectedFile, selectedPr, pythonFiles, setSelectedFile]);
 
   const toggleDir = (key: string) =>
     setExpanded((prev) => {
@@ -195,41 +219,32 @@ export default function CodeAnalysis() {
     }
   };
 
-  const [staticRuns, setStaticRuns] = useState<Record<number, number>>({});
-  const [qualityRuns, setQualityRuns] = useState<Record<number, number>>({});
-  const staticToken = pr != null ? staticRuns[pr] ?? 0 : 0;
-  const qualityToken = pr != null ? qualityRuns[pr] ?? 0 : 0;
+  const targetPath = selectedFile ?? diffFiles[0]?.path ?? pythonFiles[0]?.path ?? null;
 
-  const staticQuery = useQuery({
-    queryKey: ["quality-adapters", pr, staticToken],
-    queryFn: () => apiGet<QualityAdapter[]>("/api/quality/adapters"),
-    enabled: staticToken > 0,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const qualityQuery = useQuery({
-    queryKey: ["quality-summary", pr, qualityToken],
-    queryFn: async () => {
-      await apiGet<{ jobId: string; status: string }>("/api/quality/scan");
-      return apiGet<QualitySummary>("/api/quality/summary");
+  const [analysisToken, setAnalysisToken] = useState(0);
+  const analysisQuery = useQuery({
+    queryKey: ["analysis", repoFullName, targetPath, analysisToken],
+    queryFn: async (): Promise<AnalysisBundle> => {
+      const qs = new URLSearchParams({ repo: repoFullName, path: targetPath ?? "" });
+      await apiGet(`/api/quality/scan?${qs.toString()}`);
+      const summary = await apiGet<QualitySummary>(`/api/quality/summary?${qs.toString()}`);
+      const adapters = await apiGet<QualityAdapter[]>(`/api/quality/adapters?${qs.toString()}`);
+      return { adapters, summary };
     },
-    enabled: qualityToken > 0,
+    enabled: !!repoFullName && !!targetPath && analysisToken > 0,
     staleTime: Infinity,
     retry: false,
   });
-  const runStatic = () => {
-    if (pr != null) setStaticRuns((prev) => ({ ...prev, [pr]: (prev[pr] ?? 0) + 1 }));
-  };
-  const runQuality = () => {
-    if (pr != null) setQualityRuns((prev) => ({ ...prev, [pr]: (prev[pr] ?? 0) + 1 }));
-  };
 
-  const [reviewRuns, setReviewRuns] = useState<Record<number, number>>({});
-  const [activeReview, setActiveReview] = useState<{ pr: number; token: number } | null>(null);
+  const persisted = useQualitySummary(repoFullName, targetPath);
+  const quality = analysisQuery.data?.summary ?? persisted.data;
+  const adapters = analysisQuery.data?.adapters ?? [];
+
+  // AI review stream.
+  const [activeReview, setActiveReview] = useState<ReviewTarget | null>(null);
+  const [applied, setApplied] = useState<Set<string>>(new Set());
   const fail = devFail();
-  const reviewPath = activeReview
-    ? sseUrl(`/api/analyze/stream?pr=${activeReview.pr}${fail ? `&fail=${fail}` : ""}&r=${activeReview.token}`)
-    : null;
+  const reviewPath = activeReview ? buildReviewPath(activeReview, fail) : null;
   const { events: streamEvents, done: findingsDone } = useSSE(reviewPath);
   const streamError = useMemo(() => {
     const hit = (streamEvents as Array<{ error?: { code: string; message: string; retryAfterMs?: number } }>).find(
@@ -242,23 +257,23 @@ export default function CodeAnalysis() {
     [streamEvents],
   );
 
-  const startReviewFor = (targetPr: number) => {
-    const token = (reviewRuns[targetPr] ?? 0) + 1;
-    setReviewRuns((prev) => ({ ...prev, [targetPr]: token }));
-    setActiveReview({ pr: targetPr, token });
-  };
+  const reviewMatches = activeReview != null && activeReview.repo === repoFullName;
+  const findingList = reviewMatches ? liveFindings : [];
+  const reviewError = reviewMatches ? streamError : null;
+  const reviewDone = reviewMatches && findingsDone;
+  const reviewRunning = reviewMatches && !findingsDone && !streamError;
+
   const startReview = () => {
-    if (pr != null) startReviewFor(pr);
+    if (!repoFullName || (!selectedPr && !selectedFile)) return;
+    const token = (activeReview?.token ?? 0) + 1;
+    setApplied(new Set());
+    setActiveReview({
+      token,
+      repo: repoFullName,
+      pr: selectedPr,
+      file: selectedPr ? null : selectedFile,
+    });
   };
-
-  const reviewMatchesPr = activeReview?.pr === pr;
-  const findingList = reviewMatchesPr ? liveFindings : [];
-  const reviewError = reviewMatchesPr ? streamError : null;
-  const reviewDone = reviewMatchesPr && findingsDone;
-  const reviewRunning = reviewMatchesPr && !findingsDone && !streamError;
-
-  const fileContent = useFileContent(repoId, selectedFile);
-  const diffEntry = selectedFile ? diffFiles.find((f) => f.path === selectedFile) : undefined;
 
   const [patchFinding, setPatchFinding] = useState<Finding | null>(null);
   const [applying, setApplying] = useState(false);
@@ -266,29 +281,37 @@ export default function CodeAnalysis() {
   const [activeAdapter, setActiveAdapter] = useState<QualityAdapter | null>(null);
 
   const applyPatch = async () => {
-    if (!patchFinding) return;
+    if (!patchFinding || !repoFullName) return;
     setApplying(true);
     try {
-      const res = await apiPost<{ sha: string; branch: string }>("/api/fixes/apply", {
+      const res = await apiPost<{ status: string; pr: number; url: string }>("/api/fixes/apply", {
         finding_id: patchFinding.id,
         target_file: patchFinding.path,
+        repo: repoFullName,
       });
-      toast(`Fix applied to branch ${res.branch}`, "success");
+      setApplied((prev) => new Set(prev).add(patchFinding.id));
+      toast(res.url ? `Review comment posted on PR #${res.pr}` : `Review comment posted on PR #${res.pr}`, "success");
       setPatchFinding(null);
-    } catch {
-      toast("Failed to apply patch", "error");
+      qc.invalidateQueries({ queryKey: ["metrics"] });
+    } catch (err) {
+      toast(errorMessage(err), "error");
     } finally {
       setApplying(false);
     }
   };
 
-  const quality = qualityQuery.data;
+  const fileContent = useFileContent(repoId, selectedFile, repo?.defaultBranch);
+  const diffEntry = selectedFile ? diffFiles.find((f) => f.path === selectedFile) : undefined;
+
   const tiles: { label: string; value: string; danger?: boolean }[] = [
-    { label: "Coverage", value: quality ? `${Math.round(quality.coverage * 100)}%` : "—" },
-    { label: "Complexity", value: quality ? `${quality.complexity}` : "—" },
+    { label: "Coverage", value: quality?.measured && quality.coverage != null ? `${Math.round(quality.coverage * 100)}%` : "—" },
+    { label: "Complexity", value: quality?.complexity != null ? `${quality.complexity}` : "—" },
     { label: "Maintainability", value: quality?.maintainability ?? "—" },
     { label: "Vulns", value: quality ? `${quality.vulnCount}` : "—", danger: true },
   ];
+
+  const canReview = !!repoFullName && (selectedPr != null || !!selectedFile);
+  const analyzeDisabled = !repoFullName || !targetPath || analysisQuery.isFetching;
 
   return (
     <div className="grid grid-cols-4 gap-4">
@@ -304,7 +327,8 @@ export default function CodeAnalysis() {
           tabIndex={0}
           onKeyDown={onTreeKeyDown}
         >
-          {tree == null && <SkeletonRows rows={8} className="h-6" />}
+          {tree == null && !treeError && <SkeletonRows rows={8} className="h-6" />}
+          {treeError && <p className="px-1 py-2 text-xs text-danger">{errorMessage(treeError)}</p>}
           {tree && (
             <TreeBranch
               node={tree}
@@ -328,28 +352,28 @@ export default function CodeAnalysis() {
           icon="code"
           actions={
             <Select
-              className="w-28"
-              value={pr ?? ""}
-              onChange={(e) =>
-                setSelectedPr(e.target.value && repoId != null ? { repoId, pr: Number(e.target.value) } : null)
-              }
+              className="w-36"
+              value={selectedPr ?? ""}
+              onChange={(e) => setSelectedPr(e.target.value ? Number(e.target.value) : null)}
+              disabled={!pulls?.length}
             >
-              <option value="">Select a PR</option>
+              <option value="">File mode</option>
               {(pulls ?? []).map((p) => (
                 <option key={p.id} value={p.number}>
-                  #{p.number}
+                  #{p.number} · {p.title.slice(0, 24)}
                 </option>
               ))}
             </Select>
           }
         >
+          {pullsError && <p className="mb-2 text-xs text-danger">{errorMessage(pullsError)}</p>}
           <div className="h-[420px] overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
             {diffEntry ? (
               <DiffEditor
                 height="100%"
                 original={diffEntry.original}
                 modified={diffEntry.modified}
-                language="python"
+                language={languageOf(diffEntry.path)}
                 options={{
                   readOnly: true,
                   renderSideBySide: true,
@@ -361,7 +385,7 @@ export default function CodeAnalysis() {
             ) : (
               <Editor
                 height="100%"
-                defaultLanguage="python"
+                language={languageOf(selectedFile)}
                 theme="vs"
                 value={fileContent.data?.content ?? "// select a file from the tree"}
                 options={{ readOnly: true, minimap: { enabled: false }, fontSize: 12, scrollBeyondLastLine: false }}
@@ -372,29 +396,22 @@ export default function CodeAnalysis() {
 
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
-            {qualityQuery.isFetching
+            {analysisQuery.isFetching
               ? "Analyzing…"
-              : qualityQuery.isError
+              : analysisQuery.isError
                 ? "Analysis failed"
-                : qualityToken > 0
-                  ? `Analyzed · PR #${pr}`
+                : analysisToken > 0
+                  ? `Analyzed · ${targetPath ?? ""}`
                   : "Not analyzed yet"}
           </span>
-          <Button
-            size="xs"
-            variant="secondary"
-            uppercase
-            icon="zap"
-            disabled={pr == null || qualityQuery.isFetching}
-            onClick={runQuality}
-          >
-            {qualityQuery.isFetching ? "Analyzing…" : "Analyze Quality"}
+          <Button size="xs" variant="secondary" uppercase icon="zap" disabled={analyzeDisabled} onClick={() => setAnalysisToken((t) => t + 1)}>
+            {analysisQuery.isFetching ? "Analyzing…" : "Analyze file"}
           </Button>
         </div>
-        {qualityQuery.isError && (
+        {analysisQuery.isError && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-danger dark:border-red-500/30 dark:bg-red-500/10">
-            <span>{qualityQuery.error?.message ?? "Quality analysis failed"}</span>
-            <Button size="xs" variant="secondary" uppercase onClick={runQuality}>
+            <span>{errorMessage(analysisQuery.error)}</span>
+            <Button size="xs" variant="secondary" uppercase onClick={() => setAnalysisToken((t) => t + 1)}>
               Retry
             </Button>
           </div>
@@ -416,41 +433,24 @@ export default function CodeAnalysis() {
 
         <Card
           title="Static analysis"
-          subtitle={pr != null ? `PR #${pr}` : "select a PR"}
+          subtitle={targetPath ?? "select a file"}
           icon="shield"
           actions={
-            <Button
-              size="xs"
-              variant="secondary"
-              uppercase
-              disabled={pr == null || staticQuery.isFetching}
-              onClick={runStatic}
-            >
-              {staticQuery.isFetching ? "Running…" : "Run Static Analysis"}
+            <Button size="xs" variant="secondary" uppercase disabled={analyzeDisabled} onClick={() => setAnalysisToken((t) => t + 1)}>
+              {analysisQuery.isFetching ? "Running…" : "Run scan"}
             </Button>
           }
         >
-          {staticQuery.isError && (
-            <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-danger dark:border-red-500/30 dark:bg-red-500/10">
-              <span>{staticQuery.error?.message ?? "Static analysis failed"}</span>
-              <Button size="xs" variant="secondary" uppercase onClick={runStatic}>
-                Retry
-              </Button>
-            </div>
+          {analysisQuery.isFetching && <SkeletonRows rows={3} />}
+          {analysisToken === 0 && !analysisQuery.isFetching && (
+            <EmptyState title="Not analyzed yet" hint="Run a scan of the selected real repository file." icon="shield" />
           )}
-          {staticToken > 0 && !staticQuery.isFetching && !staticQuery.isError && (
-            <p className="mb-1 text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">Analyzed · PR #{pr}</p>
-          )}
-          {staticQuery.isFetching && <SkeletonRows rows={3} />}
-          {staticQuery.isSuccess && !staticQuery.data?.length && (
+          {analysisToken > 0 && !analysisQuery.isFetching && !adapters.length && !analysisQuery.isError && (
             <EmptyState title="No adapters" hint="No static analysis adapters are available." icon="shield" />
           )}
-          {!staticToken && !staticQuery.isFetching && (
-            <EmptyState title="Not analyzed yet" hint="Click Run Static Analysis to scan this PR." icon="shield" />
-          )}
-          {!!staticQuery.data?.length && (
+          {!!adapters.length && (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {staticQuery.data.map((a) => (
+              {adapters.map((a) => (
                 <li key={a.tool}>
                   <button
                     className="group flex w-full items-center justify-between py-2 text-left text-xs"
@@ -476,7 +476,7 @@ export default function CodeAnalysis() {
 
       <Card
         title="AI review"
-        subtitle={`${findingList.length} findings · pr ${pr ?? "—"}`}
+        subtitle={`${findingList.length} findings · ${selectedPr ? `PR #${selectedPr}` : selectedFile ?? "no target"}`}
         className="col-span-1 overflow-auto"
         icon="sparkles"
         actions={
@@ -485,7 +485,7 @@ export default function CodeAnalysis() {
             variant="primary"
             uppercase
             icon="sparkles"
-            disabled={pr == null || reviewRunning}
+            disabled={!canReview || reviewRunning}
             onClick={startReview}
           >
             {reviewRunning ? "Reviewing…" : "Start AI Review"}
@@ -498,25 +498,39 @@ export default function CodeAnalysis() {
           </div>
         )}
         {reviewRunning && !findingList.length && !reviewError && (
-          <p className="mb-2 text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">Reviewing PR #{pr}…</p>
+          <p className="mb-2 text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+            Reviewing {selectedPr ? `PR #${selectedPr}` : selectedFile}…
+          </p>
         )}
         <ul className="flex max-h-[560px] flex-col gap-3 overflow-auto">
-          {findingList.map((f) => (
-            <li key={f.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">F-{f.id}</span>
-                <Pill label={f.severity} tone={f.severity} />
-              </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">{f.message}</p>
-              <p className="mt-1 flex items-center gap-1 font-mono text-[10px] text-slate-400 dark:text-slate-500">
-                <Icon name="file-code" size={11} />
-                {f.path}:{f.line} · {f.category}
-              </p>
-              <Button size="xs" variant="subtle" uppercase className="mt-2" onClick={() => setPatchFinding(f)}>
-                Apply
-              </Button>
-            </li>
-          ))}
+          {findingList.map((f) => {
+            const isApplied = applied.has(f.id) || f.status === "applied";
+            return (
+              <li key={f.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">F-{f.id}</span>
+                  <Pill label={f.severity} tone={f.severity} />
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">{f.message}</p>
+                <p className="mt-1 flex items-center gap-1 font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                  <Icon name="file-code" size={11} />
+                  {f.path}:{f.line} · {f.category}
+                </p>
+                {activeReview?.pr != null && (
+                  <Button
+                    size="xs"
+                    variant="subtle"
+                    uppercase
+                    className="mt-2"
+                    disabled={isApplied}
+                    onClick={() => setPatchFinding(f)}
+                  >
+                    {isApplied ? "Applied" : "Apply as review comment"}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
           {!findingList.length && !reviewError && (
             <li>
               {reviewRunning ? (
@@ -526,10 +540,10 @@ export default function CodeAnalysis() {
                   title={reviewDone ? "No findings" : "Not reviewed yet"}
                   hint={
                     reviewDone
-                      ? "This PR looks clean."
-                      : pr != null
-                        ? "Click Start AI Review to analyze this PR."
-                        : "Select a PR first."
+                      ? "The model returned no findings for this target."
+                      : canReview
+                        ? `Review ${selectedPr ? `PR #${selectedPr}` : `file ${selectedFile}`} with the configured model.`
+                        : "Select a pull request or a file first."
                   }
                   icon={reviewDone ? "check" : "sparkles"}
                 />
@@ -550,17 +564,17 @@ export default function CodeAnalysis() {
               Cancel
             </Button>
             <Button variant="primary" size="sm" icon="check" loading={applying} onClick={applyPatch}>
-              {applying ? "Applying…" : "Apply patch"}
+              {applying ? "Posting…" : "Post review comment"}
             </Button>
           </>
         }
       >
         <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
-          Writes to branch <code className="rounded bg-slate-100 px-1 font-mono text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">ai-review/pr-{pr}</code>{" "}
-          via the Docker sandbox.
+          Posts a review comment (with the suggested change, when provided) to PR #{activeReview?.pr ?? "—"} on GitHub.
+          Nothing is written to a branch.
         </p>
         <pre className="overflow-auto rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
-          {patchFinding?.suggested_patch || "(no patch provided)"}
+          {patchFinding?.suggested_patch || "(no suggested patch provided)"}
         </pre>
       </Modal>
 
@@ -575,11 +589,12 @@ export default function CodeAnalysis() {
             </div>
           ))}
         </div>
-        {(staticQuery.data ?? []).map((a) => (
+        {adapters.map((a) => (
           <div key={a.tool} className="mt-4">
             <div className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
               {a.tool} · {a.issues?.length ?? 0} issues
             </div>
+            {a.note && <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{a.note}</p>}
             <table className="mt-2 w-full text-xs">
               <thead>
                 <tr className="text-left text-slate-400 dark:text-slate-500">
@@ -604,6 +619,7 @@ export default function CodeAnalysis() {
             </table>
           </div>
         ))}
+        {!adapters.length && <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">Run a scan to see per-rule findings.</p>}
       </Modal>
 
       <Modal

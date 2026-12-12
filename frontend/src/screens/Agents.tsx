@@ -9,7 +9,8 @@ import { Icon } from "../components/Icon";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useAgents } from "../api/queries";
-import { ApiError, apiPost, devFail, streamPost } from "../api/client";
+import { ApiError, devFail, streamPost } from "../api/client";
+import { useActiveRepo } from "../lib/useActiveRepo";
 import { useAppStore } from "../store/useAppStore";
 
 interface Msg {
@@ -22,10 +23,6 @@ const SLASH: Record<string, string> = {
   "/fix": "Propose a fix for:",
   "/test": "Generate tests for:",
 };
-
-// The chat has no PR context, so APPLY targets the demo file; the backend
-// resolves it against the most recent open finding.
-const DEFAULT_TARGET = "src/api/users.py";
 
 function TypingDots() {
   return (
@@ -44,10 +41,11 @@ function TypingDots() {
 export default function Agents() {
   const { data: agents } = useAgents();
   const { selectedAgent, setSelectedAgent } = useAppStore();
+  const repo = useActiveRepo();
+  const repoName = repo?.fullName ?? "";
   const [threads, setThreads] = useState<Record<string, Msg[]>>({});
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
-  const [applying, setApplying] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const toast = useToast();
   const initialized = useRef<Record<string, boolean>>({});
@@ -113,8 +111,9 @@ export default function Agents() {
     streamPost(
       `/api/agents/${id}/chat`,
       {
-        threadId: id,
+        threadId: `${id}:${repoName || "no-repo"}`,
         messages: history.map((m) => ({ role: m.role === "agent" ? "assistant" : "user", content: m.content })),
+        repo: repoName || undefined,
         fail: devFail() ?? undefined,
       },
       (ev) => {
@@ -180,22 +179,6 @@ export default function Agents() {
     if (active) greet(active);
   }
 
-  async function applyFix() {
-    if (applying) return;
-    setApplying(true);
-    try {
-      const res = await apiPost<{ sha: string; branch: string }>("/api/fixes/apply", {
-        finding_id: "latest",
-        target_file: DEFAULT_TARGET,
-      });
-      toast(`Fix applied to branch ${res.branch}`, "success");
-    } catch {
-      toast("Failed to apply fix", "error");
-    } finally {
-      setApplying(false);
-    }
-  }
-
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -251,12 +234,28 @@ export default function Agents() {
             ))}
           </div>
         </Card>
+        <Card title="Repository context" icon="git-branch">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            {repoName ? (
+              <>
+                Chat is grounded in <span className="font-mono text-[11px] text-slate-800 dark:text-slate-200">{repoName}</span>.
+                File paths you mention are fetched from GitHub and included in the prompt.
+              </>
+            ) : (
+              "No repository connected yet — connect GitHub from the Dashboard to ground chat in real files."
+            )}
+          </p>
+        </Card>
       </div>
 
       <Card title={agent?.name ?? "Chat"} className="col-span-3 flex flex-col" icon="terminal">
         <div className="flex h-[460px] flex-col gap-3 overflow-auto pr-1">
           {messages.length === 0 && (
-            <EmptyState title="No messages yet" hint="Ask the agent to review this PR." icon="bot" />
+            <EmptyState
+              title="No messages yet"
+              hint={repoName ? `Ask the agent about ${repoName}.` : "Connect a repository to review real code."}
+              icon="bot"
+            />
           )}
           {messages.map((m, i) =>
             m.role === "user" ? (
@@ -282,9 +281,6 @@ export default function Agents() {
                 )}
                 {m.content && (
                   <div className="mt-2 flex gap-2">
-                    <Button size="xs" variant="secondary" uppercase loading={applying} onClick={applyFix}>
-                      Apply
-                    </Button>
                     <Button size="xs" variant="ghost" uppercase icon="copy" onClick={() => copy(m.content)}>
                       Copy
                     </Button>

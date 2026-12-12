@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { useModels } from "../api/queries";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
 
@@ -30,6 +31,16 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
 ];
 
 export function Sidebar() {
+  const { data: models, isLoading, isError } = useModels();
+  const ready = models?.models.filter((m) => m.ready).length ?? 0;
+  const total = models?.models.length ?? 0;
+
+  const tone = isError
+    ? { dot: "bg-danger", text: "Inference offline" }
+    : isLoading
+      ? { dot: "bg-slate-400", text: "Checking inference…" }
+      : { dot: "bg-emerald-500", text: `Inference live · ${ready}/${total}` };
+
   return (
     <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center gap-2.5 px-5 py-4">
@@ -78,12 +89,14 @@ export function Sidebar() {
 
       <div className="border-t border-slate-100 p-3 dark:border-slate-800">
         <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
-          <span className="flex items-center gap-2 text-[11px] font-medium text-slate-600 dark:text-slate-400">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+          <span className="flex items-center gap-2 text-[11px] font-medium text-slate-600 dark:text-slate-400" title={models?.default}>
+            <span className={`relative flex h-2 w-2`}>
+              {!isError && !isLoading && (
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              )}
+              <span className={`relative inline-flex h-2 w-2 rounded-full ${tone.dot}`} />
             </span>
-            Mock inference
+            {tone.text}
           </span>
           <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">v0.1</span>
         </div>

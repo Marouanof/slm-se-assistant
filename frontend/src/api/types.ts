@@ -1,9 +1,14 @@
 // Hand-maintained types mirroring the backend OpenAPI schema. In a later phase
 // these are generated from /openapi.json; for now they are kept in sync by hand.
+//
+// Every shape below is backed by real data: live GitHub repositories, the live
+// inference gateway, real sandbox execution, or rows written by those paths.
+// There are no demo/fixture-only fields.
 
 export interface KpiSummary {
   repositories: number;
   prsReviewed: number;
+  prsTracked: number;
   testsGenerated: number;
   avgLatencyMs: number;
   threatsBlocked: number;
@@ -15,6 +20,7 @@ export interface Repo {
   full_name: string;
   owner: { login: string; id: number; type?: string };
   default_branch: string;
+  private: boolean;
   // UI convenience aliases returned alongside the GitHub shape
   fullName: string;
   defaultBranch: string;
@@ -46,25 +52,33 @@ export interface AgentStatus {
   id: string;
   status: string;
   lastSeen: string | null;
+  lastStatus: string | null;
+  repoId: number | null;
+  node: string | null;
 }
 
 export interface Finding {
   id: string;
+  repo: string;
   line: number;
   path: string;
   category: string;
   severity: string;
   message: string;
   suggested_patch: string;
+  status?: string;
 }
 
 export interface QualitySummary {
+  repo: string;
   branch: string;
-  complexity: number;
+  complexity: number | null;
   maintainability: string;
-  coverage: number;
+  coverage: number | null;
+  measured: boolean;
   vulnCount: number;
   issues: number;
+  files: number;
 }
 
 export interface TreeNode {
@@ -75,6 +89,7 @@ export interface TreeNode {
 }
 
 export interface QualityIssue {
+  path?: string;
   line: number;
   rule: string;
   message: string;
@@ -94,30 +109,32 @@ export interface PullDiff {
   diff: string;
 }
 
-export interface BenchmarkModel {
-  name: string;
-  params: string;
-  code: number;
-  tests: number;
-  bugs: number;
-  latencyMs: number;
-  vramGB: number;
-  costPerTask: number;
-  best: boolean;
+export interface ModelInfo {
+  id: string;
+  ready: boolean;
+  quant: string;
+  ctx: number;
 }
 
-export interface Benchmark {
-  lastRun: string;
-  dataset: string;
-  tasks: string[];
-  models: BenchmarkModel[];
+export interface ModelEvaluation {
+  runId: string;
+  repo: string;
+  createdAt: string;
+  metrics: Record<string, number | null>;
+}
+
+export interface ModelsResponse {
+  models: ModelInfo[];
+  default: string;
+  evaluations: Record<string, ModelEvaluation>;
 }
 
 export interface EvalRun {
   id: string;
+  repo: string;
   model: string;
   dataset: string;
-  metrics: Record<string, number>;
+  metrics: Record<string, number | null>;
   ablations: Record<string, { before: number; after: number; deltaPct: number }>;
   createdAt: string;
 }
@@ -131,22 +148,12 @@ export interface GpuStats {
   ts: string;
 }
 
-export interface Job {
-  id: string;
-  name: string;
-  baseModel: string;
-  method: string;
-  status: string;
-  progress: number;
-  config: Record<string, number>;
-  createdAt: string;
-  completedAt: string | null;
-}
-
 export interface Environment {
   name: string;
   version: string;
+  previousVersion: string;
   health: string;
+  url: string;
 }
 
 export interface SecurityCounts {
@@ -191,4 +198,68 @@ export interface ThreatEvent {
   rawInput: string;
   action: string;
   agentId: string;
+}
+
+export interface TestCase {
+  id: string;
+  name: string;
+  code: string;
+}
+
+export interface CoverageResponse {
+  repo: string;
+  file: string | null;
+  coverage: number | null;
+  target: number;
+  delta: number | null;
+}
+
+export interface TestRunResult {
+  passed: number;
+  failed: number;
+  coverage: number | null;
+  assertions: number;
+  runtimeMs: number;
+  sandboxed: boolean;
+  output?: string;
+  runner?: string;
+}
+
+export interface SecurityFinding {
+  id: number;
+  repo: string;
+  path: string;
+  line: number;
+  severity: string;
+  message: string;
+  category: string;
+  status: string;
+}
+
+export interface SecurityScanResult {
+  jobId: string;
+  status: string;
+  repo: string;
+  filesScanned: number;
+  findings: number;
+}
+
+export interface CiRun {
+  id: string;
+  repo: string;
+  name: string;
+  branch: string;
+  sha: string;
+  status: string;
+  conclusion: string | null;
+  url: string;
+  createdAt: string;
+}
+
+export interface CiStep {
+  name: string;
+  jobId: number;
+  jobName: string;
+  stepName: string;
+  state: string;
 }

@@ -5,12 +5,14 @@ import type {
   AgentStatus,
   Approval,
   AuditEntry,
-  Benchmark,
+  CiRun,
+  CiStep,
+  CoverageResponse,
   Environment,
   EvalRun,
   GpuStats,
-  Job,
   KpiSummary,
+  ModelsResponse,
   PullDiff,
   PullRequest,
   QualityAdapter,
@@ -18,6 +20,8 @@ import type {
   Repo,
   Safeguards,
   SecurityCounts,
+  SecurityFinding,
+  TestCase,
   TreeNode,
 } from "./types";
 
@@ -33,6 +37,8 @@ export const AGENTS_POLL_MS = pollMs("AGENTS_POLL_MS", 10_000);
 export const GPU_POLL_MS = pollMs("GPU_POLL_MS", 5_000);
 export const THREATS_POLL_MS = pollMs("THREATS_POLL_MS", 5_000);
 export const PIPELINE_POLL_MS = pollMs("PIPELINE_POLL_MS", 5_000);
+
+const enc = encodeURIComponent;
 
 export const useMetrics = () =>
   useQuery({ queryKey: ["metrics"], queryFn: () => apiGet<KpiSummary>("/api/metrics/summary") });
@@ -57,14 +63,12 @@ export const useAgentStatus = () =>
     refetchInterval: AGENTS_POLL_MS,
   });
 
-export const useQuality = () =>
-  useQuery({ queryKey: ["quality"], queryFn: () => apiGet<QualitySummary>("/api/quality/summary") });
-
-export const useBenchmark = () =>
-  useQuery({ queryKey: ["benchmark"], queryFn: () => apiGet<Benchmark>("/api/models/benchmark") });
-
-export const useJobs = () =>
-  useQuery({ queryKey: ["jobs"], queryFn: () => apiGet<{ jobs: Job[] }>("/api/models/jobs") });
+export const useModels = () =>
+  useQuery({
+    queryKey: ["models"],
+    queryFn: () => apiGet<ModelsResponse>("/api/models"),
+    refetchInterval: 30_000,
+  });
 
 export const useGpu = () =>
   useQuery({
@@ -105,17 +109,28 @@ export const useAudit = (limit = 100) =>
     queryFn: () => apiGet<AuditEntry[]>(`/api/security/audit?limit=${limit}`),
   });
 
-export const useRepoTree = (repoId?: number, ref = "main") =>
+export const useSecurityFindings = (repo?: string) =>
+  useQuery({
+    queryKey: ["security-findings", repo],
+    queryFn: () => apiGet<SecurityFinding[]>(`/api/security/findings?repo=${enc(repo ?? "")}`),
+    enabled: !!repo,
+  });
+
+export const useRepoTree = (repoId?: number, ref?: string) =>
   useQuery({
     queryKey: ["tree", repoId, ref],
-    queryFn: () => apiGet<TreeNode>(`/api/repos/${repoId}/tree?ref=${ref}`),
+    queryFn: () =>
+      apiGet<TreeNode>(`/api/repos/${repoId}/tree${ref ? `?ref=${enc(ref)}` : ""}`),
     enabled: repoId != null,
   });
 
-export const useFileContent = (repoId?: number, path?: string | null) =>
+export const useFileContent = (repoId?: number, path?: string | null, ref?: string) =>
   useQuery({
-    queryKey: ["file", repoId, path],
-    queryFn: () => apiGet<{ path: string; content: string }>(`/api/repos/${repoId}/files/${path}`),
+    queryKey: ["file", repoId, path, ref],
+    queryFn: () =>
+      apiGet<{ path: string; content: string }>(
+        `/api/repos/${repoId}/files/${path}${ref ? `?ref=${enc(ref)}` : ""}`,
+      ),
     enabled: repoId != null && !!path,
   });
 
@@ -126,13 +141,70 @@ export const usePullDiff = (repoId?: number, pr?: number | null) =>
     enabled: repoId != null && pr != null,
   });
 
-export const useQualityAdapters = () =>
+export const useQualitySummary = (repo?: string, path?: string | null, ref?: string) =>
   useQuery({
-    queryKey: ["quality-adapters"],
-    queryFn: () => apiGet<QualityAdapter[]>("/api/quality/adapters"),
+    queryKey: ["quality-summary", repo, path, ref],
+    queryFn: () =>
+      apiGet<QualitySummary>(
+        `/api/quality/summary?repo=${enc(repo ?? "")}${path ? `&path=${enc(path)}` : ""}${
+          ref ? `&ref=${enc(ref)}` : ""
+        }`,
+      ),
+    enabled: !!repo,
   });
 
-/** Seeds the mock repos for a brand-new user (Dashboard empty-state CTA). */
+export const useQualityAdapters = (repo?: string, path?: string | null, ref?: string, token = 0) =>
+  useQuery({
+    queryKey: ["quality-adapters", repo, path, ref, token],
+    queryFn: () =>
+      apiGet<QualityAdapter[]>(
+        `/api/quality/adapters?repo=${enc(repo ?? "")}&path=${enc(path ?? "")}${
+          ref ? `&ref=${enc(ref)}` : ""
+        }`,
+      ),
+    enabled: !!repo && !!path && token > 0,
+    staleTime: Infinity,
+    retry: false,
+  });
+
+export const useTests = (repo?: string, path?: string, type = "unit") =>
+  useQuery({
+    queryKey: ["tests", repo, path, type],
+    queryFn: () =>
+      apiGet<{ repo: string; file: string; type: string; tests: TestCase[] }>(
+        `/api/tests?repo=${enc(repo ?? "")}&path=${enc(path ?? "")}&type=${enc(type)}`,
+      ),
+    enabled: !!repo && !!path,
+  });
+
+export const useCoverage = (repo?: string, path?: string) =>
+  useQuery({
+    queryKey: ["coverage", repo, path],
+    queryFn: () =>
+      apiGet<CoverageResponse>(`/api/coverage?repo=${enc(repo ?? "")}&path=${enc(path ?? "")}`),
+    enabled: !!repo && !!path,
+  });
+
+export const useCiRuns = (repo?: string) =>
+  useQuery({
+    queryKey: ["ci-runs", repo],
+    queryFn: () => apiGet<{ repo: string; runs: CiRun[] }>(`/api/ci/runs?repo=${enc(repo ?? "")}`),
+    enabled: !!repo,
+    refetchInterval: PIPELINE_POLL_MS,
+  });
+
+export const usePipeline = (repo?: string, runId?: string | null) =>
+  useQuery({
+    queryKey: ["pipeline", repo, runId],
+    queryFn: () =>
+      apiGet<{ run: CiRun; steps: CiStep[] }>(
+        `/api/ci/pipelines/${runId}?repo=${enc(repo ?? "")}`,
+      ),
+    enabled: !!repo && !!runId,
+    refetchInterval: PIPELINE_POLL_MS,
+  });
+
+/** Import the authenticated GitHub user's repositories (live sync, never seeds). */
 export const useConnectRepo = () => {
   const queryClient = useQueryClient();
   return useMutation({
@@ -140,3 +212,8 @@ export const useConnectRepo = () => {
     onSuccess: () => queryClient.invalidateQueries(),
   });
 };
+
+export type { CiStep };
+
+/** Convenience alias kept so screens can import the test-case shape from here. */
+export type { TestCase };

@@ -1,6 +1,7 @@
 import { useLocation } from "react-router-dom";
 import { useRepos, useSafeguards } from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
+import { useActiveRepo } from "../lib/useActiveRepo";
 import { useTheme } from "../lib/theme";
 import { Icon } from "./Icon";
 import { Select } from "./Select";
@@ -18,8 +19,9 @@ const TITLES: Record<string, string> = {
 
 export function Topbar() {
   const { pathname } = useLocation();
-  const { activeRepo, setActiveRepo, activeModel, setActiveModel } = useAppStore();
+  const { setActiveRepo } = useAppStore();
   const { data: repos } = useRepos();
+  const repo = useActiveRepo();
   const { data: safeguards } = useSafeguards();
   const { resolved, toggle } = useTheme();
 
@@ -35,25 +37,20 @@ export function Topbar() {
             <Icon name="git-branch" size={12} />
             repo
           </span>
-          <Select value={activeRepo} onChange={(e) => setActiveRepo(e.target.value)} className="w-44">
-            {repos?.map((r) => (
+          <Select
+            value={repo?.fullName ?? ""}
+            onChange={(e) => setActiveRepo(e.target.value)}
+            className="w-52"
+            disabled={!repos?.length}
+            title={repos?.length ? "Active repository" : "No repositories available"}
+          >
+            {!repos?.length && <option value="">No repositories</option>}
+            {(repos ?? []).map((r) => (
               <option key={r.id} value={r.fullName}>
                 {r.fullName}
+                {r.private ? " · private" : ""}
               </option>
             ))}
-            {!repos?.length && <option value={activeRepo}>{activeRepo}</option>}
-          </Select>
-        </label>
-
-        <label className="flex items-center gap-2">
-          <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
-            <Icon name="cpu" size={12} />
-            model
-          </span>
-          <Select value={activeModel} onChange={(e) => setActiveModel(e.target.value)} className="w-36">
-            <option value="qwen-7b-lora">qwen-7b-lora</option>
-            <option value="phi-3.5-mini">phi-3.5-mini</option>
-            <option value="qwen-1.5b">qwen-1.5b</option>
           </Select>
         </label>
 

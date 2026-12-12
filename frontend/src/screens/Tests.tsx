@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
@@ -7,108 +7,129 @@ import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
+import { Select } from "../components/Select";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { ApiError, apiGet, apiPost, streamPost } from "../api/client";
-
-interface TestCase {
-  id: string;
-  name: string;
-  status: string;
-  code: string;
-  generated?: string;
-}
-
-interface Gate {
-  passed: number;
-  failed: number;
-  coverage: number;
-  assertions: number;
-  runtimeMs: number;
-  sandboxed: boolean;
-}
+import { ApiError, apiPost, errorMessage, streamPost } from "../api/client";
+import { useCoverage, useRepoTree, useTests } from "../api/queries";
+import { useActiveRepo } from "../lib/useActiveRepo";
+import { collectPythonFiles } from "../lib/tree";
+import type { TestRunResult } from "../api/types";
 
 const TABS = ["unit", "integration", "api", "regression"] as const;
+type Tab = (typeof TABS)[number];
 
 export default function Tests() {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("unit");
+  const [tab, setTab] = useState<Tab>("unit");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [step, setStep] = useState("");
-  const [gate, setGate] = useState<Gate | null>(null);
+  const [gate, setGate] = useState<TestRunResult | null>(null);
   const [runError, setRunError] = useState<ApiError | null>(null);
+  const [logs, setLogs] = useState<string[]>([]);
   const toast = useToast();
   const qc = useQueryClient();
-  const file = "src/api/users.py";
   const abortRef = useRef<AbortController | null>(null);
-  const logRef = useRef<string[]>([]);
 
-  // Abort an in-flight run stream when the screen unmounts.
+  const repo = useActiveRepo();
+  const repoName = repo?.fullName ?? "";
+  const { data: tree, error: treeError } = useRepoTree(repo?.id, repo?.defaultBranch);
+  const pythonFiles = tree ? collectPythonFiles(tree) : [];
+  const [path, setPath] = useState("");
+
+  // Keep the selected file valid for the current repository.
+  useEffect(() => {
+    if (!pythonFiles.length) return;
+    if (!path || !pythonFiles.some((f) => f.path === path)) {
+      setPath(pythonFiles[0].path);
+    }
+  }, [pythonFiles, path]);
+
+  useEffect(() => {
+    setGate(null);
+    setRunError(null);
+    setLogs([]);
+    setExpanded(null);
+  }, [repo?.id, path, tab]);
+
+  const { data, isError: testsError, error: testsErr, isFetching } = useTests(repoName, path, tab);
+  const { data: coverage } = useCoverage(repoName, path);
+
+  const coverageValue = gate?.coverage ?? coverage?.coverage ?? null;
+  const coveragePct = coverageValue != null ? coverageValue * 100 : null;
+
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const { data: coverage } = useQuery({
-    queryKey: ["coverage", file],
-    queryFn: () => apiGet<{ coverage: number | null; target: number }>(`/api/coverage?file=${file}`),
-  });
-  const { data } = useQuery({
-    queryKey: ["tests", tab],
-    queryFn: () => apiGet<{ tests: TestCase[] }>(`/api/tests?file=${file}&type=${tab}`),
-  });
-
-  async function onCommit() {
-    const res = await apiPost<{ sha: string; branch: string }>("/api/tests/commit", { file, type: tab });
-    toast(`Tests committed to ${res.branch} (${res.sha})`, "success");
-  }
   async function generate(temperature: number) {
+    if (!repoName || !path) return;
     setGenerating(true);
     try {
-      await apiPost("/api/tests/generate", { file, type: tab, temperature });
-      await qc.invalidateQueries({ queryKey: ["tests", tab] });
-      toast(`Tests generated (temp ${temperature})`, "success");
+      await apiPost("/api/tests/generate", { repo: repoName, path, type: tab, temperature });
+      await qc.invalidateQueries({ queryKey: ["tests", repoName, path, tab] });
+      await qc.invalidateQueries({ queryKey: ["metrics"] });
+      toast(`Tests generated for ${path}`, "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
     } finally {
       setGenerating(false);
     }
   }
+
+  async function onCommit() {
+    if (!repoName || !path) return;
+    try {
+      const res = await apiPost<{ sha: string; branch: string }>("/api/tests/commit", { repo: repoName, path, type: tab });
+      toast(`Committed to ${res.branch} (${res.sha})`, "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
+  }
+
   async function onRun() {
-    if (running) return;
+    if (running || !repoName || !path) return;
     setRunning(true);
     setProgress(0);
     setStep("");
     setRunError(null);
-    logRef.current = [];
+    setLogs([]);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
       await streamPost(
         "/api/tests/run/stream",
-        { file, type: tab },
+        { repo: repoName, path, type: tab },
         (ev) => {
           if (typeof ev !== "object" || ev === null) return;
           const e = ev as Record<string, unknown>;
-          if (typeof e.progress === "number") {
-            setProgress(e.progress);
-            setStep((e.step as string) ?? "");
+          if (typeof e.step === "string") {
+            setStep(e.step);
+            setLogs((prev) => [...prev, e.step as string]);
           }
-          if (typeof e.step === "string") logRef.current.push(e.step);
+          if (typeof e.progress === "number") setProgress(e.progress);
           if (e.done) {
-            const g: Gate = {
+            const result: TestRunResult = {
               passed: Number(e.passed ?? 0),
               failed: Number(e.failed ?? 0),
-              coverage: Number(e.coverage ?? 0),
+              coverage: e.coverage == null ? null : Number(e.coverage),
               assertions: Number(e.assertions ?? 0),
               runtimeMs: Number(e.runtimeMs ?? 0),
               sandboxed: Boolean(e.sandboxed),
+              output: typeof e.output === "string" ? e.output : undefined,
             };
-            setGate(g);
+            setGate(result);
             setProgress(100);
-            toast(`Ran: ${g.passed} passed, ${g.failed} failed${g.sandboxed ? " (sandbox)" : ""}`);
+            if (result.output) setLogs((prev) => [...prev, result.output as string]);
+            toast(
+              `Ran: ${result.passed} passed, ${result.failed} failed${result.sandboxed ? " (sandbox)" : " (host)"}`,
+              result.failed ? "error" : "success",
+            );
           }
         },
         controller.signal,
       );
-      await qc.invalidateQueries({ queryKey: ["coverage", file] });
+      await qc.invalidateQueries({ queryKey: ["coverage", repoName, path] });
     } catch (err) {
       if (!controller.signal.aborted) {
         setRunError(err instanceof ApiError ? err : new ApiError(String(err), "INTERNAL", 0));
@@ -118,30 +139,39 @@ export default function Tests() {
     }
   }
 
-  const coveragePct = (gate?.coverage ?? coverage?.coverage ?? 0) * 100;
-
   return (
     <div className="flex flex-col gap-5">
-      <Card title="Coverage" subtitle={`${file} · target 80%`} icon="gauge">
+      <Card
+        title="Coverage"
+        subtitle={`${path || "no file selected"} · target ${Math.round((coverage?.target ?? 0.8) * 100)}%`}
+        icon="gauge"
+      >
         <div className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800">
           <div
             className="h-3 rounded-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all"
-            style={{ width: `${Math.min(100, coveragePct)}%` }}
+            style={{ width: `${Math.min(100, coveragePct ?? 0)}%` }}
           />
           <div className="absolute top-[-4px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
         </div>
         <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-          <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">{Math.round(coveragePct)}%</span> lines covered
+          {coveragePct != null ? (
+            <>
+              <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">{Math.round(coveragePct)}%</span> lines
+              covered · measured by the sandbox
+            </>
+          ) : (
+            "No coverage measured yet — generate and run a suite."
+          )}
         </div>
       </Card>
 
       <div className="grid grid-cols-3 gap-4">
-        <KpiTile label="Coverage" value={`${Math.round(coveragePct)}%`} icon="gauge" />
+        <KpiTile label="Coverage" value={coveragePct != null ? `${Math.round(coveragePct)}%` : "—"} icon="gauge" />
         <KpiTile label="Assertions" value={gate?.assertions ?? "—"} icon="check" accent="success" />
         <KpiTile
           label="Runtime"
           value={gate ? `${gate.runtimeMs} ms` : "—"}
-          hint={gate?.sandboxed ? "docker sandbox" : undefined}
+          hint={gate ? (gate.sandboxed ? "docker sandbox" : "host interpreter") : undefined}
           icon="clock"
           accent="slate"
         />
@@ -149,27 +179,37 @@ export default function Tests() {
 
       <Card
         title="Test suites"
+        subtitle={repoName || "no repository"}
         icon="flask"
         actions={
-          <div className="flex gap-2">
-            <Button size="sm" variant="secondary" uppercase icon="sparkles" onClick={() => generate(0.2)} disabled={generating || running}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select className="w-64" value={path} onChange={(e) => setPath(e.target.value)} disabled={!pythonFiles.length}>
+              {!pythonFiles.length && <option value="">No Python files</option>}
+              {pythonFiles.map((f) => (
+                <option key={f.path} value={f.path}>
+                  {f.path}
+                </option>
+              ))}
+            </Select>
+            <Button size="sm" variant="secondary" uppercase icon="sparkles" onClick={() => generate(0.2)} disabled={generating || running || !path}>
               {generating ? "GENERATING…" : "GENERATE"}
             </Button>
-            <Button size="sm" variant="secondary" uppercase icon="refresh" onClick={() => generate(0.4)} disabled={generating || running}>
+            <Button size="sm" variant="secondary" uppercase icon="refresh" onClick={() => generate(0.4)} disabled={generating || running || !path}>
               REGENERATE
             </Button>
-            <Button size="sm" variant="secondary" uppercase icon="play" onClick={onRun} disabled={running}>
+            <Button size="sm" variant="secondary" uppercase icon="play" onClick={onRun} disabled={running || !data?.tests.length}>
               {running ? "RUNNING…" : "RUN ALL"}
             </Button>
-            <Button size="sm" variant="primary" uppercase icon="git-branch" onClick={onCommit}>
+            <Button size="sm" variant="primary" uppercase icon="git-branch" onClick={onCommit} disabled={!data?.tests.length}>
               COMMIT TESTS
             </Button>
           </div>
         }
       >
+        {treeError && <p className="mb-3 text-xs text-danger">{errorMessage(treeError)}</p>}
         {runError && (
           <div className="mb-3">
-            <ErrorState error={runError} onRetry={onRun} log={logRef.current.join("\n")} />
+            <ErrorState error={runError} onRetry={onRun} log={logs.join("\n")} />
           </div>
         )}
         {running && (
@@ -200,25 +240,18 @@ export default function Tests() {
           ))}
         </div>
 
-        {data == null || (generating && !data.tests.length) ? (
-          <SkeletonRows rows={3} />
-        ) : (
+        {!path && <EmptyState title="Select a file" hint="Pick a Python file from this repository." icon="flask" />}
+        {path && (isFetching && !data ? <SkeletonRows rows={3} /> : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {(data.tests ?? []).map((t) => (
+            {(data?.tests ?? []).map((t) => (
               <li key={t.id} className="py-2">
                 <button
                   className="flex w-full items-center justify-between text-left text-sm"
                   onClick={() => setExpanded(expanded === t.id ? null : t.id)}
                 >
                   <span className="flex items-center gap-2">
-                    <Icon name="check" size={14} className="text-slate-300 dark:text-slate-600" />
+                    <Icon name="flask" size={14} className="text-slate-300 dark:text-slate-600" />
                     <span className="font-medium text-slate-700 dark:text-slate-300">{t.name}</span>
-                    {gate && gate.failed === 0 && running === false && (
-                      <span className="flex items-center gap-1 text-xs font-medium text-success">
-                        <Icon name="check" size={12} />
-                        passed
-                      </span>
-                    )}
                   </span>
                   <span className="flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
                     {expanded === t.id ? "hide" : "code"}
@@ -228,16 +261,28 @@ export default function Tests() {
                 {expanded === t.id && <CodeBlock code={t.code} />}
               </li>
             ))}
-            {!data.tests?.length && (
+            {data && !data.tests.length && !isFetching && (
               <li className="py-8">
                 <EmptyState
-                  title={tab === "regression" ? "No regression tests yet" : "No tests"}
-                  hint={tab === "regression" ? "Apply a fix first." : undefined}
+                  title={`No ${tab} tests yet`}
+                  hint={testsError ? errorMessage(testsErr) : "Generate tests from this real file to get started."}
                   icon="flask"
                 />
               </li>
             )}
           </ul>
+        ))}
+
+        {gate && (
+          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/40">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-success">{gate.passed} passed</span>
+              <span className={gate.failed ? "text-danger" : "text-slate-400"}>{gate.failed} failed</span>
+              <span className="text-slate-400">{gate.assertions} assertions</span>
+              <span className="text-slate-400">{gate.runtimeMs} ms</span>
+              <span className="text-slate-400">{gate.sandboxed ? "sandbox" : "host"}</span>
+            </div>
+          </div>
         )}
       </Card>
     </div>
