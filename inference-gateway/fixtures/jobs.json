@@ -1,0 +1,26 @@
+{
+  "jobs": [
+    {
+      "id": "build-qwen15-sft-v3",
+      "name": "SFT v3 · Qwen2.5-Coder-1.5B",
+      "baseModel": "qwen2.5-coder-1.5b",
+      "method": "qlora",
+      "status": "completed",
+      "progress": 100,
+      "config": {"checkpoint": 968, "ctx": 8192, "quantBits": 4},
+      "createdAt": "2026-12-03T00:08:28Z",
+      "completedAt": "2026-12-03T00:08:28Z"
+    },
+    {
+      "id": "build-qwen3-base",
+      "name": "Base · Qwen2.5-Coder-3B",
+      "baseModel": "qwen2.5-coder-3b",
+      "method": "none",
+      "status": "completed",
+      "progress": 100,
+      "config": {"ctx": 8192, "quantBits": 4},
+      "createdAt": "2026-12-02T23:57:50Z",
+      "completedAt": "2026-12-02T23:57:50Z"
+    }
+  ]
+}

@@ -38,10 +38,46 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command: ["echo sandbox image ready"]
 
+  # --- Real models (opt-in) ---------------------------------------------------
+  # `docker compose --profile models up`. Keeps the default stack light: Ollama
+  # + the gateway only start when the `models` profile is selected.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["models"]
+    volumes:
+      - ollama:/root/.ollama
+      # GGUF weights + Modelfiles live outside the repo (never committed).
+      # Default resolves to the sibling `models/archive` next to this project; set
+      # MODELS_ARCHIVE to point elsewhere (e.g. an absolute path on another host).
+      - ${MODELS_ARCHIVE:-../models/archive}:/weights:ro
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_KEEP_ALIVE: "30m"
+    ports:
+      - "11434:11434"
+
+  inference-gateway:
+    build: ./inference-gateway
+    profiles: ["models"]
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      MODELS_DIR: /app/models
+      RAM_GUARD_GIB: ${RAM_GUARD_GIB:-3.0}
+      OLLAMA_NUM_THREAD: "2"
+    volumes:
+      - ./models:/app/models
+    ports:
+      - "8002:8001"
+    depends_on:
+      - ollama
+
   backend:
     build: ./backend
     environment:
-      LLM_BASE_URL: http://mock-llm:8001
+      # Switch to the real models with LLM_BASE_URL=http://inference-gateway:8001
+      # in .env (requires the `models` profile). Default keeps the deterministic demo.
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://mock-llm:8001}
       DATABASE_URL: postgresql+psycopg://devslm:devslm@postgres:5432/devslm
       JWT_SECRET: dev-only-change-me
       GITHUB_TOKEN: ${GITHUB_TOKEN:-mock}
@@ -76,3 +112,4 @@ services:
 
 volumes:
   pgdata:
+  ollama:
