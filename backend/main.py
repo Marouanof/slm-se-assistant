@@ -30,17 +30,31 @@ from api import (
     security,
     tests,
 )
-from db.models import LLMTrace, utcnow
+from db.models import AgentRun, LLMTrace, utcnow
 from db.seed import seed_all
-from db.session import get_session, init_db
+from db.session import engine, get_session, init_db
 from integrations import ci_webhook
 from mcp import server as mcp_server
+
+
+def _interrupt_stranded_runs() -> None:
+    """Runs still marked ``running`` at startup were stranded by a crash or
+    restart mid-stream; close them out so status never shows phantom work."""
+    with Session(engine) as session:
+        stranded = session.exec(select(AgentRun).where(AgentRun.status == "running")).all()
+        for row in stranded:
+            row.status = "interrupted"
+            row.node = "startup"
+            row.updated_at = utcnow()
+            session.add(row)
+        session.commit()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     seed_all()
+    _interrupt_stranded_runs()
     yield
 
 

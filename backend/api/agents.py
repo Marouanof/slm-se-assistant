@@ -8,6 +8,7 @@ GitHub and prepends them as context. Every chat and workflow writes a real
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from datetime import datetime, timezone
@@ -58,6 +59,17 @@ class WorkflowBody(BaseModel):
     pr: int
 
 
+class StopBody(BaseModel):
+    threadId: str | None = None
+    runId: int | None = None
+
+
+# In-flight chat runs keyed by AgentRun.id. The stop endpoint sets the event;
+# the streaming generator races each upstream token against it so a stop
+# interrupts even while the model is still processing the prompt.
+_ACTIVE_RUNS: dict[int, asyncio.Event] = {}
+
+
 def _record_run(
     agent_id: str,
     thread_id: str,
@@ -91,6 +103,24 @@ def _finish_run(run_id: int, status: str, node: str = "done") -> None:
         row.updated_at = datetime.now(timezone.utc)
         session.add(row)
         session.commit()
+
+
+def _latest_running_run(
+    session: Session, agent_id: str, thread_id: str | None, run_id: int | None
+) -> AgentRun | None:
+    if run_id is not None:
+        row = session.get(AgentRun, run_id)
+        if row is not None and row.agent_id == agent_id and row.status == "running":
+            return row
+        return None
+    stmt = (
+        select(AgentRun)
+        .where(AgentRun.agent_id == agent_id, AgentRun.status == "running")
+        .order_by(AgentRun.updated_at.desc())
+    )
+    if thread_id:
+        stmt = stmt.where(AgentRun.thread_id == thread_id)
+    return session.exec(stmt).first()
 
 
 def _mentioned_paths(text: str, paths: list[str]) -> list[str]:
@@ -188,6 +218,9 @@ async def workflow_run(body: WorkflowBody, request: Request):
                     _record_run(node_agent[node], thread, "done", node=node, pr_number=body.pr)
                 yield {"data": json.dumps(event)}
             _finish_run(running_id, "done")
+        except asyncio.CancelledError:
+            _finish_run(running_id, "stopped", node="cancelled")
+            raise
         except Exception as exc:  # surface a real failure, never a fake success
             _finish_run(running_id, "error", node="error")
             yield {"data": json.dumps({"error": {"code": "WORKFLOW_FAILED", "message": str(exc)}})}
@@ -201,6 +234,27 @@ def agent_tools(agent_id: str):
     if agent_id not in AGENTS_BY_ID:
         raise HTTPException(status_code=404, detail={"error": {"code": "AGENT_NOT_FOUND"}})
     return {"agentId": agent_id, "allowlist": allowlist_mod.tools_for(agent_id)}
+
+
+@router.post("/{agent_id}/stop")
+def stop_agent(agent_id: str, body: StopBody, session: Session = Depends(get_session)):
+    """Stop the agent's in-flight chat run (idempotent).
+
+    Sets the run's stop event so the streaming generator cancels the upstream
+    model call promptly and records the run as ``stopped``. If the run is not
+    active in this process (e.g. stranded by a restart) it is finished here.
+    """
+    if agent_id not in AGENTS_BY_ID:
+        raise HTTPException(status_code=404, detail={"error": {"code": "AGENT_NOT_FOUND"}})
+    run = _latest_running_run(session, agent_id, body.threadId, body.runId)
+    if run is None:
+        return {"stopped": False, "runId": None}
+    event = _ACTIVE_RUNS.get(int(run.id))
+    if event is not None:
+        event.set()
+    else:
+        _finish_run(int(run.id), "stopped", node="stopped")
+    return {"stopped": True, "runId": run.id}
 
 
 @router.post("/{agent_id}/chat")
@@ -220,81 +274,135 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
             row = repo_row(session, repo)
             repo_id = row.id if row else None
     run_id = _record_run(agent_id, body.threadId, "running", node="context", repo_id=repo_id, pr_number=body.pr)
+    stop_event = asyncio.Event()
+    _ACTIVE_RUNS[run_id] = stop_event
 
     async def gen():
         nonlocal context
-        if threats:
-            audit.log("input_blocked", agent_id, "chat", threats)
-            first = threats[0]
-            audit.record_threat(
-                "input_blocked",
-                first.get("severity", "warning"),
-                first.get("detector", ""),
-                "Blocked malicious chat input",
-                raw_input=first.get("snippet", ""),
-                agent_id=agent_id,
-            )
-            _finish_run(run_id, "done", node="blocked")
-            yield {"data": json.dumps({"blocked": True, "threats": threats})}
-            yield {"data": "[DONE]"}
-            return
-
-        if repo:
-            try:
-                context = await _repo_context(repo, user_text)
-            except (httpx.HTTPError, GitHubNotConfigured) as exc:
-                mapped = github_error(exc)
-                _finish_run(run_id, "error", node="context")
-                yield {"data": json.dumps({"error": mapped.detail["error"]})}
+        try:
+            if threats:
+                audit.log("input_blocked", agent_id, "chat", threats)
+                first = threats[0]
+                audit.record_threat(
+                    "input_blocked",
+                    first.get("severity", "warning"),
+                    first.get("detector", ""),
+                    "Blocked malicious chat input",
+                    raw_input=first.get("snippet", ""),
+                    agent_id=agent_id,
+                )
+                _finish_run(run_id, "done", node="blocked")
+                yield {"data": json.dumps({"blocked": True, "threats": threats})}
                 yield {"data": "[DONE]"}
                 return
 
-        system = agent["system_prompt"]
-        if context:
-            system = f"{system}\n\nYou are given live repository context. Cite real file paths.\n\n{context}"
-        messages = [{"role": "system", "content": system}]
-        messages += [{"role": m.role, "content": m.content} for m in body.messages]
-
-        raw_parts: list[str] = []
-        out_parts: list[str] = []
-        usage: dict = {}
-        try:
-            async for kind, value in stream_chat(messages, model=body.model, fail=body.fail):
-                if await request.is_disconnected():
-                    _finish_run(run_id, "error", node="disconnected")
+            if repo:
+                try:
+                    context = await _repo_context(repo, user_text)
+                except (httpx.HTTPError, GitHubNotConfigured) as exc:
+                    mapped = github_error(exc)
+                    _finish_run(run_id, "error", node="context")
+                    yield {"data": json.dumps({"error": mapped.detail["error"]})}
+                    yield {"data": "[DONE]"}
                     return
-                if kind == "token":
-                    raw_parts.append(value)
-                    piece = output_filter.redact(value) if get_flag("output_filter") else value
-                    out_parts.append(piece)
-                    yield {"data": json.dumps({"delta": piece})}
-                else:
-                    usage = value
+
+            if stop_event.is_set():
+                _finish_run(run_id, "stopped", node="stopped")
+                yield {"data": json.dumps({"stopped": True})}
+                yield {"data": "[DONE]"}
+                return
+
+            system = agent["system_prompt"]
+            if context:
+                system = f"{system}\n\nYou are given live repository context. Cite real file paths.\n\n{context}"
+            messages = [{"role": "system", "content": system}]
+            messages += [{"role": m.role, "content": m.content} for m in body.messages]
+
+            raw_parts: list[str] = []
+            out_parts: list[str] = []
+            usage: dict = {}
+            stopped = False
+            upstream = stream_chat(messages, model=body.model, fail=body.fail)
+            iterator = upstream.__aiter__()
+            token_task: asyncio.Task | None = None
+            stop_task: asyncio.Task | None = None
+            try:
+                while True:
+                    if stop_event.is_set() or await request.is_disconnected():
+                        stopped = True
+                        break
+                    token_task = asyncio.ensure_future(iterator.__anext__())
+                    stop_task = asyncio.ensure_future(stop_event.wait())
+                    done, _ = await asyncio.wait(
+                        {token_task, stop_task}, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    if stop_task in done:
+                        token_task.cancel()
+                        try:
+                            await token_task
+                        except (asyncio.CancelledError, StopAsyncIteration):
+                            pass
+                        stopped = True
+                        break
+                    stop_task.cancel()
+                    try:
+                        kind, value = token_task.result()
+                    except StopAsyncIteration:
+                        break
+                    if kind == "token":
+                        raw_parts.append(value)
+                        piece = output_filter.redact(value) if get_flag("output_filter") else value
+                        out_parts.append(piece)
+                        yield {"data": json.dumps({"delta": piece})}
+                    else:
+                        usage = value
+            finally:
+                for pending in (token_task, stop_task):
+                    if pending is not None and not pending.done():
+                        pending.cancel()
+                try:
+                    await upstream.aclose()
+                except Exception:
+                    pass
+
+            if stopped:
+                _finish_run(run_id, "stopped", node="stopped")
+                yield {"data": json.dumps({"stopped": True})}
+                yield {"data": "[DONE]"}
+                return
+
+            completion = "".join(out_parts)
+            if get_flag("output_filter"):
+                secrets = output_filter.find_secrets("".join(raw_parts))
+                if secrets:
+                    first = secrets[0]
+                    audit.log("secret_detected", agent_id, "chat", secrets)
+                    audit.record_threat(
+                        "output_redacted",
+                        first.get("severity", "critical"),
+                        first.get("type", ""),
+                        f"Secret {first.get('type')} redacted from chat",
+                        raw_input=first.get("snippet", ""),
+                        agent_id=agent_id,
+                    )
+            if get_flag("audit_logging"):
+                audit.log("chat", agent_id, "chat", {"thread": body.threadId, "repo": repo})
+            tracing.record(body.model, body.threadId, user_text, completion, usage)
+            _finish_run(run_id, "done", node="done")
+            yield {"data": json.dumps({"usage": usage, "repo": repo})}
+            yield {"data": "[DONE]"}
+        except asyncio.CancelledError:
+            # Client went away (tab closed, navigated, pressed Stop->abort):
+            # record the terminal state instead of stranding the run "running".
+            _finish_run(run_id, "stopped", node="cancelled")
+            raise
         except LLMError as exc:
             audit.log("llm_error", agent_id, "chat", {"code": exc.code})
             _finish_run(run_id, "error", node="llm_error")
             yield {"data": json.dumps({"error": exc.as_error()})}
             yield {"data": "[DONE]"}
             return
-        completion = "".join(out_parts)
-        if get_flag("output_filter"):
-            secrets = output_filter.find_secrets("".join(raw_parts))
-            if secrets:
-                first = secrets[0]
-                audit.log("secret_detected", agent_id, "chat", secrets)
-                audit.record_threat(
-                    "output_redacted",
-                    first.get("severity", "critical"),
-                    first.get("type", ""),
-                    f"Secret {first.get('type')} redacted from chat",
-                    raw_input=first.get("snippet", ""),
-                    agent_id=agent_id,
-                )
-        if get_flag("audit_logging"):
-            audit.log("chat", agent_id, "chat", {"thread": body.threadId, "repo": repo})
-        tracing.record(body.model, body.threadId, user_text, completion, usage)
-        _finish_run(run_id, "done", node="done")
-        yield {"data": json.dumps({"usage": usage, "repo": repo})}
-        yield {"data": "[DONE]"}
+        finally:
+            _ACTIVE_RUNS.pop(run_id, None)
 
     return EventSourceResponse(gen())
