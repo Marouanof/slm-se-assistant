@@ -20,6 +20,24 @@ def test_parse_coverage_total():
     assert sandbox._parse_coverage("no total line") is None
 
 
+def test_result_collection_error_is_not_zero_zero():
+    output = "ERROR collecting test_x.py\nSyntaxError: unterminated string literal\n1 error in 0.4s\n"
+    result = sandbox._result("def test_a():\n    assert 1\n", output, 10, sandboxed=True)
+    assert result["passed"] == 0 and result["failed"] == 0
+    assert result["collectionError"] is True
+    assert result["errors"] >= 1
+    # No TOTAL line => coverage not measured, must be None (not a fake 0.0).
+    assert result["coverage"] is None
+
+
+def test_result_normal_run_reports_coverage():
+    output = "2 passed in 0.1s\nTOTAL     10    1    90%\n"
+    result = sandbox._result("def test_a():\n    assert 1\n", output, 10, sandboxed=True)
+    assert result["passed"] == 2
+    assert result["collectionError"] is False
+    assert result["coverage"] == 0.9
+
+
 async def test_run_dispatches_apply_patch():
     result = await sandbox.run("apply_patch", {"path": "a.py", "patch": "diff body"})
     assert result["applied"] is True

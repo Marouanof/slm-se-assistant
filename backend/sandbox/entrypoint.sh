@@ -30,6 +30,7 @@ cd /tmp
 export PYTHONDONTWRITEBYTECODE=1
 export COVERAGE_FILE=/tmp/.coverage
 export PYTHONPATH=/tmp
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
 
 TARGET="$(cat /tmp/devslm_target)"
 TEST_FILE="$(cat /tmp/devslm_test_file)"

@@ -1,0 +1,256 @@
+{
+  "available": true,
+  "source": {
+    "platform": "Kaggle notebook (Tesla T4, single GPU)",
+    "seed": 42,
+    "decoding": "Greedy (temperature 0, top_p 1.0, top_k 1, repetition penalty 1.0, max 512 new tokens)",
+    "dataset": "670 benchmark tasks across 6 software-engineering tasks: code generation (242), bug detection (100), code explanation (100), unit-test generation (85), code completion (83), code refactoring (60). Hidden tests/references kept private.",
+    "runs": [
+      {
+        "model": "Phi-4-mini-instruct",
+        "mode": "baseline FP (HF)",
+        "date": "2026-11-20",
+        "execution": "static-only (no isolated execution backend)"
+      },
+      {
+        "model": "Qwen2.5-Coder-3B-Instruct Q4_K_M (base)",
+        "mode": "quantization (GGUF, llama.cpp)",
+        "date": "2026-12-02",
+        "execution": "sandbox subprocess"
+      },
+      {
+        "model": "Qwen2.5-Coder-1.5B SFT-v3 Q4_K_M",
+        "mode": "quantization (GGUF, llama.cpp)",
+        "date": "2026-12-03",
+        "execution": "sandbox subprocess"
+      }
+    ]
+  },
+  "models": [
+    {
+      "id": "phi-4-mini",
+      "label": "Phi-4-mini-instruct",
+      "kind": "Baseline SLM (FP16)",
+      "quantization": "FP16 (HuggingFace)",
+      "sizeBytes": null,
+      "executionBackend": "none \u2014 static scoring only",
+      "tasks": [
+        {
+          "task": "code_generation",
+          "n": 242,
+          "executionSkipped": true,
+          "quality": {
+            "compileSuccess": 1.0
+          },
+          "latencyS": 3.8071,
+          "tokensPerSec": 23.9149,
+          "inputTokens": 170.7355,
+          "outputTokens": 91.781,
+          "ttftS": 0.172,
+          "vramGb": 7.8804
+        },
+        {
+          "task": "code_refactoring",
+          "n": 60,
+          "executionSkipped": true,
+          "quality": {
+            "compileSuccess": 0.9667,
+            "changedRate": 1.0
+          },
+          "latencyS": 5.4554,
+          "tokensPerSec": 24.3043,
+          "inputTokens": 195.3,
+          "outputTokens": 132.6333,
+          "ttftS": 0.1767,
+          "vramGb": 11.594
+        },
+        {
+          "task": "unit_test_generation",
+          "n": 85,
+          "executionSkipped": true,
+          "quality": {
+            "syntaxOkRate": 0.7529,
+            "nTestsMean": 4.6471
+          },
+          "latencyS": 12.7746,
+          "tokensPerSec": 24.3629,
+          "inputTokens": 214.6118,
+          "outputTokens": 310.7529,
+          "ttftS": 0.1863,
+          "vramGb": 11.594
+        },
+        {
+          "task": "bug_detection",
+          "n": 100,
+          "executionSkipped": false,
+          "quality": {
+            "precision": 0.6129,
+            "recall": 0.38,
+            "f1": 0.4691,
+            "accuracy": 0.57,
+            "parseRate": 1.0
+          },
+          "latencyS": 1.9709,
+          "tokensPerSec": 19.1701,
+          "inputTokens": 657.02,
+          "outputTokens": 36.95,
+          "ttftS": 0.4615,
+          "vramGb": 9.9935
+        },
+        {
+          "task": "code_completion",
+          "n": 83,
+          "executionSkipped": true,
+          "quality": {
+            "exactMatch": 0.1807,
+            "editSimilarity": 0.3843
+          },
+          "latencyS": 0.6451,
+          "tokensPerSec": 21.3384,
+          "inputTokens": 122.3735,
+          "outputTokens": 14.4217,
+          "ttftS": 0.1373,
+          "vramGb": 11.594
+        },
+        {
+          "task": "code_explanation",
+          "n": 100,
+          "executionSkipped": true,
+          "quality": {
+            "rougeL": 0.1531,
+            "headingsOkRate": 1.0
+          },
+          "latencyS": 4.6703,
+          "tokensPerSec": 23.8772,
+          "inputTokens": 265.16,
+          "outputTokens": 111.74,
+          "ttftS": 0.1721,
+          "vramGb": 8.0277
+        }
+      ]
+    },
+    {
+      "id": "qwen3-base-q4km",
+      "label": "Qwen2.5-Coder-3B-Instruct",
+      "kind": "Base SLM, quantized GGUF",
+      "quantization": "Q4_K_M (INT4)",
+      "sizeBytes": 2104932800,
+      "executionBackend": "sandbox subprocess",
+      "tasks": [
+        {
+          "task": "code_generation",
+          "n": 242,
+          "executionSkipped": false,
+          "quality": {
+            "passAt1": 0.7355,
+            "compileSuccess": 0.9959
+          },
+          "latencyS": 1.5743,
+          "tokensPerSec": 80.6938,
+          "inputTokens": 180.5702,
+          "outputTokens": 127.1942,
+          "ttftS": null,
+          "vramGb": null
+        },
+        {
+          "task": "bug_detection",
+          "n": 100,
+          "executionSkipped": false,
+          "quality": {
+            "precision": 0.5,
+            "recall": 0.64,
+            "f1": 0.5614,
+            "accuracy": 0.4949,
+            "parseRate": 0.99
+          },
+          "latencyS": 0.9711,
+          "tokensPerSec": 64.5826,
+          "inputTokens": 674.35,
+          "outputTokens": 62.12,
+          "ttftS": null,
+          "vramGb": null
+        },
+        {
+          "task": "code_completion",
+          "n": 83,
+          "executionSkipped": false,
+          "quality": {
+            "exactMatch": 0.3012,
+            "editSimilarity": 0.6736
+          },
+          "latencyS": 0.1994,
+          "tokensPerSec": 69.9749,
+          "inputTokens": 130.2289,
+          "outputTokens": 14.6265,
+          "ttftS": null,
+          "vramGb": null
+        }
+      ]
+    },
+    {
+      "id": "qwen15-sft-v3-q4km",
+      "label": "Qwen2.5-Coder-1.5B SFT-v3",
+      "kind": "Fine-tuned SLM (LoRA SFT v3), quantized GGUF",
+      "quantization": "Q4_K_M (INT4)",
+      "sizeBytes": 986048192,
+      "executionBackend": "sandbox subprocess",
+      "tasks": [
+        {
+          "task": "code_refactoring",
+          "n": 60,
+          "executionSkipped": false,
+          "quality": {
+            "passAt1": 0.9833,
+            "compileSuccess": 1.0,
+            "changedRate": 1.0
+          },
+          "latencyS": 0.6089,
+          "tokensPerSec": 132.396,
+          "inputTokens": 202.9,
+          "outputTokens": 80.0667,
+          "ttftS": null,
+          "vramGb": null
+        },
+        {
+          "task": "code_explanation",
+          "n": 100,
+          "executionSkipped": true,
+          "quality": {
+            "rougeL": 0.2123,
+            "headingsOkRate": 1.0
+          },
+          "latencyS": 0.5122,
+          "tokensPerSec": 125.8394,
+          "inputTokens": 273.73,
+          "outputTokens": 64.97,
+          "ttftS": null,
+          "vramGb": null
+        },
+        {
+          "task": "unit_test_generation",
+          "n": 85,
+          "executionSkipped": false,
+          "quality": {
+            "validSuiteRate": 0.5647,
+            "validAndKillAllRate": 0.5059,
+            "mutationKillRate": 0.9627,
+            "syntaxOkRate": 0.9882,
+            "nTestsMean": 1.0
+          },
+          "latencyS": 0.7518,
+          "tokensPerSec": 124.932,
+          "inputTokens": 222.6941,
+          "outputTokens": 94.1882,
+          "ttftS": null,
+          "vramGb": null
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Phi-4-mini code generation, refactoring and test generation were not executed (no isolated execution backend in that run), so pass@1 is reported only as compile/syntax rates for Phi-4-mini.",
+    "Each Qwen model was benchmarked only on its routed task subset (3B base: generation/bug/completion; 1.5B SFT-v3: refactoring/explanation/test generation). No controlled base-vs-SFT ablation on an identical task set is present in the available results package.",
+    "Only Q4_K_M quantization was benchmarked in the available results; FP16-vs-INT8-vs-INT4 ablation artifacts are listed as remaining on Kaggle in the benchmark DATA_MANIFEST.json.",
+    "TTFT and VRAM were not recorded for the GGUF (llama.cpp) runs, so those fields are empty for the Qwen models."
+  ]
+}

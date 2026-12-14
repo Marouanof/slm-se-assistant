@@ -182,10 +182,15 @@ async def _fetch(repo: str, path: str, ref: str | None) -> tuple[str, str]:
     return canonical, content
 
 
-def _persist_findings(session: Session, repo: str, adapter: dict) -> None:
-    for old in session.exec(
-        select(Finding).where(Finding.repo == repo, Finding.category == adapter["tool"])
-    ).all():
+def _persist_findings(
+    session: Session, repo: str, adapter: dict, path: str | None = None
+) -> None:
+    # Replacement is scoped to the scanned file: rescanning file B must not
+    # wipe file A's findings (they share the adapter category).
+    stmt = select(Finding).where(Finding.repo == repo, Finding.category == adapter["tool"])
+    if path:
+        stmt = stmt.where(Finding.path == path)
+    for old in session.exec(stmt).all():
         session.delete(old)
     for issue in adapter.get("issues", []):
         session.add(
@@ -242,9 +247,12 @@ async def summary(
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_REQUIRED"}})
     from api.tests import get_coverage
 
-    open_findings = session.exec(
-        select(Finding).where(Finding.repo == repo, Finding.status == "open")
-    ).all()
+    # Tiles are per-file when a path is given (the Code Analysis screen always
+    # passes one); without a path they aggregate the whole repository.
+    stmt = select(Finding).where(Finding.repo == repo, Finding.status == "open")
+    if path:
+        stmt = stmt.where(Finding.path == path)
+    open_findings = session.exec(stmt).all()
     criticals = sum(1 for f in open_findings if f.severity == "critical")
     warnings = sum(1 for f in open_findings if f.severity == "warning")
     weighted = criticals * 3 + warnings
@@ -282,7 +290,7 @@ async def scan(
     canonical = repo_identity(session, repo)
     results = await _run_adapters(canonical, path, ref)
     for result in results:
-        _persist_findings(session, canonical, result)
+        _persist_findings(session, canonical, result, path)
     return {
         "jobId": f"scan-{uuid.uuid4().hex[:8]}",
         "status": "completed",

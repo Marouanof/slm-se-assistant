@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 import httpx
@@ -13,6 +14,7 @@ from config import settings
 from db.models import PullRequest, Repository
 from db.session import get_session
 from integrations import github_app
+from security import audit
 
 router = APIRouter(prefix="/api/repos", tags=["repos"])
 
@@ -145,6 +147,62 @@ async def file_content(
     if content is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "FILE_NOT_FOUND", "message": path}})
     return {"path": path, "content": content}
+
+
+class WriteFileBody(BaseModel):
+    content: str
+    branch: str | None = None
+    message: str | None = None
+
+
+MAX_WRITE_CHARS = 1_000_000
+
+
+@router.put("/{repo_id}/files/{path:path}")
+async def write_file(
+    repo_id: int,
+    path: str,
+    body: WriteFileBody,
+    session: Session = Depends(get_session),
+):
+    """Write mode: commit edited file content to a DevSLM edit branch.
+
+    Nothing is pushed to the default branch directly; the change lands on
+    ``devslm/edit/<path-slug>`` (created from the default branch if needed),
+    mirroring how generated tests are committed.
+    """
+    repo = session.get(Repository, repo_id)
+    if repo is None:
+        raise HTTPException(status_code=404, detail={"error": {"code": "REPO_NOT_FOUND"}})
+    if len(body.content) > MAX_WRITE_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail={"error": {"code": "FILE_TOO_LARGE", "message": f"max {MAX_WRITE_CHARS} characters"}},
+        )
+    full_name = f"{repo.owner}/{repo.name}"
+    slug = re.sub(r"[^A-Za-z0-9._-]", "-", path).strip("-/")
+    branch = body.branch or f"devslm/edit/{slug}"
+    message = body.message or f"edit: update {path} via DevSLM Code Analysis"
+    try:
+        result = await github_app.commit_file(
+            full_name,
+            path,
+            body.content,
+            branch,
+            message,
+            base_branch=repo.default_branch or None,
+        )
+    except github_app.GitHubNotConfigured as exc:
+        raise _unavailable(exc) from exc
+    except httpx.HTTPStatusError as exc:
+        raise _github_error(exc) from exc
+    audit.log(
+        "file_written",
+        "code-analysis",
+        "put_file",
+        {"repo": full_name, "path": path, "branch": branch, "sha": result.get("sha", "")},
+    )
+    return {"path": path, "repo": full_name, **result}
 
 
 async def _sync_live_pulls(session: Session, repo: Repository, limit: int) -> list[PullRequest]:

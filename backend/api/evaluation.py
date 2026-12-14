@@ -1,10 +1,16 @@
 """Evaluation harness over real repository files and the real model.
 
-Every metric is measured from model inference plus sandbox execution. Metrics
-that require a labelled dataset (bug precision/recall/F1, vulnerability
-detection, hallucination rate, hardware energy) are omitted rather than carried
-forward from a fixture. Ablations are omitted because no controlled experiment is
-run.
+Every live-harness metric is measured from model inference plus sandbox
+execution. Metrics that require a labelled dataset (bug precision/recall/F1,
+vulnerability detection, hallucination rate, hardware energy) are omitted from
+live runs rather than carried forward from a fixture.
+
+Separately, ``GET /benchmark`` serves the offline benchmark study (Kaggle
+T4 runs over the labelled 670-task benchmark: base vs fine-tuned SLMs,
+Q4_K_M quantization, efficiency metrics). Those aggregates live in
+``backend/benchmark_summary.json`` — quality/efficiency numbers only, never
+raw generations or private benchmark inputs — and are labelled as offline
+results wherever they are displayed.
 """
 
 from __future__ import annotations
@@ -12,6 +18,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -62,6 +69,28 @@ def runs(session: Session = Depends(get_session)):
     return {"runs": [_public(row) for row in rows]}
 
 
+BENCHMARK_PATH = Path(__file__).resolve().parent.parent / "benchmark_summary.json"
+
+
+def _benchmark_summary() -> dict:
+    try:
+        data = json.loads(BENCHMARK_PATH.read_text())
+    except (OSError, ValueError):
+        return {"available": False, "source": {}, "models": [], "limitations": []}
+    data.setdefault("available", True)
+    return data
+
+
+@router.get("/benchmark")
+def benchmark():
+    """Offline benchmark aggregates (Kaggle T4 study), if packaged.
+
+    Returns ``available: false`` honestly when the summary file is absent
+    instead of inventing numbers.
+    """
+    return _benchmark_summary()
+
+
 @router.get("/runs/{run_id}")
 def run_detail(run_id: str, session: Session = Depends(get_session)):
     row = session.get(EvaluationRun, run_id)
@@ -83,6 +112,50 @@ def _sparkline(values: list[float]) -> str:
     import base64
 
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+def _benchmark_lines() -> list[str]:
+    data = _benchmark_summary()
+    if not data.get("available"):
+        return []
+    source = data.get("source", {})
+    lines = [
+        "## Offline Benchmark (Kaggle T4)",
+        "",
+        f"- Platform: {source.get('platform', '—')}",
+        f"- Dataset: {source.get('dataset', '—')}",
+        f"- Decoding: {source.get('decoding', '—')}",
+        "",
+    ]
+    for model in data.get("models", []):
+        keys: list[str] = []
+        for task in model.get("tasks", []):
+            for key in task.get("quality", {}):
+                if key not in keys:
+                    keys.append(key)
+        lines += [
+            f"### {model['label']} — {model['kind']} ({model['quantization']})",
+            "",
+            "| task | n | " + " | ".join(keys) + " | latency (s) | tok/s | in tok | out tok | TTFT (s) | VRAM (GB) |",
+            "|" + " --- |" * (3 + len(keys) + 4),
+        ]
+        for task in model.get("tasks", []):
+            cells = [task["task"], str(task["n"])]
+            cells += [str(task.get("quality", {}).get(k, "—")) for k in keys]
+            cells += [
+                str(task.get("latencyS", "—")),
+                str(task.get("tokensPerSec", "—")),
+                str(task.get("inputTokens", "—")),
+                str(task.get("outputTokens", "—")),
+                str(task.get("ttftS") if task.get("ttftS") is not None else "—"),
+                str(task.get("vramGb") if task.get("vramGb") is not None else "—"),
+            ]
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.append("")
+    lines += ["Limitations:", ""]
+    lines += [f"- {item}" for item in data.get("limitations", [])]
+    lines += ["", "_Offline benchmark aggregates from the labelled Kaggle study; raw generations and private inputs are not included._", ""]
+    return lines
 
 
 @router.post("/export")
@@ -128,6 +201,7 @@ def export(session: Session = Depends(get_session)):
             "Labelled-dataset metrics and ablations are intentionally omitted._",
             "",
         ]
+    lines += _benchmark_lines()
     return Response(
         content="\n".join(lines),
         media_type="text/markdown",

@@ -47,6 +47,7 @@ services:
       OLLAMA_BASE_URL: http://ollama:11434
       RAM_GUARD_GIB: ${RAM_GUARD_GIB:-1.5}
       OLLAMA_NUM_THREAD: ${OLLAMA_NUM_THREAD:-2}
+      ROUTING_MAX_PREDICT: ${ROUTING_MAX_PREDICT:-2048}
       ROUTING_DEFAULT_TAG: ${DEFAULT_MODEL:-slm-qwen3-base:q4_k_m}
     ports:
       - "8002:8001"

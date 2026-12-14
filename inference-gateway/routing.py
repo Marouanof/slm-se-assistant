@@ -56,7 +56,7 @@ TAG_QUANT: dict[str, str] = {
 # --------------------------------------------------------------------------------------
 
 NUM_CTX = int(os.environ.get("ROUTING_NUM_CTX", "8192"))
-MAX_PREDICT = int(os.environ.get("ROUTING_MAX_PREDICT", "512"))
+MAX_PREDICT = int(os.environ.get("ROUTING_MAX_PREDICT", "2048"))
 NUM_THREAD = int(os.environ.get("OLLAMA_NUM_THREAD", "2"))
 STOP = ["<|im_end|>", "<|endoftext|>"]
 
@@ -122,8 +122,10 @@ def infer_task_from_prompt(messages: list[dict]) -> str | None:
 def build_options(client_max_tokens: int | None, client_temperature: float | None) -> dict:
     """Ollama `options` for one request.
 
-    Pins the evaluated greedy configuration; the app sends temperature=0.2 and
-    max_tokens=2048, which would invalidate the published benchmark numbers.
+    Pins the evaluated temperature, but honours the client's token budget up
+    to MAX_PREDICT (default 2048, ROUTING_MAX_PREDICT). The previous 512 cap
+    silently truncated JSON payloads (generated test suites, AI findings) and
+    long agent answers mid-string, corrupting downstream parsing.
     """
     max_tokens = client_max_tokens if client_max_tokens and client_max_tokens > 0 else MAX_PREDICT
     num_predict = min(int(max_tokens), MAX_PREDICT)

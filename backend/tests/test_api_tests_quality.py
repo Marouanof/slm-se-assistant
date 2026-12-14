@@ -132,3 +132,96 @@ def test_quality_scan_persists(client, repo):
 def test_quality_adapters_endpoint(client, repo):
     data = client.get(f"/api/quality/adapters?repo={repo['fullName']}&path=config/settings.py").json()
     assert isinstance(data, list)
+
+
+# --- suite parsing validation ------------------------------------------------------
+
+
+def test_parse_suite_drops_uncompilable_and_debris_chunks():
+    from api.tests import _parse_suite
+
+    text = (
+        "import pytest\nfrom app import add\n\n"
+        "def test_add():\n    assert add(1, 2) == 3\n"
+        '"""\n    },\n    {\n        "name": "test_broken",\n'
+        '        "code": """\ndef test_broken():\n    assert add(1, \n'
+    )
+    items = _parse_suite(text, "unit")
+    assert [i["name"] for i in items] == ["test_add"]
+    # The import preamble is carried into the stored case.
+    assert "from app import add" in items[0]["code"]
+    compile(items[0]["code"], "x", "exec")
+
+
+def test_parse_suite_pseudo_json_from_model():
+    # The 3B model wraps code in """...""" inside a ```json fence: invalid
+    # JSON, so parsing must fall back, keep the imports, and drop the debris.
+    from api.tests import _parse_suite
+
+    text = (
+        '```json\n[\n    {\n        "name": "test_add",\n        "code": """\n'
+        "import pytest\nfrom app import add\n\n"
+        "def test_add():\n    assert add(1, 2) == 3\n"
+        '"""\n    },\n    {\n        "name": "test_sub",\n        "code": """\n'
+        "import pytest\nfrom app import sub\n\n"
+        "def test_sub():\n    assert sub(3, 1) == 2\n"
+        '"""\n    }\n]\n```\n'
+    )
+    items = _parse_suite(text, "unit")
+    assert [i["name"] for i in items] == ["test_add", "test_sub"]
+    for item in items:
+        compile(item["code"], "x", "exec")
+        assert "import" in item["code"]
+
+
+def test_parse_suite_garbage_returns_empty():
+    from api.tests import _parse_suite
+
+    assert _parse_suite("no tests here at all", "unit") == []
+
+
+def test_parse_suite_valid_json_kept():
+    from api.tests import _parse_suite
+
+    text = json.dumps([{"name": "test_add", "code": "def test_add():\n    assert True\n"}])
+    items = _parse_suite(text, "unit")
+    assert items[0]["id"] == "unit-1" and items[0]["name"] == "test_add"
+
+
+# --- quality scoping ---------------------------------------------------------------
+
+
+def test_quality_summary_scopes_to_path(client, repo):
+    from db.models import Finding
+    from db.session import engine
+    from sqlmodel import Session
+
+    with Session(engine) as session:
+        for path, sev in [("zzz-a.py", "critical"), ("zzz-b.py", "critical"), ("zzz-b.py", "warning")]:
+            session.add(Finding(pr_id=None, repo=repo["fullName"], path=path, line=1,
+                                  category="python-static", severity=sev, message="x"))
+        session.commit()
+
+    a = client.get(f"/api/quality/summary?repo={repo['fullName']}&path=zzz-a.py").json()
+    b = client.get(f"/api/quality/summary?repo={repo['fullName']}&path=zzz-b.py").json()
+    assert a["vulnCount"] == 1 and a["issues"] == 1 and a["maintainability"] == "B"
+    assert b["vulnCount"] == 1 and b["issues"] == 2 and b["maintainability"] == "C"
+
+
+# --- write mode ---------------------------------------------------------------------
+
+
+def test_write_file_commits_to_edit_branch(client, repo):
+    resp = client.put(
+        f"/api/repos/{repo['id']}/files/src/app.py",
+        json={"content": "def add(a, b):\n    return a + b\n"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["branch"].startswith("devslm/edit/")
+    assert data["sha"]
+
+
+def test_write_file_unknown_repo_404(client):
+    resp = client.put("/api/repos/9999/files/src/app.py", json={"content": "x\n"})
+    assert resp.status_code == 404

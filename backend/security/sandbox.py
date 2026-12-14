@@ -72,17 +72,33 @@ async def _remove_container() -> None:
     await proc.wait()
 
 
+def _parse_errors(output: str) -> int:
+    """Count pytest errors (collection/import failures report no pass/fail)."""
+    match = re.search(r"(\d+) errors?(?:\s+during|\s+in\s+\d)", output)
+    if match:
+        return int(match.group(1))
+    return 1 if "ERROR collecting" in output or "errors during collection" in output else 0
+
+
 def _result(code: str, output: str, runtime_ms: int, sandboxed: bool, runner: str = "") -> dict:
     summary = _parse_pytest(output)
     coverage = _parse_coverage(output)
+    errors = _parse_errors(output)
     result = {
         "passed": summary[0] if summary else 0,
         "failed": summary[1] if summary else 0,
-        "coverage": coverage if coverage is not None else 0.0,
+        # No TOTAL line means coverage was NOT measured. Returning 0.0 here
+        # previously poisoned the stored coverage after any collection error.
+        "coverage": coverage,
         "assertions": code.count("assert "),
         "runtimeMs": runtime_ms,
         "output": output,
         "sandboxed": sandboxed,
+        "errors": errors,
+        # A run whose summary line is missing never executed a single test
+        # (syntax/import/collection failure); callers must not report it as
+        # "0 passed, 0 failed".
+        "collectionError": summary is None and errors > 0,
     }
     if runner:
         result["runner"] = runner
@@ -186,6 +202,8 @@ async def run_test_file_host(
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPATH": workdir,
             "COVERAGE_FILE": str(Path(workdir) / ".coverage"),
+            # GUI targets (e.g. PyQt apps) must import headlessly on the host.
+            "QT_QPA_PLATFORM": os.environ.get("QT_QPA_PLATFORM", "offscreen"),
         }
         cov_arg = f"--cov={target}" if target else "--cov=."
         cmd = ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", cov_arg, "--cov-report=term-missing", filename]

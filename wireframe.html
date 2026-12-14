@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DevSLM</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #fff;
+      --ink: #0f172a;
+      --mut: #64748b;
+      --faint: #94a3b8;
+      --line: #e2e8f0;
+      --line2: #f1f5f9;
+      --brand: #4f46e5;
+      --brandbg: #eef2ff;
+      --ok: #059669;
+      --okbg: #ecfdf5;
+      --warn: #d97706;
+      --warnbg: #fffbeb;
+      --bad: #dc2626;
+      --badbg: #fef2f2;
+      --term: #0f172a
+    }
+
+    body.dark {
+      --bg: #020617;
+      --card: #0f172a;
+      --ink: #f1f5f9;
+      --mut: #94a3b8;
+      --faint: #64748b;
+      --line: #1e293b;
+      --line2: #1e293b;
+      --brandbg: #1e1b4b;
+      --okbg: #022c22;
+      --warnbg: #451a03;
+      --badbg: #450a0a
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    html,
+    body {
+      height: 100%
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 14px
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace
+    }
+
+    .app {
+      display: flex;
+      height: 100vh;
+      overflow: hidden
+    }
+
+    aside {
+      width: 256px;
+      flex: none;
+      background: var(--card);
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column
+    }
+
+    .logo {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line2)
+    }
+
+    .logo-ic {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #6366f1, #4338ca);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800
+    }
+
+    .logo b {
+      font-size: 14px;
+      letter-spacing: -.01em;
+      display: block;
+      line-height: 1.1
+    }
+
+    .logo span {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .16em;
+      color: var(--faint)
+    }
+
+    nav {
+      flex: 1;
+      overflow: auto;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px
+    }
+
+    .navgrp h4 {
+      margin: 0 0 6px 12px;
+      font-size: 10px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--faint)
+    }
+
+    .navitem {
+      width: 100%;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 12px;
+      background: none;
+      color: var(--mut);
+      font-weight: 500;
+      text-align: left
+    }
+
+    .navitem:hover {
+      background: var(--line2);
+      color: var(--ink)
+    }
+
+    .navitem.on {
+      background: var(--brand);
+      color: #fff;
+      box-shadow: 0 1px 2px #0f172a14
+    }
+
+    .navitem .ic {
+      width: 17px;
+      text-align: center;
+      flex: none
+    }
+
+    .sidefoot {
+      border-top: 1px solid var(--line2);
+      padding: 12px
+    }
+
+    .infer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 11px;
+      color: var(--mut)
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+      display: inline-block;
+      flex: none
+    }
+
+    .dot.pulse {}
+
+    .main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column
+    }
+
+    header.top {
+      height: 64px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--line);
+      background: color-mix(in srgb, var(--card) 70%, transparent)
+    }
+
+    header.top h1 {
+      font-size: 16px;
+      margin: 0;
+      letter-spacing: -.01em
+    }
+
+    .topr {
+      display: flex;
+      gap: 10px;
+      align-items: center
+    }
+
+    .lbl {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      color: var(--faint);
+      display: flex;
+      gap: 4px;
+      align-items: center
+    }
+
+    select,
+    input[type=text] {
+      height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--card);
+      color: var(--ink);
+      padding: 0 10px;
+      font-size: 13px
+    }
+
+    .sg {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      border: 1px solid #a7f3d0;
+      background: var(--okbg);
+      color: var(--ok);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 600
+    }
+
+    .icbtn {
+      width: 36px;
+      height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--card);
+      color: var(--mut)
+    }
+
+    main {
+      flex: 1;
+      overflow: auto
+    }
+
+    .wrap {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px
+    }
+
+    .screen {
+      display: none;
+      flex-direction: column;
+      gap: 20px
+    }
+
+    .screen.on {
+      display: flex;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 1px 2px #0f172a0a
+    }
+
+    .chead {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      border-bottom: 1px solid var(--line2);
+      padding: 14px 20px
+    }
+
+    .chead .t {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      min-width: 0
+    }
+
+    .cic {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--brandbg);
+      color: var(--brand);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      flex: none
+    }
+
+    .chead h2 {
+      margin: 0;
+      font-size: 14px
+    }
+
+    .chead p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--mut);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis
+    }
+
+    .cbody {
+      padding: 20px
+    }
+
+    .btn {
+      display: inline-flex;
+      gap: 7px;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      height: 32px;
+      padding: 0 12px;
+      font-size: 12px;
+      background: var(--card);
+      color: var(--ink)
+    }
+
+    .btn.pri {
+      background: var(--brand);
+      color: #fff
+    }
+
+    .btn.pri:hover {
+      background: #4338ca
+    }
+
+    .btn.sec {
+      border-color: var(--line)
+    }
+
+    .btn.sec:hover {
+      background: var(--line2)
+    }
+
+    .btn.ghost {
+      color: var(--mut)
+    }
+
+    .btn.dan {
+      background: var(--bad);
+      color: #fff
+    }
+
+    .btn.sub {
+      background: #0f172a;
+      color: #fff
+    }
+
+    .btn.xs {
+      height: 28px;
+      font-size: 11px;
+      padding: 0 10px
+    }
+
+    .btn.md {
+      height: 36px;
+      font-size: 13px;
+      padding: 0 16px
+    }
+
+    .btn.up {
+      text-transform: uppercase;
+      letter-spacing: .08em
+    }
+
+    .btn:disabled {
+      opacity: .5;
+      cursor: not-allowed
+    }
+
+    .pill {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--line2);
+      color: var(--mut);
+      padding: 2px 8px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      white-space: nowrap
+    }
+
+    .pill i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor
+    }
+
+    .pill.ok {
+      color: var(--ok);
+      background: var(--okbg);
+      border-color: #a7f3d0
+    }
+
+    .pill.warn {
+      color: var(--warn);
+      background: var(--warnbg);
+      border-color: #fde68a
+    }
+
+    .pill.bad {
+      color: var(--bad);
+      background: var(--badbg);
+      border-color: #fecaca
+    }
+
+    .pill.brand {
+      color: var(--brand);
+      background: var(--brandbg);
+      border-color: #c7d2fe
+    }
+
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 1px 2px #0f172a0a;
+      display: block;
+      width: 100%;
+      text-align: left;
+      color: var(--ink)
+    }
+
+    .kpi .l {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      color: var(--mut);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start
+    }
+
+    .kpi .v {
+      font-size: 24px;
+      font-weight: 600;
+      margin-top: 12px;
+      font-variant-numeric: tabular-nums
+    }
+
+    .kpi .h {
+      font-size: 12px;
+      color: var(--mut);
+      margin-top: 4px
+    }
+
+    .kic {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--brandbg);
+      color: var(--brand);
+      display: flex;
+      align-items: center;
+      justify-content: center
+    }
+
+    .grid4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px
+    }
+
+    .grid3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px
+    }
+
+    .gcode {
+      display: grid;
+      grid-template-columns: 1fr 2fr 1fr;
+      gap: 16px;
+      align-items: start
+    }
+
+    @media (max-width:1100px) {
+
+      .grid4,
+      .grid3 {
+        grid-template-columns: 1fr 1fr
+      }
+
+      aside {
+        width: 200px
+      }
+    }
+
+    .ph {
+      background: repeating-linear-gradient(45deg, #e9e9ee 0 6px, #f4f4f7 6px 12px);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8a8a96;
+      font-size: 10px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      text-align: center;
+      padding: 12px
+    }
+
+    body.dark .ph {
+      background: repeating-linear-gradient(45deg, #1e293b 0 6px, #0f172a 6px 12px);
+      color: #64748b
+    }
+
+    .term .ln {
+      color: #64748b
+    }
+
+    .bar {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--line2);
+      overflow: hidden;
+      position: relative
+    }
+
+    .bar>i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, #6366f1, #4f46e5);
+      border-radius: 999px
+    }
+
+    .bar.green>i {
+      background: #10b981
+    }
+
+    .bar.amber>i {
+      background: #f59e0b
+    }
+
+    .anno b {
+      color: var(--mut)
+    }
+
+    .statebox {
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      color: var(--mut)
+    }
+
+    .statebox b {
+      color: var(--ink);
+      display: block;
+      margin-bottom: 4px
+    }
+
+    .errbox {
+      border: 1px solid #fecaca;
+      background: var(--badbg);
+      color: var(--bad);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center
+    }
+
+    .skel {
+      height: 14px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--line2) 25%, var(--line) 50%, var(--line2) 75%);
+      background-size: 200% 100%;
+      margin: 8px 0
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left
+    }
+
+    th {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .16em;
+      color: var(--mut);
+      padding: 8px 4px;
+      font-weight: 600
+    }
+
+    td {
+      padding: 8px 4px;
+      border-top: 1px solid var(--line2);
+      vertical-align: top
+    }
+
+    tr.hl td {
+      background: color-mix(in srgb, var(--brand) 6%, transparent)
+    }
+
+    tr.clk {
+      cursor: pointer
+    }
+
+    tr.clk:hover td {
+      background: var(--line2)
+    }
+
+    .rowlink {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      width: 100%;
+      background: none;
+      border: 0;
+      text-align: left;
+      color: var(--ink);
+      padding: 2px 0
+    }
+
+    .sq {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--line2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      color: var(--mut)
+    }
+
+    .sub {
+      font-size: 12px;
+      color: var(--faint)
+    }
+
+    .tree {
+      max-height: 560px;
+      overflow: auto
+    }
+
+    .tnode {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      width: 100%;
+      border: 0;
+      background: none;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      color: var(--mut);
+      text-align: left
+    }
+
+    .tnode:hover {
+      background: var(--line2)
+    }
+
+    .tnode.on {
+      background: var(--brand);
+      color: #fff;
+      font-weight: 500
+    }
+
+    .tnode.cur {
+      box-shadow: inset 0 0 0 1px var(--line)
+    }
+
+    .tdir {
+      font-weight: 600;
+      color: var(--mut)
+    }
+
+    .kbdhint {
+      font-size: 10px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--faint)
+    }
+
+    .finding {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--card);
+      margin-bottom: 12px
+    }
+
+    .tile2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px
+    }
+
+    .qtile {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--bg) 60%, transparent);
+      padding: 12px;
+      display: block;
+      width: 100%;
+      text-align: left;
+      color: var(--ink)
+    }
+
+    .qtile .v {
+      font-size: 18px;
+      font-weight: 600;
+      margin-top: 4px
+    }
+
+    .chat {
+      height: 460px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-right: 4px
+    }
+
+    .toast {
+      background: #0f172a;
+      color: #fff;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px #0005;
+    }
+
+    .exp {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--bg);
+      padding: 12px;
+      margin-top: 8px;
+      font-size: 12px
+    }
+
+    .kv {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--line2);
+      font-size: 12px
+    }
+
+    .kv span:first-child {
+      text-transform: uppercase;
+      letter-spacing: .14em;
+      font-size: 10px;
+      color: var(--faint)
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <aside>
+      <div class="logo">
+        <div class="logo-ic">✦</div>
+        <div><b>DevSLM</b><span>AI software eng.</span></div>
+      </div>
+      <nav id="nav">
+        <div class="navgrp">
+          <h4>Workspace</h4><button class="navitem on" data-nav="dashboard"><span
+              class="ic">▦</span>Dashboard</button><button class="navitem " data-nav="code"><span
+              class="ic">⌕</span>Code Analysis</button><button class="navitem " data-nav="agents"><span
+              class="ic">🤖</span>AI Agents</button><button class="navitem " data-nav="tests"><span
+              class="ic">⚗</span>Tests</button>
+        </div>
+        <div class="navgrp">
+          <h4>Model ops</h4><button class="navitem " data-nav="models"><span class="ic">▦</span>Models</button><button
+            class="navitem " data-nav="evaluation"><span class="ic">📈</span>Evaluation</button><button class="navitem "
+            data-nav="devops"><span class="ic">🚀</span>DevOps</button><button class="navitem "
+            data-nav="security"><span class="ic">🛡</span>Security</button>
+        </div>
+      </nav>
+      <div class="sidefoot">
+        <div class="infer"><span style="display:flex;gap:8px;align-items:center"><i class="dot pulse"></i><span
+              id="inferTxt">Inference live · 2/3</span></span><span
+            style="text-transform:uppercase;letter-spacing:.14em;font-size:10px">v0.1</span></div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="top">
+        <h1 id="topTitle">Dashboard</h1>
+        <div class="topr">
+          <label class="lbl">⎇ repo
+            <select id="repoSel" style="width:208px">
+              <option>acme/backend · private</option>
+              <option>acme/api-gateway</option>
+              <option>acme/web</option>
+            </select></label>
+          <span class="sg" id="sgPill">🛡 safeguards 6/6</span>
+          <button class="icbtn" id="themeBtn" title="Toggle theme (lib/theme.ts)">◐</button>
+        </div>
+      </header>
+      <main>
+        <div class="wrap">
+          <section class="screen on" data-s="dashboard">
+            <div class="grid4" id="dashKpis">
+              <div class="kpi">
+                <div class="l"><span>Repositories</span><span class="kic">▤</span></div>
+                <div class="v">12</div>
+              </div>
+              <div class="kpi">
+                <div class="l"><span>PRs reviewed</span><span class="kic">⎇</span></div>
+                <div class="v">34</div>
+                <div class="h">5 tracked</div>
+              </div>
+              <div class="kpi">
+                <div class="l"><span>Tests generated</span><span class="kic">⚗</span></div>
+                <div class="v">218</div>
+              </div>
+              <div class="kpi">
+                <div class="l"><span>Avg latency</span><span class="kic">◎</span></div>
+                <div class="v">1.24s</div>
+              </div>
+            </div>
+            <div class="grid3">
+              <div class="card" style="grid-column:span 2">
+                <div class="chead">
+                  <div class="t"><span class="cic">⎇</span>
+                    <div>
+                      <h2>Recent pull requests</h2>
+                      <p id="prSub">acme/backend</p>
+                    </div>
+                  </div><span class="pill">5 shown</span>
+                </div>
+                <div class="cbody" style="padding-top:8px;padding-bottom:8px" id="prList">
+                  <div style="border-bottom:1px solid var(--line2)"><button class="rowlink"><span
+                        class="sq">⎇</span><span style="flex:1;min-width:0"><b
+                          style="font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">fix:
+                          SQL injection in login</b><span class="sub">acme/backend · #142 · alex ·
+                          +45/-12</span></span><span class="pill bad"><i></i>critical</span></button></div>
+                  <div style="border-bottom:1px solid var(--line2)"><button class="rowlink"><span
+                        class="sq">⎇</span><span style="flex:1;min-width:0"><b
+                          style="font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">feat:
+                          add OAuth provider</b><span class="sub">acme/backend · #141 · sam · +210/-8</span></span><span
+                        class="pill ok"><i></i>pass</span></button></div>
+                  <div style="border-bottom:1px solid var(--line2)"><button class="rowlink"><span
+                        class="sq">⎇</span><span style="flex:1;min-width:0"><b
+                          style="font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">refactor:
+                          auth middleware</b><span class="sub">acme/backend · #89 · lee · +61/-44</span></span><span
+                        class="pill warn"><i></i>warning</span></button></div>
+                  <div style="border-bottom:1px solid var(--line2)"><button class="rowlink"><span
+                        class="sq">⎇</span><span style="flex:1;min-width:0"><b
+                          style="font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">feat:
+                          billing webhook</b><span class="sub">acme/backend · #140 · alex · +98/-3</span></span><span
+                        class="pill ok"><i></i>pass</span></button></div>
+                  <div style="border-bottom:1px solid var(--line2)"><button class="rowlink"><span
+                        class="sq">⎇</span><span style="flex:1;min-width:0"><b
+                          style="font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">chore:
+                          bump deps</b><span class="sub">acme/backend · #138 · bot · +12/-12</span></span><span
+                        class="pill brand"><i></i>info</span></button></div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="chead">
+                  <div class="t"><span class="cic">🤖</span>
+                    <div>
+                      <h2>Agents</h2>
+                      <p>real runs · polls every 10s</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="cbody" id="agentStatus">
+                  <div style="display:flex;justify-content:space-between;padding:6px 8px;font-size:12px"><span><i
+                        class="dot" style="background:#10b981"></i> code-review</span><span
+                      style="color:var(--ok)">running</span></div>
+                  <div style="display:flex;justify-content:space-between;padding:6px 8px;font-size:12px"><span><i
+                        class="dot" style="background:#10b981"></i> test-gen</span><span
+                      style="color:var(--ok)">running</span></div>
+                  <div style="display:flex;justify-content:space-between;padding:6px 8px;font-size:12px"><span><i
+                        class="dot" style="background:#cbd5e1"></i> debug</span><span style="color:var(--faint)">2h
+                      ago</span></div>
+                  <div style="display:flex;justify-content:space-between;padding:6px 8px;font-size:12px"><span><i
+                        class="dot" style="background:#10b981"></i> docs</span><span
+                      style="color:var(--ok)">running</span></div>
+                  <div style="display:flex;justify-content:space-between;padding:6px 8px;font-size:12px"><span><i
+                        class="dot" style="background:#10b981"></i> devops</span><span
+                      style="color:var(--ok)">running</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="grid3">
+              <div class="card" style="grid-column:span 2">
+                <div class="chead">
+                  <div class="t"><span class="cic">📈</span>
+                    <div>
+                      <h2>Pass@10 trend</h2>
+                      <p>latest measured runs</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="cbody">
+                  <div class="ph" style="height:192px"></div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="chead">
+                  <div class="t"><span class="cic">🛡</span>
+                    <div>
+                      <h2>Quality snapshot</h2>
+                      <p id="qSub">branch main</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="cbody">
+                  <div class="tile2" id="qTiles"><button class="qtile" data-nav="code">
+                      <div class="lbl">🛡 Coverage</div>
+                      <div class="v">—</div>
+                    </button><button class="qtile" data-nav="security">
+                      <div class="lbl">⚠ Vulns</div>
+                      <div class="v" style="color:var(--bad)">2</div>
+                    </button><button class="qtile" data-nav="code">
+                      <div class="lbl">▤ Complexity</div>
+                      <div class="v">7.2</div>
+                    </button><button class="qtile" data-nav="code">
+                      <div class="lbl">◎ Maint.</div>
+                      <div class="v">B+</div>
+                    </button></div>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="screen" data-s="code">
+            <div class="gcode">
+              <div class="card">
+                <div class="chead">
+                  <div class="t"><span class="cic">▤</span>
+                    <div>
+                      <h2>Files</h2>
+                      <p>acme/backend</p>
+                    </div>
+                  </div><span class="kbdhint">↑↓ · ⏎</span>
+                </div>
+                <div class="cbody tree" id="fileTree" tabindex="0">
+                  <div class="tnode tdir" style="padding-left:8px">▾ src</div>
+                  <div class="tnode tdir" style="padding-left:20px">▾ auth</div><button class="tnode on"
+                    style="padding-left:32px">🗎 login.py</button><button class="tnode " style="padding-left:32px">🗎
+                    middleware.py</button><button class="tnode " style="padding-left:32px">🗎 register.py</button>
+                  <div class="tnode tdir" style="padding-left:20px">▾ billing</div><button class="tnode "
+                    style="padding-left:32px">🗎 webhook.py</button>
+                  <div class="tnode tdir" style="padding-left:8px">▾ tests</div><button class="tnode "
+                    style="padding-left:20px">🗎 test_login.py</button>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+                <div class="card">
+                  <div class="chead">
+                    <div class="t"><span class="cic">&lt;/&gt;</span>
+                      <div>
+                        <h2 id="codeTitle">Code</h2>
+                        <p id="codePath" class="mono">select a file</p>
+                      </div>
+                    </div>
+                    <select id="prSel" class="mono" style="width:144px">
+                      <option value="">File mode</option>
+                      <option value="142">#142 · fix: SQL injection…</option>
+                      <option value="141">#141 · feat: add OAuth prov…</option>
+                      <option value="89">#89 · refactor: auth middl…</option>
+                    </select>
+                  </div>
+                  <div class="cbody">
+                    <div class="ph" style="height:420px"></div>
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center"><span class="lbl"
+                    id="anStatus">Not analyzed yet</span><button class="btn sec xs up" id="analyzeBtn">⚡ Analyze
+                    file</button></div>
+                <div class="grid4" id="codeTiles" style="gap:12px"><button class="qtile">
+                    <div class="lbl">Coverage</div>
+                    <div class="v">—</div>
+                  </button><button class="qtile">
+                    <div class="lbl">Complexity</div>
+                    <div class="v">—</div>
+                  </button><button class="qtile">
+                    <div class="lbl">Maintainability</div>
+                    <div class="v">—</div>
+                  </button><button class="qtile">
+                    <div class="lbl">Vulns</div>
+                    <div class="v" style="color:var(--bad)">—</div>
+                  </button></div>
+                <div class="card">
+                  <div class="chead">
+                    <div class="t"><span class="cic">🛡</span>
+                      <div>
+                        <h2>Static analysis</h2>
+                        <p id="staticSub">select a file</p>
+                      </div>
+                    </div><button class="btn sec xs up" id="scanBtn">Run scan</button>
+                  </div>
+                  <div class="cbody" id="adapterList">
+                    <div class="statebox"><b>Not analyzed yet</b>Run a scan of the selected real repository file.</div>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="chead">
+                  <div class="t"><span class="cic">✦</span>
+                    <div>
+                      <h2>AI review</h2>
+                      <p id="revSub">0 findings · no target</p>
+                    </div>
+                  </div><button class="btn pri xs up" id="reviewBtn">✦ Start AI Review</button>
+                </div>
+                <div class="cbody" id="findingList">
+                  <div class="statebox"><b>Not reviewed yet</b>Review src/auth/login.py with the configured model.</div>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="screen" data-s="agents"></section>
+          <section class="screen" data-s="tests"></section>
+          <section class="screen" data-s="models"></section>
+          <section class="screen" data-s="evaluation"></section>
+          <section class="screen" data-s="devops"></section>
+          <section class="screen" data-s="security"></section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <script>document.addEventListener('click', e => { const n = e.target.closest('[data-nav]'); if (!n) return; const id = n.dataset.nav; document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.dataset.s === id)); document.querySelectorAll('.navitem').forEach(x => x.classList.toggle('on', x.dataset.nav === id)); document.getElementById('topTitle').textContent = { dashboard: 'Dashboard', code: 'Code Analysis', agents: 'AI Agents', tests: 'Tests', models: 'Models', evaluation: 'Evaluation', devops: 'DevOps', security: 'Security' }[id]; document.querySelector('main').scrollTop = 0 })</script>
+</body>
+
+</html>

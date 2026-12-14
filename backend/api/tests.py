@@ -30,7 +30,8 @@ router = APIRouter(prefix="/api", tags=["tests"])
 
 COVERAGE_TARGET = 0.80
 MAX_REPO_FILES = 20
-MAX_SOURCE_CHARS = 20_000
+MAX_SOURCE_CHARS = 20_000  # prompt budget for generation only
+MAX_EXEC_SOURCE_CHARS = 500_000  # execution payloads must be complete files
 _IMPORT = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.MULTILINE)
 _JSON_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
 _CODE_FENCE = re.compile(r"```(?:python|py)?\s*(.*?)```", re.DOTALL)
@@ -48,6 +49,15 @@ def get_coverage(repo: str, path: str | None, session: Session) -> float | None:
     key = _coverage_key(repo, path) if path else _repo_coverage_key(repo)
     row = session.get(Setting, key)
     return float(row.value) if row is not None else None
+
+
+def clear_coverage(repo: str, path: str, session: Session) -> None:
+    """Drop a stale measurement (e.g. legacy 0.0 from a collection-error run)."""
+    for key in (_coverage_key(repo, path), _repo_coverage_key(repo)):
+        row = session.get(Setting, key)
+        if row is not None:
+            session.delete(row)
+    session.commit()
 
 
 def set_coverage(repo: str, path: str, value: float, session: Session) -> None:
@@ -97,8 +107,39 @@ def _store_suite(
     return row
 
 
+_JSON_DEBRIS = re.compile(
+    r'^\s*(?:"""\s*$|\{\s*"(?:name|code)"\s*:|"(?:name|code)"\s*:)'
+)
+
+
+def _clean_chunk(chunk: str) -> str:
+    """Drop trailing JSON debris a truncated model reply leaves in a chunk."""
+    lines: list[str] = []
+    for line in chunk.splitlines():
+        if lines and _JSON_DEBRIS.match(line):
+            break
+        lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def _valid_test_code(code: str) -> bool:
+    """A stored case must at least parse and define a test function."""
+    if "def test_" not in code:
+        return False
+    try:
+        compile(code, "<generated-test>", "exec")
+    except SyntaxError:
+        return False
+    return True
+
+
 def _parse_suite(text: str, type_: str) -> list[dict]:
-    """Parse model output into individual pytest cases."""
+    """Parse model output into individual pytest cases.
+
+    Every candidate is validated (must contain a ``test_`` function and
+    compile). Invalid chunks — typically debris from a token-truncated reply
+    — are dropped instead of being stored and failing collection at run time.
+    """
     candidate = text.strip()
     fenced = _JSON_FENCE.search(candidate)
     if fenced:
@@ -113,10 +154,16 @@ def _parse_suite(text: str, type_: str) -> list[dict]:
             for i, item in enumerate(parsed if isinstance(parsed, list) else []):
                 if not isinstance(item, dict):
                     continue
-                code = str(item.get("code") or "").strip()
+                code = _clean_chunk(str(item.get("code") or ""))
                 name = str(item.get("name") or f"test_generated_{i + 1}").strip()
-                if code:
-                    items.append({"id": f"{type_}-{i + 1}", "name": name, "code": code})
+                if code and _valid_test_code(code):
+                    items.append(
+                        {
+                            "id": f"{type_}-{len(items) + 1}",
+                            "name": name,
+                            "code": code + "\n",
+                        }
+                    )
             if items:
                 return items
         except ValueError:
@@ -125,16 +172,35 @@ def _parse_suite(text: str, type_: str) -> list[dict]:
     blocks = _CODE_FENCE.findall(text)
     code = "\n\n".join(block.strip() for block in blocks) if blocks else text
     chunks = re.split(r"\n(?=(?:@|def ))", code)
+    # Imports belong to every case; carrying them per-chunk keeps each stored
+    # case self-contained. Only genuine top-level import lines are collected:
+    # in pseudo-JSON replies the text before the first ``def`` is JSON debris
+    # (```json, [ { "name": ...), which must never enter the preamble.
+    seen_imports: list[str] = []
+    for line in code.splitlines():
+        stripped = line.strip()
+        if re.match(r"(?:from\s+[\w.]+\s+import\b|import\s+[\w.])", stripped) and stripped not in seen_imports:
+            seen_imports.append(stripped)
+    preamble = "\n".join(seen_imports)
+    if preamble:
+        try:
+            compile(preamble, "<generated-imports>", "exec")
+        except SyntaxError:
+            preamble = ""
     items: list[dict] = []
-    for i, chunk in enumerate(chunks):
-        match = re.search(r"def\s+(test_\w+)\s*\(", chunk)
+    for chunk in chunks:
+        cleaned = _clean_chunk(chunk)
+        match = re.search(r"def\s+(test_\w+)\s*\(", cleaned)
         if not match:
+            continue
+        full = f"{preamble}\n\n{cleaned}".strip() if preamble else cleaned
+        if not _valid_test_code(full):
             continue
         items.append(
             {
-                "id": f"{type_}-{i + 1}",
+                "id": f"{type_}-{len(items) + 1}",
                 "name": match.group(1),
-                "code": chunk.strip() + ("\n" if not chunk.rstrip().endswith("\n") else ""),
+                "code": full + "\n",
             }
         )
     return items
@@ -172,7 +238,9 @@ async def _repo_files(repo: str, path: str, ref: str | None = None) -> tuple[dic
     for candidate in selected[:MAX_REPO_FILES]:
         content = await github_app.get_file(repo, candidate, ref=ref)
         if content is not None:
-            files[candidate] = content[:MAX_SOURCE_CHARS]
+            # Execution needs the complete file: truncating at the prompt
+            # limit (20k) cut a 24k source mid-statement -> SyntaxError.
+            files[candidate] = content[:MAX_EXEC_SOURCE_CHARS]
     return files, _target_module(path)
 
 
@@ -257,6 +325,9 @@ async def generate(body: GenerateBody, session: Session = Depends(get_session)):
             "content": (
                 f"{test_gen.SYSTEM_PROMPT}\n\nReturn only a JSON array of test cases. Each item: "
                 '{"name": "test_...", "code": "<complete pytest function importing the real module>"}. '
+                "Return AT MOST 4 test cases, each at most 20 lines, each code string fully "
+                "self-contained (its own imports). Keep every string valid: no truncation, "
+                "no trailing commas inside code. "
                 "Use only the standard library, pytest, and modules present in the supplied file. "
                 "Do not invent APIs that are not in the file."
             ),
@@ -269,7 +340,7 @@ async def generate(body: GenerateBody, session: Session = Depends(get_session)):
             ),
         },
     ]
-    result = await complete(prompt, model=body.model, temperature=body.temperature)
+    result = await complete(prompt, model=body.model, temperature=body.temperature, max_tokens=2048)
     tests = _parse_suite(result["text"], body.type)
     if not tests:
         raise HTTPException(
@@ -313,6 +384,8 @@ async def _run_and_measure(body: RunBody, session: Session) -> dict:
     _raise_if_unavailable(result)
     if result.get("coverage") is not None:
         set_coverage(repo, body.path, float(result["coverage"]), session)
+    else:
+        clear_coverage(repo, body.path, session)
     row = _suite_row(session, repo, body.path, body.type)
     if row is not None:
         row.last_result = json.dumps(result)
@@ -422,6 +495,8 @@ async def _run_and_measure_stream(
         )
     if result.get("coverage") is not None:
         set_coverage(body.repo, body.path, float(result["coverage"]), session)
+    else:
+        clear_coverage(body.repo, body.path, session)
     row = _suite_row(session, body.repo, body.path, body.type)
     if row is not None:
         row.last_result = json.dumps(result)

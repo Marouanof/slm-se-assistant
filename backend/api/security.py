@@ -186,6 +186,11 @@ async def scan(body: ScanBody, session: Session = Depends(get_session)):
     issues: list[dict] = []
     for path, content in files.items():
         for adapter in SCAN_TOOLS:
+            # The AST adapter only understands Python; running it over README /
+            # requirements files produced bogus critical "syntax-error"
+            # findings that then polluted the quality tiles.
+            if adapter.tool == "python-static" and not path.lower().endswith(".py"):
+                continue
             for issue in adapter.run(path, content).get("issues", []):
                 if adapter.tool == "python-static" and issue.get("severity") == "info":
                     continue
