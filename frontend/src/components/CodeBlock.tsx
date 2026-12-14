@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 export function CodeBlock({ code, language = "python" }: { code: string; language?: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="my-2 overflow-hidden rounded-xl border border-slate-800 bg-slate-900 shadow-sm">
+    <div className="my-2 overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
       <div className="flex items-center justify-between border-b border-white/5 bg-white/[0.03] px-3 py-1.5">
         <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-slate-400">
           <Icon name="file-code" size={12} />

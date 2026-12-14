@@ -128,7 +128,7 @@ export default function DevOps() {
                   <button
                     onClick={() => setStep(s.name)}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                      step === s.name ? "border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300" : "border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+                      step === s.name ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
                     }`}
                   >
                     <span
@@ -222,7 +222,7 @@ export default function DevOps() {
                 <tr
                   key={r.id}
                   className={`cursor-pointer border-t border-slate-100 text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60 ${
-                    r.id === runId ? "bg-brand-50/50 dark:bg-brand-500/10" : ""
+                    r.id === runId ? "bg-slate-50/50 dark:bg-slate-500/10" : ""
                   }`}
                   onClick={() => {
                     setRunId(r.id);
@@ -270,7 +270,7 @@ export default function DevOps() {
               href={detail.url}
               target="_blank"
               rel="noreferrer"
-              className="mt-2 inline-flex items-center gap-1 text-brand-600 hover:text-brand-700 dark:text-brand-400"
+              className="mt-2 inline-flex items-center gap-1 text-slate-900 hover:text-slate-700 dark:text-slate-400"
             >
               Open on GitHub <Icon name="arrow-up-right" size={12} />
             </a>

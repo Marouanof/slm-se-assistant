@@ -48,7 +48,7 @@ function TypingDots() {
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-400"
+          className="h-1.5 w-1.5 animate-pulse rounded-full bg-slate-400"
           style={{ animationDelay: `${i * 150}ms` }}
         />
       ))}
@@ -241,7 +241,7 @@ export default function Agents() {
         >
           {agents == null && <SkeletonRows rows={4} />}
           <div
-            className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+            className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-500/40"
             tabIndex={0}
             onKeyDown={onAgentKeyDown}
           >
@@ -252,9 +252,9 @@ export default function Agents() {
                     ref={(el) => registerAgentRef(a.id, el)}
                     className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium ${
                       active === a.id
-                        ? "bg-brand-600 text-white shadow-sm"
+                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
                         : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-                    } ${agentCursor === i && active !== a.id ? "ring-2 ring-brand-300" : ""}`}
+                    } ${agentCursor === i && active !== a.id ? "ring-2 ring-slate-300" : ""}`}
                     onClick={() => setSelectedAgent(a.id)}
                   >
                     <Icon name="bot" size={15} className={active === a.id ? "text-white" : "text-slate-400 dark:text-slate-500"} />
@@ -304,14 +304,14 @@ export default function Agents() {
             m.role === "user" ? (
               <div
                 key={i}
-                className="ml-auto max-w-[80%] rounded-2xl rounded-br-md bg-brand-600 px-3.5 py-2 text-sm text-white shadow-sm"
+                className="ml-auto max-w-[80%] rounded-xl rounded-br-md bg-slate-900 px-3.5 py-2 text-sm text-white dark:bg-slate-100 dark:text-slate-900"
               >
                 {m.content}
               </div>
             ) : (
               <div
                 key={i}
-                className="mr-auto max-w-[85%] rounded-2xl rounded-bl-md border border-slate-200 bg-slate-50 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-950"
+                className="mr-auto max-w-[85%] rounded-xl rounded-bl-md border border-slate-200 bg-slate-50 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-950"
               >
                 {m.content ? <AgentMessage content={m.content} /> : <TypingDots />}
                 {m.content && (
@@ -344,7 +344,7 @@ export default function Agents() {
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500"
             />
             <input
-              className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand-400 disabled:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500 dark:disabled:bg-slate-800"
+              className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-slate-900 disabled:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500 dark:disabled:bg-slate-800 dark:focus:border-slate-100"
               placeholder="Message the agent… (/review, /fix, /test)"
               value={input}
               disabled={streaming}

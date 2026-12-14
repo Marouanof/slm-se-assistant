@@ -4,29 +4,30 @@
 
 :root {
   color-scheme: light;
-  /* Theme-aware chart colors (read by Recharts via `var(--…)`). */
-  --chart-grid: #e2e8f0;
-  --chart-cursor: #c7d2fe;
-  --chart-tick: #64748b;
-  --chart-brand: #4f46e5;
-  --chart-warn: #f59e0b;
-  --chart-danger: #ef4444;
+  /* Theme-aware chart colors (read by Recharts via `var(--…)`). Neutral ink,
+     never a hue — the trend line is near-black on white. */
+  --chart-grid: #eaeaea;
+  --chart-cursor: #d9d9d9;
+  --chart-tick: #666666;
+  --chart-brand: #171717;
+  --chart-warn: #d97706;
+  --chart-danger: #dc2626;
   --chart-tooltip-bg: #ffffff;
-  --chart-tooltip-border: #e2e8f0;
-  --chart-tooltip-fg: #0f172a;
+  --chart-tooltip-border: #eaeaea;
+  --chart-tooltip-fg: #111111;
 }
 
 .dark {
   color-scheme: dark;
-  --chart-grid: #334155;
-  --chart-cursor: #4338ca;
-  --chart-tick: #94a3b8;
-  --chart-brand: #818cf8;
-  --chart-warn: #fbbf24;
+  --chart-grid: #262626;
+  --chart-cursor: #404040;
+  --chart-tick: #999999;
+  --chart-brand: #fafafa;
+  --chart-warn: #f59e0b;
   --chart-danger: #f87171;
-  --chart-tooltip-bg: #0f172a;
-  --chart-tooltip-border: #334155;
-  --chart-tooltip-fg: #f1f5f9;
+  --chart-tooltip-bg: #171717;
+  --chart-tooltip-border: #262626;
+  --chart-tooltip-fg: #f5f5f5;
 }
 
 html,
@@ -36,7 +37,7 @@ body,
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 font-sans antialiased dark:bg-slate-950 dark:text-slate-100;
+  @apply bg-white text-slate-900 font-sans antialiased dark:bg-slate-950 dark:text-slate-100;
   margin: 0;
   font-feature-settings: "cv11", "ss01";
   text-rendering: optimizeLegibility;
@@ -53,13 +54,14 @@ button:active {
   transition-duration: 80ms;
 }
 
-/* A visible, on-brand focus ring for keyboard users only. */
+/* Visible neutral focus ring for keyboard users only: near-black in light
+   theme, soft white in dark. */
 :focus-visible {
-  @apply outline-none ring-2 ring-brand-500/60 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950;
+  @apply outline-none ring-2 ring-slate-900/50 ring-offset-2 ring-offset-white dark:ring-slate-100/60 dark:ring-offset-slate-950;
 }
 
 ::selection {
-  @apply bg-brand-200 text-brand-900 dark:bg-brand-500/40 dark:text-brand-50;
+  @apply bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900;
 }
 
 ::-webkit-scrollbar {

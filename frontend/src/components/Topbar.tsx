@@ -28,7 +28,7 @@ export function Topbar() {
   const allOn = safeguards ? safeguards.active === safeguards.total : false;
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white/70 px-6 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
+    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 dark:border-slate-800 dark:bg-slate-900">
       <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">{TITLES[pathname] ?? "DevSLM"}</h1>
 
       <div className="flex items-center gap-2.5">

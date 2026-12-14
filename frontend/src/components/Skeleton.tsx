@@ -1,9 +1,9 @@
 /** Loading placeholders. `Skeleton` is a single bar; `SkeletonRows` a short list. */
 export function Skeleton({ className = "" }: { className?: string }) {
   return (
-    <div className={`relative overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800 ${className}`}>
-      <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/70 to-transparent" />
-    </div>
+    <div
+      className={`animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800 ${className}`}
+    />
   );
 }
 

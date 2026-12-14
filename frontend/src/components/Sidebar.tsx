@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { NavLink } from "react-router-dom";
-import { useModels } from "../api/queries";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
+import { LogoMark } from "./Logo";
 
 interface NavItem {
   to: string;
@@ -30,43 +31,86 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   },
 ];
 
-export function Sidebar() {
-  const { data: models, isLoading, isError } = useModels();
-  const ready = models?.models.filter((m) => m.ready).length ?? 0;
-  const total = models?.models.length ?? 0;
+const STORAGE_KEY = "devslm-sidebar";
 
-  const tone = isError
-    ? { dot: "bg-danger", text: "Inference offline" }
-    : isLoading
-      ? { dot: "bg-slate-400", text: "Checking inference…" }
-      : { dot: "bg-emerald-500", text: `Inference live · ${ready}/${total}` };
+function initialCollapsed(): boolean {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === "collapsed") return true;
+    if (saved === "expanded") return false;
+  } catch {
+    /* localStorage unavailable */
+  }
+  // Shrink by default on narrow viewports so content keeps its room.
+  return typeof window !== "undefined" && window.innerWidth < 1024;
+}
+
+export function Sidebar() {
+  const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
+
+  const toggle = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_KEY, next ? "collapsed" : "expanded");
+      } catch {
+        /* localStorage unavailable */
+      }
+      return next;
+    });
+  };
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex items-center gap-2.5 px-5 py-4">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
-          <Icon name="sparkles" size={18} />
-        </span>
-        <div className="leading-tight">
-          <div className="text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">DevSLM</div>
-          <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">AI software eng.</div>
-        </div>
+    <aside
+      className={`flex shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 ease-out dark:border-slate-800 dark:bg-slate-900 ${
+        collapsed ? "w-[76px]" : "w-64"
+      }`}
+    >
+      <div
+        className={`flex items-center py-4 ${
+          collapsed ? "justify-center px-2" : "gap-2.5 px-5"
+        }`}
+      >
+        <LogoMark size={36} />
+        {!collapsed && (
+          <div className="min-w-0 leading-tight">
+            <div className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              Dev<span className="text-slate-400 dark:text-slate-500">SLM</span>
+            </div>
+            <div className="truncate text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+              AI software eng.
+            </div>
+          </div>
+        )}
       </div>
 
-      <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-2">
-        {GROUPS.map((group) => (
+      <nav
+        className={`flex flex-1 flex-col gap-5 overflow-y-auto overflow-x-hidden py-2 ${
+          collapsed ? "px-2.5" : "px-3"
+        }`}
+        aria-label="Primary"
+      >
+        {GROUPS.map((group, gi) => (
           <div key={group.title} className="flex flex-col gap-0.5">
-            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
-              {group.title}
-            </div>
+            {collapsed ? (
+              gi > 0 && <div className="mx-2 mb-2 border-t border-slate-200 dark:border-slate-800" aria-hidden="true" />
+            ) : (
+              <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+                {group.title}
+              </div>
+            )}
             {group.items.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
+                title={collapsed ? item.label : undefined}
+                aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
-                  `group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium ${
+                  `group flex items-center rounded-lg text-sm font-medium ${
+                    collapsed ? "h-10 justify-center px-0" : "gap-3 px-3 py-2"
+                  } ${
                     isActive
-                      ? "bg-brand-600 text-white shadow-sm"
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
                       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                   }`
                 }
@@ -75,10 +119,18 @@ export function Sidebar() {
                   <>
                     <Icon
                       name={item.icon}
-                      size={17}
-                      className={isActive ? "text-white" : "text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300"}
+                      size={18}
+                      className={
+                        isActive
+                          ? "text-white dark:text-slate-900"
+                          : "text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300"
+                      }
                     />
-                    {item.label}
+                    {collapsed ? (
+                      <span className="sr-only">{item.label}</span>
+                    ) : (
+                      <span className="truncate">{item.label}</span>
+                    )}
                   </>
                 )}
               </NavLink>
@@ -87,19 +139,20 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="border-t border-slate-100 p-3 dark:border-slate-800">
-        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-950">
-          <span className="flex items-center gap-2 text-[11px] font-medium text-slate-600 dark:text-slate-400" title={models?.default}>
-            <span className={`relative flex h-2 w-2`}>
-              {!isError && !isLoading && (
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              )}
-              <span className={`relative inline-flex h-2 w-2 rounded-full ${tone.dot}`} />
-            </span>
-            {tone.text}
-          </span>
-          <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">v0.1</span>
-        </div>
+      <div className={`border-t border-slate-200 p-3 dark:border-slate-800 ${collapsed ? "px-2.5" : ""}`}>
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className={`flex h-9 items-center rounded-lg text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${
+            collapsed ? "w-full justify-center px-0" : "w-full gap-2.5 px-3"
+          }`}
+        >
+          <Icon name={collapsed ? "panel-left-open" : "panel-left-close"} size={17} />
+          {!collapsed && <span>Collapse</span>}
+        </button>
       </div>
     </aside>
   );

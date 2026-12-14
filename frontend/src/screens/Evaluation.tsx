@@ -136,7 +136,7 @@ function BenchmarkSection() {
               onClick={() => setSelected(m.id)}
               className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
                 m.id === model.id
-                  ? "bg-brand-600 text-white shadow-sm"
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
               }`}
             >
@@ -160,7 +160,7 @@ function BenchmarkSection() {
               key={m.id}
               className={`rounded-xl border p-2.5 ${
                 m.id === model.id
-                  ? "border-brand-300 bg-brand-50/60 dark:border-brand-700 dark:bg-brand-950/30"
+                  ? "border-slate-900 bg-slate-50 dark:border-slate-100 dark:bg-slate-800"
                   : "border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40"
               }`}
             >

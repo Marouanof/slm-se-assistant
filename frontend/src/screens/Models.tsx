@@ -60,7 +60,7 @@ export default function Models() {
               </div>
               <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800">
                 <div
-                  className="h-2 rounded-full bg-gradient-to-r from-brand-500 to-brand-600"
+                  className="h-2 rounded-full bg-slate-900 dark:bg-slate-100"
                   style={{ width: `${gpu.vramTotal ? (gpu.vramUsed / gpu.vramTotal) * 100 : 0}%` }}
                 />
               </div>
@@ -87,7 +87,7 @@ export default function Models() {
         icon="cpu"
         actions={
           <Link to="/evaluation">
-            <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-brand-600 hover:text-brand-700 dark:text-brand-400">
+            <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-900 hover:text-slate-700 dark:text-slate-400">
               Run evaluation
               <Icon name="arrow-up-right" size={12} />
             </span>
@@ -126,12 +126,12 @@ export default function Models() {
                   <tr
                     key={m.id}
                     className={`border-t border-slate-100 dark:border-slate-800 ${
-                      isDefault ? "bg-brand-50/40 dark:bg-brand-500/10" : "text-slate-700 dark:text-slate-300"
+                      isDefault ? "bg-slate-50/40 dark:bg-slate-500/10" : "text-slate-700 dark:text-slate-300"
                     }`}
                   >
                     <td className="py-2">
                       <span className="flex items-center gap-1.5 font-mono text-xs">
-                        {isDefault && <Icon name="sparkles" size={12} className="text-brand-500" />}
+                        {isDefault && <Icon name="sparkles" size={12} className="text-slate-500" />}
                         {m.id}
                       </span>
                     </td>
@@ -146,7 +146,7 @@ export default function Models() {
                     <td className="text-xs tabular-nums">{tps != null ? `${tps}/s` : "—"}</td>
                     <td className="text-xs text-slate-400 dark:text-slate-500">
                       {evaluation ? (
-                        <Link to="/evaluation" className="hover:text-brand-600 dark:hover:text-brand-400" title={evaluation.runId}>
+                        <Link to="/evaluation" className="hover:text-slate-900 dark:hover:text-slate-400" title={evaluation.runId}>
                           {relativeTime(evaluation.createdAt)}
                         </Link>
                       ) : (

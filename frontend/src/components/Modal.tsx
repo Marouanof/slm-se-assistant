@@ -30,11 +30,11 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-slate-900/40 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-slate-900/40 p-6"
       onClick={onClose}
     >
       <div
-        className={`flex max-h-[85vh] w-full ${wide ? "max-w-3xl" : "max-w-lg"} animate-scale-in flex-col rounded-2xl border border-slate-200 bg-white shadow-pop dark:border-slate-800 dark:bg-slate-900`}
+        className={`flex max-h-[85vh] w-full ${wide ? "max-w-3xl" : "max-w-lg"} animate-scale-in flex-col rounded-xl border border-slate-200 bg-white shadow-pop dark:border-slate-800 dark:bg-slate-900`}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
@@ -49,7 +49,7 @@ export function Modal({
         </header>
         <div className="min-h-0 flex-1 overflow-auto p-5">{children}</div>
         {footer && (
-          <footer className="flex items-center justify-end gap-2 rounded-b-2xl border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900/40">
+          <footer className="flex items-center justify-end gap-2 rounded-b-xl border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-900/40">
             {footer}
           </footer>
         )}

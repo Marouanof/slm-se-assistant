@@ -23,6 +23,7 @@ import {
 } from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
 import { useActiveRepo } from "../lib/useActiveRepo";
+import { useTheme } from "../lib/theme";
 import { useSSE } from "../lib/sse";
 import { parseUnifiedDiff } from "../lib/diff";
 import { collectDirKeys, collectPythonFiles, flattenFiles, languageOf } from "../lib/tree";
@@ -81,7 +82,7 @@ function TreeBranch({
         ref={(el) => registerRef(path, el)}
         className={`flex w-full items-center gap-1.5 truncate rounded-md px-2 py-1 text-left text-xs ${
           active
-            ? "bg-brand-600 font-medium text-white"
+            ? "bg-slate-900 font-medium text-white dark:bg-slate-100 dark:text-slate-900"
             : isCursor
               ? "bg-slate-100 text-slate-900 ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-100"
               : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -137,6 +138,7 @@ export default function CodeAnalysis() {
   const qc = useQueryClient();
   const { selectedFile, setSelectedFile } = useAppStore();
   const repo = useActiveRepo();
+  const { resolved: theme } = useTheme();
   const repoId = repo?.id;
   const repoFullName = repo?.fullName ?? "";
 
@@ -409,7 +411,7 @@ export default function CodeAnalysis() {
         actions={<span className="text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">↑↓ · ⏎</span>}
       >
         <div
-          className="max-h-[560px] overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+          className="max-h-[560px] overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-500/40"
           tabIndex={0}
           onKeyDown={onTreeKeyDown}
         >
@@ -471,6 +473,7 @@ export default function CodeAnalysis() {
             {diffEntry ? (
               <DiffEditor
                 height="100%"
+                theme={theme === "dark" ? "vs-dark" : "vs"}
                 original={diffEntry.original}
                 modified={diffEntry.modified}
                 language={languageOf(diffEntry.path)}
@@ -486,7 +489,7 @@ export default function CodeAnalysis() {
               <Editor
                 height="100%"
                 language={languageOf(selectedFile)}
-                theme="vs"
+                theme={theme === "dark" ? "vs-dark" : "vs"}
                 value={editMode && draft != null ? draft : (fileContent.data?.content ?? "// select a file from the tree")}
                 onChange={(value) => {
                   setDraft(value ?? "");
@@ -561,7 +564,7 @@ export default function CodeAnalysis() {
             <button
               key={t.label}
               onClick={() => setReportOpen(true)}
-              className="rounded-xl border border-slate-200 bg-white p-3 text-left shadow-card hover:border-brand-300 hover:shadow-card-hover dark:border-slate-800 dark:bg-slate-900 dark:hover:border-brand-500/40"
+              className="rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-500/40"
             >
               <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">{t.label}</div>
               <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-900 dark:text-slate-100"}`}>
@@ -597,7 +600,7 @@ export default function CodeAnalysis() {
                     onClick={() => setActiveAdapter(a)}
                   >
                     <span className="flex items-center gap-2 uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                      <Icon name="shield" size={13} className="text-slate-400 group-hover:text-brand-500 dark:text-slate-500" />
+                      <Icon name="shield" size={13} className="text-slate-400 group-hover:text-slate-500 dark:text-slate-500" />
                       {a.tool}
                     </span>
                     <span className="flex items-center gap-2">
@@ -646,7 +649,7 @@ export default function CodeAnalysis() {
           {findingList.map((f) => {
             const isApplied = applied.has(f.id) || f.status === "applied";
             return (
-              <li key={f.id} className="rounded-xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+              <li key={f.id} className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-300">F-{f.id}</span>
                   <Pill label={f.severity} tone={f.severity} />

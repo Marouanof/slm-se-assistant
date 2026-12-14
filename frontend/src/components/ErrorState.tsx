@@ -47,7 +47,7 @@ function useCountdown(seconds: number, onZero?: () => void) {
 const TONES: Record<"warn" | "danger" | "info", { border: string; icon: IconName; iconCls: string }> = {
   danger: { border: "border-red-200 bg-red-50/70 dark:border-red-500/30 dark:bg-red-500/10", icon: "alert-octagon", iconCls: "text-danger" },
   warn: { border: "border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-500/10", icon: "alert-triangle", iconCls: "text-warn" },
-  info: { border: "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950", icon: "info", iconCls: "text-brand-600 dark:text-brand-400" },
+  info: { border: "border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950", icon: "info", iconCls: "text-slate-500 dark:text-slate-300" },
 };
 
 function Banner({
@@ -104,7 +104,7 @@ export function ErrorState({ error, onRetry, onNewThread, log }: Props) {
     case "MODEL_NOT_READY":
       return (
         <Banner tone="info" title="Model is warming up" detail="Loading weights — this can take 30–60s.">
-          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-brand-600 dark:border-slate-700" />
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900 dark:border-slate-700 dark:border-t-slate-100" />
           <Action label="Retry" onClick={onRetry} />
         </Banner>
       );

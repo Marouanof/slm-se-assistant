@@ -148,11 +148,11 @@ export default function Dashboard() {
                           className="group flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
                           onClick={() => navigate("/code", { state: { pr: pr.number } })}
                         >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 group-hover:bg-brand-50 group-hover:text-brand-600 dark:bg-slate-800 dark:text-slate-400 dark:group-hover:bg-brand-500/10 dark:group-hover:text-brand-400">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 group-hover:bg-slate-50 group-hover:text-slate-900 dark:bg-slate-800 dark:text-slate-400 dark:group-hover:bg-slate-500/10 dark:group-hover:text-slate-400">
                             <Icon name="git-branch" size={15} />
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-slate-800 group-hover:text-brand-700 dark:text-slate-200 dark:group-hover:text-brand-300">
+                            <span className="block truncate text-sm font-medium text-slate-800 group-hover:text-slate-700 dark:text-slate-200 dark:group-hover:text-slate-300">
                               {pr.title}
                             </span>
                             <span className="block truncate text-xs text-slate-400 dark:text-slate-500">
@@ -188,7 +188,7 @@ export default function Dashboard() {
                       <span className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300">
                         <span
                           className={`h-2 w-2 rounded-full ${
-                            s.status === "running" ? "bg-success shadow-[0_0_0_3px_rgba(16,185,129,0.15)]" : "bg-slate-300"
+                            s.status === "running" ? "bg-success" : "bg-slate-300"
                           }`}
                         />
                         {s.id}
@@ -256,10 +256,10 @@ export default function Dashboard() {
                       <Link
                         key={t.label}
                         to={t.to}
-                        className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3 hover:border-brand-300 hover:bg-brand-50/50 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10"
+                        className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3 hover:border-slate-300 hover:bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-500/40 dark:hover:bg-slate-500/10"
                       >
                         <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-                          <Icon name={t.icon} size={12} className="text-slate-400 group-hover:text-brand-500 dark:text-slate-500" />
+                          <Icon name={t.icon} size={12} className="text-slate-400 group-hover:text-slate-500 dark:text-slate-500" />
                           {t.label}
                         </div>
                         <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-900 dark:text-slate-100"}`}>

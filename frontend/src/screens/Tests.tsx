@@ -157,7 +157,7 @@ export default function Tests() {
       >
         <div className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800">
           <div
-            className="h-3 rounded-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all"
+            className="h-3 rounded-full bg-slate-900 dark:bg-slate-100 transition-all"
             style={{ width: `${Math.min(100, coveragePct ?? 0)}%` }}
           />
           <div className="absolute top-[-4px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
@@ -225,7 +225,7 @@ export default function Tests() {
           <div className="mb-3">
             <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <div
-                className="h-1.5 rounded-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all"
+                className="h-1.5 rounded-full bg-slate-900 dark:bg-slate-100 transition-all"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -241,7 +241,7 @@ export default function Tests() {
               key={t}
               onClick={() => setTab(t)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
-                tab === t ? "bg-brand-600 text-white shadow-sm" : "border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+                tab === t ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
               }`}
             >
               {t}

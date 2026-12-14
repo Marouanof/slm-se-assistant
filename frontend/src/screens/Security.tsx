@@ -175,7 +175,7 @@ export default function Security() {
             <button
               key={key}
               onClick={() => setFilter(active ? null : category)}
-              className={`rounded-2xl text-left transition-shadow ${active ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950" : ""}`}
+              className={`rounded-xl text-left transition-shadow ${active ? "ring-2 ring-slate-500 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950" : ""}`}
             >
               <KpiTile
                 label={label}
@@ -291,7 +291,7 @@ export default function Security() {
           }
         >
           <div
-            className="max-h-[320px] overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+            className="max-h-[320px] overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-500/40"
             tabIndex={0}
             onKeyDown={onThreatKeyDown}
           >
