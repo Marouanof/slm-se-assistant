@@ -18,7 +18,7 @@ from integrations import github_app
 
 
 def require_github() -> None:
-    if not settings.github_configured:
+    if not github_app.has_token():
         raise HTTPException(
             status_code=503,
             detail={"error": {"code": "GITHUB_NOT_CONFIGURED", "message": "GITHUB_TOKEN is not configured"}},

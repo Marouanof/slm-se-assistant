@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -71,7 +71,7 @@ def get_repo_row(session: Session, full_name: str) -> Repository | None:
 
 
 async def _sync_live_repos(session: Session) -> list[tuple[Repository, bool]]:
-    if not settings.github_configured:
+    if not github_app.has_token():
         raise _unavailable(github_app.GitHubNotConfigured("GITHUB_TOKEN is not configured"))
     try:
         live = await github_app.list_repos()
@@ -114,6 +114,15 @@ async def list_repos(session: Session = Depends(get_session)):
 async def connect(session: Session = Depends(get_session)):
     """Import the authenticated user's repositories from GitHub (no seeding)."""
     rows = await _sync_live_repos(session)
+    try:
+        from integrations import github_secrets
+
+        github_secrets.set_setting(
+            session, github_secrets.KEY_LAST_SYNC, datetime.now(timezone.utc).isoformat()
+        )
+        session.commit()
+    except Exception:
+        pass
     return {"connected": True, "repos": len(rows)}
 
 

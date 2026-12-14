@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
@@ -62,9 +62,12 @@ class LoginBody(BaseModel):
 
 def current_user(
     authorization: str = Header(default=""),
+    access_token: str | None = Query(default=None),
     session: Session = Depends(get_session),
 ) -> User:
-    token = authorization.removeprefix("Bearer ").strip()
+    # EventSource (SSE GET streams) cannot set headers, so those callers pass
+    # ?access_token=…; fetch-based calls use the Authorization header.
+    token = authorization.removeprefix("Bearer ").strip() or (access_token or "").strip()
     if not token:
         raise HTTPException(status_code=401, detail={"error": {"code": "UNAUTHORIZED"}})
     try:
@@ -98,4 +101,32 @@ def me(user: User = Depends(current_user)):
 
 @router.post("/logout")
 def logout():
+    return {"ok": True}
+
+
+class ChangePasswordBody(BaseModel):
+    currentPassword: str
+    newPassword: str
+
+
+@router.post("/change-password")
+def change_password(
+    body: ChangePasswordBody,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+):
+    if not verify_password(body.currentPassword, user.password_hash):
+        raise HTTPException(
+            status_code=400,
+            detail={"error": {"code": "CURRENT_PASSWORD_INCORRECT", "message": "Current password is incorrect."}},
+        )
+    if len(body.newPassword) < 8:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": {"code": "PASSWORD_TOO_SHORT", "message": "New password must be at least 8 characters."}},
+        )
+    user.password_hash = hash_password(body.newPassword)
+    session.add(user)
+    session.commit()
+    audit.log("password_change", user.email, "auth", {"email": user.email})
     return {"ok": True}

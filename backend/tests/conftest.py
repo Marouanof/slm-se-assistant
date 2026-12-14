@@ -190,6 +190,15 @@ def client():
     from main import app
 
     with TestClient(app) as test_client:
+        # All API routes now require the admin JWT; authenticate the shared
+        # client once so individual tests don't repeat the login call.
+        from config import settings
+
+        resp = test_client.post(
+            "/api/auth/login",
+            json={"email": settings.admin_email, "password": settings.admin_password},
+        )
+        test_client.headers["Authorization"] = f"Bearer {resp.json()['token']}"
         yield test_client
 
 

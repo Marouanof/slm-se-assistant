@@ -29,11 +29,12 @@ from api import (
     repos,
     security,
     tests,
+    user_settings,
 )
 from db.models import AgentRun, LLMTrace, utcnow
 from db.seed import seed_all
 from db.session import engine, get_session, init_db
-from integrations import ci_webhook
+from integrations import ci_webhook, github_secrets
 from mcp import server as mcp_server
 
 
@@ -55,6 +56,10 @@ async def lifespan(app: FastAPI):
     init_db()
     seed_all()
     _interrupt_stranded_runs()
+    try:
+        github_secrets.load_runtime_secrets()
+    except Exception:
+        pass  # env fallback still applies; secrets surface as "not connected"
     yield
 
 
@@ -69,19 +74,24 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
-app.include_router(repos.router)
-app.include_router(metrics.router)
-app.include_router(agents.router)
-app.include_router(analyze.router)
-app.include_router(tests.router)
-app.include_router(quality.router)
-app.include_router(models.router)
-app.include_router(evaluation.router)
-app.include_router(ci.router)
+
+# Everything below requires a valid JWT (single seeded admin). The GitHub CI
+# webhook is the exception: it is authenticated by its HMAC signature instead.
+_protected = [Depends(auth.current_user)]
+app.include_router(repos.router, dependencies=_protected)
+app.include_router(metrics.router, dependencies=_protected)
+app.include_router(agents.router, dependencies=_protected)
+app.include_router(analyze.router, dependencies=_protected)
+app.include_router(tests.router, dependencies=_protected)
+app.include_router(quality.router, dependencies=_protected)
+app.include_router(models.router, dependencies=_protected)
+app.include_router(evaluation.router, dependencies=_protected)
+app.include_router(ci.router, dependencies=_protected)
 app.include_router(ci_webhook.router)
-app.include_router(deploy.router)
-app.include_router(security.router)
-app.include_router(mcp_server.router)
+app.include_router(deploy.router, dependencies=_protected)
+app.include_router(security.router, dependencies=_protected)
+app.include_router(mcp_server.router, dependencies=_protected)
+app.include_router(user_settings.router, dependencies=_protected)
 
 
 @app.get("/api/health")
@@ -96,7 +106,7 @@ async def llm_error_handler(_: Request, exc: LLMError):
 
 
 @app.get("/api/ops/summary")
-def ops_summary(session: Session = Depends(get_session)):
+def ops_summary(session: Session = Depends(get_session), _user=Depends(auth.current_user)):
     """Aggregated LLMOps KPIs over the last 24h, computed from the LLMTrace table."""
     since = utcnow() - timedelta(hours=24)
     rows = session.exec(select(LLMTrace).where(LLMTrace.created_at >= since)).all()

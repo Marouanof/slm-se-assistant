@@ -12,10 +12,9 @@ import json
 from fastapi import APIRouter, Header, HTTPException, Request
 from sqlmodel import Session
 
-from config import settings
 from db.models import WorkflowRun, utcnow
 from db.session import engine
-from integrations.github_app import parse_workflow_run, verify_webhook_signature
+from integrations.github_app import parse_workflow_run, resolved_webhook_secret, verify_webhook_signature
 
 router = APIRouter(prefix="/api/ci", tags=["ci"])
 
@@ -24,7 +23,7 @@ router = APIRouter(prefix="/api/ci", tags=["ci"])
 async def webhook(request: Request, x_hub_signature_256: str | None = Header(default=None)):
     body = await request.body()
 
-    if not settings.github_webhook_secret:
+    if not resolved_webhook_secret():
         raise HTTPException(
             status_code=503,
             detail={"error": {"code": "WEBHOOK_NOT_CONFIGURED", "message": "GITHUB_WEBHOOK_SECRET is not set"}},

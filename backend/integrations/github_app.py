@@ -25,11 +25,45 @@ class GitHubNotConfigured(RuntimeError):
     """Raised when no real GitHub token is configured."""
 
 
+class GitHubTokenInvalid(RuntimeError):
+    """Raised when GitHub rejects a presented token during validation."""
+
+
+# Runtime secrets connected from the Settings UI. Loaded from the encrypted
+# Setting rows at startup (see integrations/github_secrets.py) and updated on
+# connect/disconnect; ``None`` means "fall back to the environment variable".
+_RUNTIME_TOKEN: str | None = None
+_RUNTIME_WEBHOOK_SECRET: str | None = None
+
+
+def set_runtime_github_token(value: str | None) -> None:
+    global _RUNTIME_TOKEN
+    _RUNTIME_TOKEN = value or None
+
+
+def set_runtime_webhook_secret(value: str | None) -> None:
+    global _RUNTIME_WEBHOOK_SECRET
+    _RUNTIME_WEBHOOK_SECRET = value or None
+
+
+def resolved_github_token() -> str:
+    return _RUNTIME_TOKEN or settings.github_token
+
+
+def resolved_webhook_secret() -> str:
+    return _RUNTIME_WEBHOOK_SECRET or settings.github_webhook_secret
+
+
+def has_token() -> bool:
+    return bool(resolved_github_token())
+
+
 def _headers(accept: str = "application/vnd.github+json") -> dict:
-    if not settings.github_configured:
+    token = resolved_github_token()
+    if not token:
         raise GitHubNotConfigured("GITHUB_TOKEN is not configured")
     return {
-        "Authorization": f"token {settings.github_token}",
+        "Authorization": f"token {token}",
         "Accept": accept,
         "X-GitHub-Api-Version": "2022-11-28",
     }
@@ -61,12 +95,33 @@ def _client() -> httpx.AsyncClient:
 
 
 def verify_webhook_signature(body: bytes, signature: str) -> bool:
-    """HMAC-SHA256 verification using GITHUB_WEBHOOK_SECRET (not the PAT)."""
-    if not signature or not settings.github_webhook_secret:
+    """HMAC-SHA256 verification using the webhook secret (not the PAT)."""
+    secret = resolved_webhook_secret()
+    if not signature or not secret:
         return False
-    mac = hmac.new(settings.github_webhook_secret.encode(), body, hashlib.sha256)
+    mac = hmac.new(secret.encode(), body, hashlib.sha256)
     expected = "sha256=" + mac.hexdigest()
     return hmac.compare_digest(expected, signature)
+
+
+async def validate_token(token: str) -> dict:
+    """Validate a candidate PAT against ``GET /user``.
+
+    Returns ``{"login": ..., "scopes": [...]}``; raises :class:`GitHubTokenInvalid`
+    when GitHub rejects the token (401).
+    """
+    headers = {
+        "Authorization": f"token {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    async with _client() as client:
+        resp = await client.get(f"{GITHUB_API}/user", headers=headers)
+    if resp.status_code == 401:
+        raise GitHubTokenInvalid("GitHub rejected this token (401)")
+    resp.raise_for_status()
+    scopes = [s.strip() for s in resp.headers.get("x-oauth-scopes", "").split(",") if s.strip()]
+    return {"login": resp.json().get("login", ""), "scopes": scopes}
 
 
 def parse_workflow_run(payload: dict) -> dict:

@@ -54,7 +54,14 @@ def test_login_rejects_unknown_user(client):
 
 
 def test_me_requires_token(client):
-    assert client.get("/api/auth/me").status_code == 401
+    # The shared test client carries a valid token by default; an explicit
+    # empty header overrides it and must be rejected.
+    assert client.get("/api/auth/me", headers={"Authorization": ""}).status_code == 401
+
+
+def test_protected_routes_require_token(client):
+    assert client.get("/api/repos", headers={"Authorization": ""}).status_code == 401
+    assert client.get("/api/settings/github", headers={"Authorization": ""}).status_code == 401
 
 
 def test_me_returns_user_with_token(client, auth_headers):
