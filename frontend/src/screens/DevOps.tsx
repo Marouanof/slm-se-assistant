@@ -270,7 +270,7 @@ export default function DevOps() {
               href={detail.url}
               target="_blank"
               rel="noreferrer"
-              className="mt-2 inline-flex items-center gap-1 text-slate-900 hover:text-slate-700 dark:text-slate-400"
+              className="mt-2 inline-flex items-center gap-1 text-brand-700 hover:text-brand-800 dark:text-brand-300"
             >
               Open on GitHub <Icon name="arrow-up-right" size={12} />
             </a>

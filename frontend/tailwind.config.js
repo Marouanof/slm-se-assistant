@@ -25,23 +25,21 @@ export default {
         ],
       },
       colors: {
-        // Neutral ink scale — replaces the old indigo brand. `brand-600` is the
-        // primary action color (#171717); higher steps stay near-black so
-        // hover/active states remain subtle. Dark-mode call sites pair these
-        // with `dark:` inversions (see Button) where a black fill would blend
-        // into the charcoal surface.
+        // Brand green — used sparingly for primary actions, the logo, active
+        // nav, charts, and focus/selection. `brand-600` (#059669) is the
+        // primary action color; the rest of the UI stays neutral (`slate`).
         brand: {
-          50: "#fafafa",
-          100: "#f5f5f5",
-          200: "#eaeaea",
-          300: "#d9d9d9",
-          400: "#a3a3a3",
-          500: "#737373",
-          600: "#171717",
-          700: "#262626",
-          800: "#0f0f0f",
-          900: "#111111",
-          950: "#0a0a0a",
+          50: "#ecfdf5",
+          100: "#d1fae5",
+          200: "#a7f3d0",
+          300: "#6ee7b7",
+          400: "#34d399",
+          500: "#10b981",
+          600: "#059669",
+          700: "#047857",
+          800: "#065f46",
+          900: "#064e3b",
+          950: "#022c22",
         },
         // True neutral grays (no blue tint) mapped onto the existing `slate-*`
         // utilities used across screens: 50 secondary surface, 100 secondary

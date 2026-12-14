@@ -1,8 +1,30 @@
+import { clearSession, getToken } from "../lib/auth";
+
 export const API_BASE: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8000";
 
 export function sseUrl(path: string): string {
-  return `${API_BASE}${path}`;
+  // EventSource cannot send headers; SSE endpoints also accept ?access_token=.
+  const token = getToken();
+  if (!token) return `${API_BASE}${path}`;
+  const sep = path.includes("?") ? "&" : "?";
+  return `${API_BASE}${path}${sep}access_token=${encodeURIComponent(token)}`;
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/** An expired/invalid session ends the app session immediately (except the
+    login call itself, whose 401 means bad credentials, not expiry). */
+function handleUnauthorized(path: string): void {
+  if (path.startsWith("/api/auth/login")) return;
+  if (!getToken()) return;
+  clearSession();
+  if (window.location.pathname !== "/login") {
+    window.location.assign("/login");
+  }
 }
 
 export class ApiError extends Error {
@@ -45,9 +67,10 @@ function parseError(payload: unknown, fallback: { code: string; message: string;
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: { ...authHeaders(), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 401) handleUnauthorized(path);
   if (!res.ok) {
     let payload: unknown;
     try {
@@ -84,10 +107,11 @@ export async function streamPost(
 ): Promise<void> {
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...authHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
+  if (res.status === 401) handleUnauthorized(path);
   if (!res.ok) {
     let payload: unknown;
     try {

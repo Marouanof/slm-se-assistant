@@ -7,9 +7,9 @@
   /* Theme-aware chart colors (read by Recharts via `var(--…)`). Neutral ink,
      never a hue — the trend line is near-black on white. */
   --chart-grid: #eaeaea;
-  --chart-cursor: #d9d9d9;
+  --chart-cursor: #a7f3d0;
   --chart-tick: #666666;
-  --chart-brand: #171717;
+  --chart-brand: #059669;
   --chart-warn: #d97706;
   --chart-danger: #dc2626;
   --chart-tooltip-bg: #ffffff;
@@ -20,9 +20,9 @@
 .dark {
   color-scheme: dark;
   --chart-grid: #262626;
-  --chart-cursor: #404040;
+  --chart-cursor: #065f46;
   --chart-tick: #999999;
-  --chart-brand: #fafafa;
+  --chart-brand: #34d399;
   --chart-warn: #f59e0b;
   --chart-danger: #f87171;
   --chart-tooltip-bg: #171717;
@@ -54,14 +54,13 @@ button:active {
   transition-duration: 80ms;
 }
 
-/* Visible neutral focus ring for keyboard users only: near-black in light
-   theme, soft white in dark. */
+/* Visible brand focus ring for keyboard users only. */
 :focus-visible {
-  @apply outline-none ring-2 ring-slate-900/50 ring-offset-2 ring-offset-white dark:ring-slate-100/60 dark:ring-offset-slate-950;
+  @apply outline-none ring-2 ring-brand-600/50 ring-offset-2 ring-offset-white dark:ring-brand-400/60 dark:ring-offset-slate-950;
 }
 
 ::selection {
-  @apply bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900;
+  @apply bg-brand-100 text-brand-900 dark:bg-brand-500/40 dark:text-white;
 }
 
 ::-webkit-scrollbar {

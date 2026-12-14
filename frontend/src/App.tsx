@@ -1,5 +1,8 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { Shell } from "./components/Shell";
+import { useMe } from "./api/queries";
+import { clearSession, getToken, getUser, setSession, useToken } from "./lib/auth";
 import Dashboard from "./screens/Dashboard";
 import CodeAnalysis from "./screens/CodeAnalysis";
 import Agents from "./screens/Agents";
@@ -8,21 +11,49 @@ import Models from "./screens/Models";
 import Evaluation from "./screens/Evaluation";
 import DevOps from "./screens/DevOps";
 import Security from "./screens/Security";
+import Login from "./screens/Login";
+import Settings from "./screens/Settings";
+
+/** Guards the app shell: no token -> /login; a token the API rejects -> cleared + /login. */
+function RequireAuth() {
+  const token = useToken();
+  const me = useMe(!!token);
+
+  useEffect(() => {
+    if (token && me.data) {
+      const stored = getToken();
+      if (stored === token && JSON.stringify(getUser()) !== JSON.stringify(me.data)) {
+        setSession(token, me.data);
+      }
+    }
+  }, [token, me.data]);
+
+  useEffect(() => {
+    if (token && me.isError) clearSession();
+  }, [token, me.isError]);
+
+  if (!token) return <Navigate to="/login" replace />;
+  return <Outlet />;
+}
 
 export default function App() {
   return (
     <Routes>
-      <Route element={<Shell />}>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/code" element={<CodeAnalysis />} />
-        <Route path="/agents" element={<Agents />} />
-        <Route path="/tests" element={<Tests />} />
-        <Route path="/models" element={<Models />} />
-        <Route path="/evaluation" element={<Evaluation />} />
-        <Route path="/devops" element={<DevOps />} />
-        <Route path="/security" element={<Security />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/login" element={<Login />} />
+      <Route element={<RequireAuth />}>
+        <Route element={<Shell />}>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/code" element={<CodeAnalysis />} />
+          <Route path="/agents" element={<Agents />} />
+          <Route path="/tests" element={<Tests />} />
+          <Route path="/models" element={<Models />} />
+          <Route path="/evaluation" element={<Evaluation />} />
+          <Route path="/devops" element={<DevOps />} />
+          <Route path="/security" element={<Security />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Route>
       </Route>
     </Routes>
   );

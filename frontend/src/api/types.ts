@@ -303,3 +303,33 @@ export interface CiStep {
   stepName: string;
   state: string;
 }
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  name: string;
+}
+
+export interface GithubStatus {
+  connected: boolean;
+  source: "settings" | "env" | "none";
+  login: string | null;
+  scopes: string[];
+  maskedToken: string | null;
+  connectedAt: string | null;
+  lastSyncAt: string | null;
+  webhookSecretConfigured: boolean;
+  webhookSecretSource: "settings" | "env" | "none";
+}
+
+export interface SystemStatus {
+  inference: {
+    reachable: boolean;
+    models: string[];
+    defaultModel: string;
+  };
+  github: {
+    connected: boolean;
+    source: "settings" | "env" | "none";
+  };
+}

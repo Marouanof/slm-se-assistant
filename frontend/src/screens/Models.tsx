@@ -60,7 +60,7 @@ export default function Models() {
               </div>
               <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800">
                 <div
-                  className="h-2 rounded-full bg-slate-900 dark:bg-slate-100"
+                  className="h-2 rounded-full bg-brand-600 dark:bg-brand-400"
                   style={{ width: `${gpu.vramTotal ? (gpu.vramUsed / gpu.vramTotal) * 100 : 0}%` }}
                 />
               </div>
@@ -87,7 +87,7 @@ export default function Models() {
         icon="cpu"
         actions={
           <Link to="/evaluation">
-            <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-900 hover:text-slate-700 dark:text-slate-400">
+            <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-brand-700 hover:text-brand-800 dark:text-brand-300">
               Run evaluation
               <Icon name="arrow-up-right" size={12} />
             </span>

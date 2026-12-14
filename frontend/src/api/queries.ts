@@ -24,6 +24,9 @@ import type {
   SecurityFinding,
   TestCase,
   TreeNode,
+  AuthUser,
+  GithubStatus,
+  SystemStatus,
 } from "./types";
 
 /** Polling interval (ms) read from env, falling back to a sane default. */
@@ -213,6 +216,26 @@ export const usePipeline = (repo?: string, runId?: string | null) =>
       ),
     enabled: !!repo && !!runId,
     refetchInterval: PIPELINE_POLL_MS,
+  });
+
+export const useMe = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["me"],
+    queryFn: () => apiGet<AuthUser>("/api/auth/me"),
+    enabled,
+  });
+
+export const useGithubStatus = () =>
+  useQuery({
+    queryKey: ["github-status"],
+    queryFn: () => apiGet<GithubStatus>("/api/settings/github"),
+  });
+
+export const useSystemStatus = () =>
+  useQuery({
+    queryKey: ["system-status"],
+    queryFn: () => apiGet<SystemStatus>("/api/settings/system"),
+    refetchInterval: 30_000,
   });
 
 /** Import the authenticated GitHub user's repositories (live sync, never seeds). */

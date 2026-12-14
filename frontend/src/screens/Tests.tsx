@@ -157,7 +157,7 @@ export default function Tests() {
       >
         <div className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800">
           <div
-            className="h-3 rounded-full bg-slate-900 dark:bg-slate-100 transition-all"
+            className="h-3 rounded-full bg-brand-600 dark:bg-brand-400 transition-all"
             style={{ width: `${Math.min(100, coveragePct ?? 0)}%` }}
           />
           <div className="absolute top-[-4px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
@@ -225,7 +225,7 @@ export default function Tests() {
           <div className="mb-3">
             <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <div
-                className="h-1.5 rounded-full bg-slate-900 dark:bg-slate-100 transition-all"
+                className="h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 transition-all"
                 style={{ width: `${progress}%` }}
               />
             </div>
