@@ -117,14 +117,23 @@ export default function Tests() {
               runtimeMs: Number(e.runtimeMs ?? 0),
               sandboxed: Boolean(e.sandboxed),
               output: typeof e.output === "string" ? e.output : undefined,
+              errors: Number(e.errors ?? 0),
+              collectionError: Boolean(e.collectionError),
             };
             setGate(result);
             setProgress(100);
             if (result.output) setLogs((prev) => [...prev, result.output as string]);
-            toast(
-              `Ran: ${result.passed} passed, ${result.failed} failed${result.sandboxed ? " (sandbox)" : " (host)"}`,
-              result.failed ? "error" : "success",
-            );
+            if (result.collectionError || (result.errors ?? 0) > 0) {
+              toast(
+                `Suite did not run: ${result.errors ?? 1} collection error(s) — see output below`,
+                "error",
+              );
+            } else {
+              toast(
+                `Ran: ${result.passed} passed, ${result.failed} failed${result.sandboxed ? " (sandbox)" : " (host)"}`,
+                result.failed ? "error" : "success",
+              );
+            }
           }
         },
         controller.signal,
@@ -274,14 +283,36 @@ export default function Tests() {
         ))}
 
         {gate && (
-          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/40">
+          <div
+            className={`mt-4 rounded-xl border p-3 text-xs dark:border-slate-800 dark:bg-slate-900/40 ${
+              gate.collectionError
+                ? "border-red-200 bg-red-50/70 dark:border-red-500/30 dark:bg-red-500/10"
+                : "border-slate-200 bg-slate-50/60"
+            }`}
+          >
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-success">{gate.passed} passed</span>
-              <span className={gate.failed ? "text-danger" : "text-slate-400"}>{gate.failed} failed</span>
+              {gate.collectionError ? (
+                <span className="font-medium text-danger">
+                  Suite did not run — {gate.errors ?? 1} collection error(s), no tests executed
+                </span>
+              ) : (
+                <>
+                  <span className="text-success">{gate.passed} passed</span>
+                  <span className={gate.failed ? "text-danger" : "text-slate-400"}>{gate.failed} failed</span>
+                </>
+              )}
               <span className="text-slate-400">{gate.assertions} assertions</span>
               <span className="text-slate-400">{gate.runtimeMs} ms</span>
               <span className="text-slate-400">{gate.sandboxed ? "sandbox" : "host"}</span>
+              {gate.coverage != null && (
+                <span className="text-slate-400">{Math.round(gate.coverage * 100)}% coverage</span>
+              )}
             </div>
+            {gate.output && (
+              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-950/90 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
+                {gate.output}
+              </pre>
+            )}
           </div>
         )}
       </Card>

@@ -13,7 +13,7 @@ import { Pill } from "../components/Pill";
 import { Select } from "../components/Select";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { ApiError, apiGet, apiPost, devFail, errorMessage, sseUrl } from "../api/client";
+import { ApiError, apiGet, apiPost, apiPut, devFail, errorMessage, sseUrl } from "../api/client";
 import {
   useFileContent,
   usePullDiff,
@@ -215,7 +215,7 @@ export default function CodeAnalysis() {
     } else if (e.key === "Enter") {
       e.preventDefault();
       const f = visibleFiles[cursor];
-      if (f) setSelectedFile(f.path);
+      if (f) selectFile(f.path);
     }
   };
 
@@ -303,6 +303,92 @@ export default function CodeAnalysis() {
   const fileContent = useFileContent(repoId, selectedFile, repo?.defaultBranch);
   const diffEntry = selectedFile ? diffFiles.find((f) => f.path === selectedFile) : undefined;
 
+  // --- Write mode -----------------------------------------------------------
+  // The editor is read-only by default. Write mode makes it editable; Save
+  // commits the draft to a `devslm/edit/<path>` branch (never the default
+  // branch) via PUT /api/repos/{id}/files/{path}.
+  const [editMode, setEditMode] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [draftPath, setDraftPath] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [pendingFile, setPendingFile] = useState<string | null>(null);
+  const [savedOverride, setSavedOverride] = useState<{ path: string; content: string } | null>(null);
+
+  const originalContent =
+    savedOverride && savedOverride.path === selectedFile
+      ? savedOverride.content
+      : fileContent.data?.content ?? "";
+  const isDirty =
+    editMode && draft != null && draftPath === selectedFile && draft !== originalContent;
+  const canEdit = !diffEntry && !!selectedFile;
+
+  // (Re)initialise the draft whenever a different file becomes current.
+  useEffect(() => {
+    if (editMode && selectedFile && draftPath !== selectedFile && fileContent.data) {
+      setDraft(fileContent.data.content);
+      setDraftPath(selectedFile);
+    }
+  }, [editMode, selectedFile, draftPath, fileContent.data]);
+
+  const selectFile = (path: string) => {
+    if (path !== selectedFile && isDirty) {
+      setPendingFile(path);
+      return;
+    }
+    setSelectedFile(path);
+    setDraft(null);
+    setDraftPath(null);
+  };
+
+  const toggleEditMode = () => {
+    if (!canEdit) return;
+    if (editMode && isDirty) {
+      setPendingFile(""); // reuse modal as discard confirmation for leaving edit mode
+      return;
+    }
+    setEditMode((v) => !v);
+    setDraft(null);
+    setDraftPath(null);
+  };
+
+  const saveDraft = async (): Promise<boolean> => {
+    if (!repoId || !selectedFile || draft == null) return false;
+    setSaving(true);
+    try {
+      const encPath = selectedFile.split("/").map(encodeURIComponent).join("/");
+      const res = await apiPut<{ branch: string; sha: string; url?: string }>(
+        `/api/repos/${repoId}/files/${encPath}`,
+        { content: draft },
+      );
+      setSavedOverride({ path: selectedFile, content: draft });
+      toast(`Saved to ${res.branch} (${res.sha})`, "success");
+      qc.invalidateQueries({ queryKey: ["metrics"] });
+      return true;
+    } catch (err) {
+      toast(errorMessage(err), "error");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmPendingSwitch = async (mode: "discard" | "save") => {
+    const target = pendingFile;
+    setPendingFile(null);
+    if (mode === "save" && isDirty && !(await saveDraft())) return;
+    if (target === "") {
+      setEditMode(false);
+      setDraft(null);
+      setDraftPath(null);
+      return;
+    }
+    if (target) {
+      setSelectedFile(target);
+      setDraft(null);
+      setDraftPath(null);
+    }
+  };
+
   const tiles: { label: string; value: string; danger?: boolean }[] = [
     { label: "Coverage", value: quality?.measured && quality.coverage != null ? `${Math.round(quality.coverage * 100)}%` : "—" },
     { label: "Complexity", value: quality?.complexity != null ? `${quality.complexity}` : "—" },
@@ -338,7 +424,7 @@ export default function CodeAnalysis() {
               onToggle={toggleDir}
               selectedFile={selectedFile}
               cursorPath={visibleFiles[cursor]?.path}
-              onSelect={setSelectedFile}
+              onSelect={selectFile}
               registerRef={registerRef}
             />
           )}
@@ -351,19 +437,33 @@ export default function CodeAnalysis() {
           subtitle={selectedFile ?? "select a file"}
           icon="code"
           actions={
-            <Select
-              className="w-36"
-              value={selectedPr ?? ""}
-              onChange={(e) => setSelectedPr(e.target.value ? Number(e.target.value) : null)}
-              disabled={!pulls?.length}
-            >
-              <option value="">File mode</option>
-              {(pulls ?? []).map((p) => (
-                <option key={p.id} value={p.number}>
-                  #{p.number} · {p.title.slice(0, 24)}
-                </option>
-              ))}
-            </Select>
+            <div className="flex items-center gap-2">
+              <Select
+                className="w-40"
+                value={selectedPr ?? ""}
+                onChange={(e) => setSelectedPr(e.target.value ? Number(e.target.value) : null)}
+                disabled={!pulls?.length}
+                title={pulls?.length ? "Review a pull request instead of a file" : "No open pull requests — file mode"}
+              >
+                <option value="">{pulls?.length ? "File mode" : "File mode (no open PRs)"}</option>
+                {(pulls ?? []).map((p) => (
+                  <option key={p.id} value={p.number}>
+                    #{p.number} · {p.title.slice(0, 24)}
+                  </option>
+                ))}
+              </Select>
+              <Button
+                size="xs"
+                variant={editMode ? "primary" : "secondary"}
+                uppercase
+                icon="code"
+                disabled={!canEdit}
+                title={diffEntry ? "Switch to file mode to edit" : "Toggle write mode"}
+                onClick={toggleEditMode}
+              >
+                {editMode ? "Write mode" : "Read mode"}
+              </Button>
+            </div>
           }
         >
           {pullsError && <p className="mb-2 text-xs text-danger">{errorMessage(pullsError)}</p>}
@@ -387,11 +487,54 @@ export default function CodeAnalysis() {
                 height="100%"
                 language={languageOf(selectedFile)}
                 theme="vs"
-                value={fileContent.data?.content ?? "// select a file from the tree"}
-                options={{ readOnly: true, minimap: { enabled: false }, fontSize: 12, scrollBeyondLastLine: false }}
+                value={editMode && draft != null ? draft : (fileContent.data?.content ?? "// select a file from the tree")}
+                onChange={(value) => {
+                  setDraft(value ?? "");
+                  setDraftPath(selectedFile);
+                }}
+                options={{
+                  readOnly: !editMode,
+                  minimap: { enabled: false },
+                  fontSize: 12,
+                  scrollBeyondLastLine: false,
+                }}
               />
             )}
           </div>
+          {editMode && !diffEntry && (
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+                {isDirty
+                  ? "Unsaved changes — Save commits to a devslm/edit/<file> branch"
+                  : "Write mode — no unsaved changes"}
+              </span>
+              <span className="flex items-center gap-2">
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  uppercase
+                  disabled={!isDirty || saving}
+                  onClick={() => {
+                    setDraft(originalContent);
+                    toast("Changes discarded", "success");
+                  }}
+                >
+                  Discard
+                </Button>
+                <Button
+                  size="xs"
+                  variant="primary"
+                  uppercase
+                  icon="check"
+                  loading={saving}
+                  disabled={!isDirty || saving || !selectedFile}
+                  onClick={() => void saveDraft()}
+                >
+                  {saving ? "Saving…" : "Save"}
+                </Button>
+              </span>
+            </div>
+          )}
         </Card>
 
         <div className="flex items-center justify-between gap-2">
@@ -404,9 +547,6 @@ export default function CodeAnalysis() {
                   ? `Analyzed · ${targetPath ?? ""}`
                   : "Not analyzed yet"}
           </span>
-          <Button size="xs" variant="secondary" uppercase icon="zap" disabled={analyzeDisabled} onClick={() => setAnalysisToken((t) => t + 1)}>
-            {analysisQuery.isFetching ? "Analyzing…" : "Analyze file"}
-          </Button>
         </div>
         {analysisQuery.isError && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-danger dark:border-red-500/30 dark:bg-red-500/10">
@@ -552,6 +692,31 @@ export default function CodeAnalysis() {
           )}
         </ul>
       </Card>
+
+      <Modal
+        open={pendingFile != null}
+        title="Unsaved changes"
+        onClose={() => setPendingFile(null)}
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setPendingFile(null)}>
+              Keep editing
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void confirmPendingSwitch("discard")}>
+              Discard changes
+            </Button>
+            <Button variant="primary" size="sm" icon="check" loading={saving} onClick={() => void confirmPendingSwitch("save")}>
+              Save &amp; continue
+            </Button>
+          </>
+        }
+      >
+        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          {pendingFile
+            ? `You have unsaved edits in ${selectedFile}. Save them to a devslm/edit/<file> branch, or discard them before switching files.`
+            : `You have unsaved edits in ${selectedFile}. Save them to a devslm/edit/<file> branch, or discard them before leaving write mode.`}
+        </p>
+      </Modal>
 
       <Modal
         open={!!patchFinding}

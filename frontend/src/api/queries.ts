@@ -3,6 +3,7 @@ import { apiGet, apiPost } from "./client";
 import type {
   Agent,
   AgentStatus,
+  BenchmarkSummary,
   Approval,
   AuditEntry,
   CiRun,
@@ -80,6 +81,14 @@ export const useGpu = () =>
 export const useEvalRuns = () =>
   useQuery({ queryKey: ["eval-runs"], queryFn: () => apiGet<{ runs: EvalRun[] }>("/api/evaluation/runs") });
 
+/** Offline Kaggle benchmark aggregates (static study results, not a live run). */
+export const useBenchmark = () =>
+  useQuery({
+    queryKey: ["benchmark"],
+    queryFn: () => apiGet<BenchmarkSummary>("/api/evaluation/benchmark"),
+    staleTime: 60_000,
+  });
+
 export const useEnvironments = () =>
   useQuery({
     queryKey: ["environments"],
@@ -124,12 +133,14 @@ export const useRepoTree = (repoId?: number, ref?: string) =>
     enabled: repoId != null,
   });
 
+const encPath = (path: string) => path.split("/").map(enc).join("/");
+
 export const useFileContent = (repoId?: number, path?: string | null, ref?: string) =>
   useQuery({
     queryKey: ["file", repoId, path, ref],
     queryFn: () =>
       apiGet<{ path: string; content: string }>(
-        `/api/repos/${repoId}/files/${path}${ref ? `?ref=${enc(ref)}` : ""}`,
+        `/api/repos/${repoId}/files/${path ? encPath(path) : ""}${ref ? `?ref=${enc(ref)}` : ""}`,
       ),
     enabled: repoId != null && !!path,
   });

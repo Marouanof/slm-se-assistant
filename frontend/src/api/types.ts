@@ -139,6 +139,42 @@ export interface EvalRun {
   createdAt: string;
 }
 
+export interface BenchmarkTask {
+  task: string;
+  n: number;
+  executionSkipped: boolean;
+  quality: Record<string, number | null>;
+  latencyS: number | null;
+  tokensPerSec: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  ttftS: number | null;
+  vramGb: number | null;
+}
+
+export interface BenchmarkModel {
+  id: string;
+  label: string;
+  kind: string;
+  quantization: string;
+  sizeBytes: number | null;
+  executionBackend: string;
+  tasks: BenchmarkTask[];
+}
+
+export interface BenchmarkSummary {
+  available: boolean;
+  source: {
+    platform?: string;
+    seed?: number;
+    decoding?: string;
+    dataset?: string;
+    runs?: Array<{ model: string; mode: string; date: string; execution: string }>;
+  };
+  models: BenchmarkModel[];
+  limitations: string[];
+}
+
 export interface GpuStats {
   vramUsed: number;
   vramTotal: number;
@@ -223,6 +259,10 @@ export interface TestRunResult {
   sandboxed: boolean;
   output?: string;
   runner?: string;
+  /** pytest collection/import errors (no tests executed). */
+  errors?: number;
+  /** True when the suite never collected — passed/failed are meaningless. */
+  collectionError?: boolean;
 }
 
 export interface SecurityFinding {

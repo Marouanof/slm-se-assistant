@@ -24,6 +24,24 @@ const SLASH: Record<string, string> = {
   "/test": "Generate tests for:",
 };
 
+/** Render prose as text and fenced blocks as code, instead of code-ifying all. */
+function AgentMessage({ content }: { content: string }) {
+  const parts = content.split(/```(?:[a-zA-Z0-9_-]*)\n?/);
+  return (
+    <div className="flex flex-col gap-2">
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <CodeBlock key={i} code={part.replace(/\n$/, "")} />
+        ) : part.trim() ? (
+          <p key={i} className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800 dark:text-slate-200">
+            {part}
+          </p>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
 function TypingDots() {
   return (
     <span className="flex items-center gap-1 py-1">
@@ -295,15 +313,7 @@ export default function Agents() {
                 key={i}
                 className="mr-auto max-w-[85%] rounded-2xl rounded-bl-md border border-slate-200 bg-slate-50 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-950"
               >
-                {m.content ? (
-                  m.content.includes("```") ? (
-                    <CodeBlock code={m.content.replace(/```[a-z]*|```/g, "")} />
-                  ) : (
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800 dark:text-slate-200">{m.content}</p>
-                  )
-                ) : (
-                  <TypingDots />
-                )}
+                {m.content ? <AgentMessage content={m.content} /> : <TypingDots />}
                 {m.content && (
                   <div className="mt-2 flex gap-2">
                     <Button size="xs" variant="ghost" uppercase icon="copy" onClick={() => copy(m.content)}>
