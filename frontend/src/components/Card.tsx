@@ -8,6 +8,7 @@ export function Card({
   actions,
   children,
   className = "",
+  bodyClassName = "",
   icon,
   padded = true,
 }: {
@@ -16,6 +17,7 @@ export function Card({
   actions?: ReactNode;
   children?: ReactNode;
   className?: string;
+  bodyClassName?: string;
   icon?: IconName;
   padded?: boolean;
 }) {
@@ -37,7 +39,7 @@ export function Card({
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className={padded ? "p-5" : ""}>{children}</div>
+      <div className={`${padded ? "p-5" : ""} ${bodyClassName}`}>{children}</div>
     </section>
   );
 }

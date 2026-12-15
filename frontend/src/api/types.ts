@@ -27,6 +27,13 @@ export interface Repo {
   autoDebug: boolean;
 }
 
+export interface RepoBranch {
+  name: string;
+  sha: string;
+  protected: boolean;
+  default: boolean;
+}
+
 export interface PullRequest {
   id: number;
   number: number;
@@ -46,6 +53,21 @@ export interface Agent {
   status: string;
   tools: string[];
   systemPromptHash: string;
+  task: string | null;
+  model: string | null;
+}
+
+export interface ChatHistoryMessage {
+  role: string;
+  content: string;
+  model: string;
+  createdAt: string;
+}
+
+export interface ChatHistory {
+  agentId: string;
+  threadId: string;
+  messages: ChatHistoryMessage[];
 }
 
 export interface AgentStatus {
@@ -55,6 +77,8 @@ export interface AgentStatus {
   lastStatus: string | null;
   repoId: number | null;
   node: string | null;
+  task?: string | null;
+  model?: string | null;
 }
 
 export interface Finding {
@@ -160,6 +184,68 @@ export interface BenchmarkModel {
   sizeBytes: number | null;
   executionBackend: string;
   tasks: BenchmarkTask[];
+}
+
+export interface BenchmarkDatasetTask {
+  task: string;
+  label: string;
+  testRows: number;
+  privateRows: number;
+  evaluationMethod: string | null;
+  source: string | null;
+}
+
+export interface BenchmarkDatasets {
+  available: boolean;
+  tasks: BenchmarkDatasetTask[];
+  totalTestRows: number;
+}
+
+export interface BenchmarkLiveTaskResult {
+  task: string;
+  n: number;
+  quality: Record<string, number | null>;
+  executionSkipped: boolean;
+  latencyS: number | null;
+  tokensPerSec: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  ttftS: number | null;
+  vramGb: number | null;
+}
+
+export interface BenchmarkLiveItem {
+  id: string;
+  task: string;
+  compiled?: boolean;
+  passed?: boolean;
+  parseOk?: boolean;
+  validSuite?: boolean;
+  rougeL?: number;
+  exactMatch?: number;
+  editSimilarity?: number;
+  latencyS?: number;
+  output?: string;
+  error?: string;
+  [key: string]: unknown;
+}
+
+/** A live benchmark run persisted as an EvaluationRun with dataset="benchmark". */
+export interface BenchmarkLiveRun {
+  id: string;
+  model: string;
+  dataset: string;
+  createdAt: string;
+  metrics: {
+    tasks?: Record<string, BenchmarkLiveTaskResult>;
+    totalItems?: number;
+    limitPerTask?: number;
+    [key: string]: unknown;
+  };
+  ablations: {
+    items?: BenchmarkLiveItem[];
+    [key: string]: unknown;
+  };
 }
 
 export interface BenchmarkSummary {

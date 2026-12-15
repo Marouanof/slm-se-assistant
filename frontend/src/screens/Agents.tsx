@@ -8,14 +8,20 @@ import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { SkeletonRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { useAgents } from "../api/queries";
-import { ApiError, apiPost, devFail, streamPost } from "../api/client";
+import { useAgentHistory, useAgents, useRepos } from "../api/queries";
+import { ApiError, apiDelete, apiPost, devFail, streamPost } from "../api/client";
 import { useActiveRepo } from "../lib/useActiveRepo";
 import { useAppStore } from "../store/useAppStore";
 
 interface Msg {
   role: "user" | "agent";
   content: string;
+  model?: string;
+}
+
+/** `slm-qwen15-sft-v3:q4_k_m` -> `qwen15-sft-v3` for compact agent chips. */
+function shortModel(model: string): string {
+  return model.replace(/^slm-/, "").replace(/:q4_k_m$/i, "");
 }
 
 const SLASH: Record<string, string> = {
@@ -74,7 +80,32 @@ export default function Agents() {
 
   const active = selectedAgent ?? agents?.[0]?.id ?? null;
   const agent = agents?.find((a) => a.id === active);
-  const messages = threads[active ?? ""] ?? [];
+
+  // Threads are keyed by agent+repo. Until the repo list has loaded the
+  // thread identity is unsettled (repoName is still ""), so history/sending
+  // waits for it — otherwise a fast first message lands in a "no-repo"
+  // thread and the conversation appears to vanish on reload.
+  const { data: repos } = useRepos();
+  const repoSettled = repos !== undefined;
+  const threadKey = active && repoSettled ? `${active}:${repoName || "no-repo"}` : "";
+  const messages = threadKey ? (threads[threadKey] ?? []) : [];
+
+  // Persisted server-side history for this thread. Seeded into local state
+  // exactly once per thread (never overwriting live messages).
+  const historyQuery = useAgentHistory(active, threadKey);
+  const seededThreads = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const data = historyQuery.data;
+    if (!threadKey || !data || seededThreads.current.has(threadKey)) return;
+    seededThreads.current.add(threadKey);
+    if (!data.messages.length) return;
+    const mapped: Msg[] = data.messages.map((m) => ({
+      role: m.role === "assistant" ? "agent" : "user",
+      content: m.content,
+      model: m.model || undefined,
+    }));
+    setThreads((prev) => (prev[threadKey]?.length ? prev : { ...prev, [threadKey]: mapped }));
+  }, [threadKey, historyQuery.data]);
 
   // Roving keyboard navigation for the agent list (↑ ↓ · ⏎).
   const [agentCursor, setAgentCursor] = useState(0);
@@ -138,21 +169,39 @@ export default function Agents() {
     });
   };
 
-  const stream = (id: string, history: Msg[], controller: AbortController) =>
+  const setLastModel = (id: string, model: string) => {
+    setThreads((prev) => {
+      const list = prev[id] ?? [];
+      const last = list[list.length - 1];
+      if (!last || last.role !== "agent") return prev;
+      const copy = [...list];
+      copy[copy.length - 1] = { ...last, model };
+      return { ...prev, [id]: copy };
+    });
+  };
+
+  const stream = (agentId: string, key: string, history: Msg[], controller: AbortController) =>
     streamPost(
-      `/api/agents/${id}/chat`,
+      `/api/agents/${agentId}/chat`,
       {
-        threadId: `${id}:${repoName || "no-repo"}`,
+        threadId: key,
         messages: history.map((m) => ({ role: m.role === "agent" ? "assistant" : "user", content: m.content })),
         repo: repoName || undefined,
         fail: devFail() ?? undefined,
       },
       (ev) => {
         if (ev === "[DONE]") return;
-        const e = ev as { delta?: string; blocked?: boolean; stopped?: boolean; threats?: unknown };
-        if (e?.delta) appendToLast(id, e.delta);
-        if (e?.blocked) appendToLast(id, `\n[blocked by input filter: ${JSON.stringify(e.threats)}]`);
-        if (e?.stopped) appendStopped(id);
+        const e = ev as {
+          delta?: string;
+          blocked?: boolean;
+          stopped?: boolean;
+          threats?: unknown;
+          model?: string;
+        };
+        if (e?.delta) appendToLast(key, e.delta);
+        if (e?.blocked) appendToLast(key, `\n[blocked by input filter: ${JSON.stringify(e.threats)}]`);
+        if (e?.stopped) appendStopped(key);
+        if (e?.model) setLastModel(key, e.model);
       },
       controller.signal,
     );
@@ -166,28 +215,29 @@ export default function Agents() {
     setStreaming(false);
     setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  }, [active, threadKey]);
 
   async function send(raw: string) {
-    if (!active || streaming) return;
+    if (!active || !threadKey || streaming) return;
     let text = raw.trim();
     if (!text) return;
     for (const [cmd, prefix] of Object.entries(SLASH)) {
       if (text.startsWith(cmd)) text = `${prefix} ${text.slice(cmd.length).trim()}`;
     }
     lastSent.current = raw.trim();
-    const history = threads[active] ?? [];
+    const key = threadKey;
+    const history = threads[key] ?? [];
     const next = [...history, { role: "user" as const, content: text }];
-    setThreads((prev) => ({ ...prev, [active]: [...next, { role: "agent", content: "" }] }));
+    setThreads((prev) => ({ ...prev, [key]: [...next, { role: "agent", content: "" }] }));
     setInput("");
     setStreaming(true);
     setError(null);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      await stream(active, next, controller);
+      await stream(active, key, next, controller);
     } catch (err) {
-      if (controller.signal.aborted) appendStopped(active);
+      if (controller.signal.aborted) appendStopped(key);
       else setError(toApiError(err));
     } finally {
       setStreaming(false);
@@ -200,7 +250,7 @@ export default function Agents() {
     abortRef.current?.abort();
     setStreaming(false);
     try {
-      await apiPost(`/api/agents/${id}/stop`, { threadId: `${id}:${repoName || "no-repo"}` });
+      await apiPost(`/api/agents/${id}/stop`, { threadId: threadKey });
     } catch {
       /* run may have just finished; the abort already closed the stream */
     }
@@ -219,7 +269,12 @@ export default function Agents() {
     setError(null);
     lastSent.current = null;
     setInput("");
-    if (active) setThreads((prev) => ({ ...prev, [active]: [] }));
+    if (active && threadKey) {
+      // Clear the persisted server-side history for this thread too, so a
+      // reload doesn't resurrect the conversation just discarded.
+      apiDelete(`/api/agents/${active}/history?threadId=${encodeURIComponent(threadKey)}`).catch(() => {});
+      setThreads((prev) => ({ ...prev, [threadKey]: [] }));
+    }
   }
 
   async function copy(text: string) {
@@ -257,8 +312,18 @@ export default function Agents() {
                     } ${agentCursor === i && active !== a.id ? "ring-2 ring-slate-300" : ""}`}
                     onClick={() => setSelectedAgent(a.id)}
                   >
-                    <Icon name="bot" size={15} className={active === a.id ? "text-white" : "text-slate-400 dark:text-slate-500"} />
-                    {a.name}
+                    <Icon name="bot" size={15} className={active === a.id ? "text-white dark:text-slate-900" : "text-slate-400 dark:text-slate-500"} />
+                    <span className="truncate">{a.name}</span>
+                    {a.model && (
+                      <span
+                        title={`${a.task ?? ""} · ${a.model}`}
+                        className={`ml-auto shrink-0 font-mono text-[10px] ${
+                          active === a.id ? "text-white/70 dark:text-slate-600" : "text-slate-400 dark:text-slate-500"
+                        }`}
+                      >
+                        {shortModel(a.model)}
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -291,14 +356,28 @@ export default function Agents() {
         </Card>
       </div>
 
-      <Card title={agent?.name ?? "Chat"} className="col-span-3 flex flex-col" icon="terminal">
-        <div className="flex h-[460px] flex-col gap-3 overflow-auto pr-1">
+      <Card
+        title={agent?.name ?? "Chat"}
+        subtitle={
+          agent?.model ? (
+            <span className="font-mono text-[11px]">
+              {agent.task} · {agent.model}
+            </span>
+          ) : undefined
+        }
+        className="col-span-3 flex h-full flex-col"
+        bodyClassName="flex min-h-0 flex-1 flex-col"
+        icon="terminal"
+      >
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
           {messages.length === 0 && (
-            <EmptyState
-              title="No messages yet"
-              hint={repoName ? `Ask the agent about ${repoName}.` : "Connect a repository to review real code."}
-              icon="bot"
-            />
+            <div className="flex flex-1 items-center justify-center">
+              <EmptyState
+                title="No messages yet"
+                hint={repoName ? `Ask the agent about ${repoName}.` : "Connect a repository to review real code."}
+                icon="bot"
+              />
+            </div>
           )}
           {messages.map((m, i) =>
             m.role === "user" ? (
@@ -320,6 +399,9 @@ export default function Agents() {
                       Copy
                     </Button>
                   </div>
+                )}
+                {m.model && (
+                  <p className="mt-1.5 font-mono text-[10px] text-slate-400 dark:text-slate-500">{m.model}</p>
                 )}
               </div>
             ),
@@ -347,7 +429,7 @@ export default function Agents() {
               className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-slate-900 disabled:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500 dark:disabled:bg-slate-800 dark:focus:border-slate-100"
               placeholder="Message the agent… (/review, /fix, /test)"
               value={input}
-              disabled={streaming}
+              disabled={streaming || !repoSettled}
               onChange={(e) => setInput(e.target.value)}
             />
           </div>

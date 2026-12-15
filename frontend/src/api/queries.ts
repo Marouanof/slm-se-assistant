@@ -4,6 +4,7 @@ import type {
   Agent,
   AgentStatus,
   BenchmarkSummary,
+  BenchmarkDatasets,
   Approval,
   AuditEntry,
   CiRun,
@@ -19,12 +20,14 @@ import type {
   QualityAdapter,
   QualitySummary,
   Repo,
+  RepoBranch,
   Safeguards,
   SecurityCounts,
   SecurityFinding,
   TestCase,
   TreeNode,
   AuthUser,
+  ChatHistory,
   GithubStatus,
   SystemStatus,
 } from "./types";
@@ -50,6 +53,13 @@ export const useMetrics = () =>
 export const useRepos = () =>
   useQuery({ queryKey: ["repos"], queryFn: () => apiGet<Repo[]>("/api/repos") });
 
+export const useRepoBranches = (repoId?: number) =>
+  useQuery({
+    queryKey: ["branches", repoId],
+    queryFn: () => apiGet<RepoBranch[]>(`/api/repos/${repoId}/branches`),
+    enabled: repoId != null,
+  });
+
 export const usePulls = (repoId?: number, limit = 5) =>
   useQuery({
     queryKey: ["pulls", repoId, limit],
@@ -59,6 +69,15 @@ export const usePulls = (repoId?: number, limit = 5) =>
 
 export const useAgents = () =>
   useQuery({ queryKey: ["agents"], queryFn: () => apiGet<Agent[]>("/api/agents") });
+
+export const useAgentHistory = (agentId: string | null, threadId: string) =>
+  useQuery({
+    queryKey: ["agent-history", agentId, threadId],
+    queryFn: () =>
+      apiGet<ChatHistory>(`/api/agents/${agentId}/history?threadId=${enc(threadId)}`),
+    enabled: !!agentId && !!threadId,
+    staleTime: 0,
+  });
 
 export const useAgentStatus = () =>
   useQuery({
@@ -83,6 +102,14 @@ export const useGpu = () =>
 
 export const useEvalRuns = () =>
   useQuery({ queryKey: ["eval-runs"], queryFn: () => apiGet<{ runs: EvalRun[] }>("/api/evaluation/runs") });
+
+/** Inventory of the local benchmark datasets (6 tasks, test + private rows). */
+export const useBenchmarkDatasets = () =>
+  useQuery({
+    queryKey: ["benchmark-datasets"],
+    queryFn: () => apiGet<BenchmarkDatasets>("/api/evaluation/benchmark/datasets"),
+    retry: false,
+  });
 
 /** Offline Kaggle benchmark aggregates (static study results, not a live run). */
 export const useBenchmark = () =>

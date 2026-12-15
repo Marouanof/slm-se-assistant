@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiPost, errorMessage } from "../api/client";
-import { useConnectRepo, useGithubStatus, useMe, useSystemStatus } from "../api/queries";
+import { useConnectRepo, useGithubStatus, useMe } from "../api/queries";
 import type { GithubStatus } from "../api/types";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
@@ -337,43 +337,6 @@ function AppearanceCard() {
   );
 }
 
-function SystemCard() {
-  const { data, isLoading } = useSystemStatus();
-  return (
-    <Card title="System" subtitle="Live inference gateway and integration status" icon="gauge">
-      {isLoading || !data ? (
-        <SkeletonRows rows={3} />
-      ) : (
-        <>
-          <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
-            <MetaRow
-              label="Inference gateway"
-              value={
-                <span className="inline-flex items-center gap-2">
-                  <span className={`h-2 w-2 rounded-full ${data.inference.reachable ? "bg-success" : "bg-danger"}`} />
-                  {data.inference.reachable ? "Reachable" : "Unreachable"}
-                </span>
-              }
-            />
-            <MetaRow label="Default model" value={<span className="font-mono text-xs">{data.inference.defaultModel}</span>} />
-            <MetaRow
-              label="GitHub"
-              value={data.github.connected ? `Connected (${data.github.source})` : "Not connected"}
-            />
-          </div>
-          {data.inference.models.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {data.inference.models.map((m) => (
-                <Pill key={m} label={m} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    </Card>
-  );
-}
-
 export default function Settings() {
   const token = useToken();
   useMe(!!token); // refreshes the stored profile via App-level session handling
@@ -382,7 +345,6 @@ export default function Settings() {
       <AccountCard />
       <GithubCard />
       <AppearanceCard />
-      <SystemCard />
     </div>
   );
 }

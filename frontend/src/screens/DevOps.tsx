@@ -180,6 +180,20 @@ export default function DevOps() {
                   </span>
                 </div>
                 <div className="mt-1 font-mono text-slate-500 dark:text-slate-400">{e.version || "—"}</div>
+                {e.url ? (
+                  <a
+                    href={e.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1.5 inline-flex max-w-full items-center gap-1 font-medium text-brand-700 hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200"
+                    title={`Open deployed ${e.name} app`}
+                  >
+                    <Icon name="arrow-up-right" size={12} className="shrink-0" />
+                    <span className="break-all">{e.url}</span>
+                  </a>
+                ) : (
+                  <div className="mt-1.5 text-slate-400 dark:text-slate-500">No deployed URL configured</div>
+                )}
                 <div className="mt-2 flex gap-2">
                   <Button size="xs" variant="secondary" disabled={!repo} onClick={() => rollback(e.name)}>
                     Rollback

@@ -19,6 +19,7 @@ import {
   usePullDiff,
   usePulls,
   useQualitySummary,
+  useRepoBranches,
   useRepoTree,
 } from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
@@ -39,12 +40,14 @@ interface ReviewTarget {
   repo: string;
   pr: number | null;
   file: string | null;
+  ref: string | null;
 }
 
 function buildReviewPath(target: ReviewTarget, fail: string | null): string {
   const params = new URLSearchParams({ repo: target.repo, r: String(target.token) });
   if (target.pr != null) params.set("pr", String(target.pr));
   if (target.file) params.set("file", target.file);
+  if (target.ref) params.set("ref", target.ref);
   if (fail) params.set("fail", fail);
   return sseUrl(`/api/analyze/stream?${params.toString()}`);
 }
@@ -146,7 +149,22 @@ export default function CodeAnalysis() {
   const initialPr = state?.pr != null ? (typeof state.pr === "number" ? state.pr : parsePr(state.pr)) : undefined;
   const [selectedPr, setSelectedPr] = useState<number | null>(initialPr ?? null);
 
-  const { data: tree, error: treeError } = useRepoTree(repoId, repo?.defaultBranch);
+  // Branch (git ref) selected in the UI. "" means "the repo default branch".
+  // Tree, file content, static scan, AI review and write-mode base branch all
+  // follow this selection; before this existed everything silently used the
+  // default branch, so a scan right after a write-mode Save (which commits to
+  // a devslm/edit/<file> branch) never saw the saved content.
+  const [selectedBranch, setSelectedBranch] = useState("");
+  const effectiveBranch = selectedBranch || repo?.defaultBranch || "";
+  const { data: branches } = useRepoBranches(repoId);
+  const branchOptions =
+    branches && branches.length
+      ? branches
+      : repo?.defaultBranch
+        ? [{ name: repo.defaultBranch, sha: "", protected: false, default: true }]
+        : [];
+
+  const { data: tree, error: treeError } = useRepoTree(repoId, effectiveBranch || undefined);
   const { data: pulls, error: pullsError } = usePulls(repoId, 20);
   const { data: diff } = usePullDiff(repoId, selectedPr);
 
@@ -181,6 +199,7 @@ export default function CodeAnalysis() {
     if (repoId == null) return;
     if (prevRepoId.current != null && prevRepoId.current !== repoId) {
       setSelectedPr(null);
+      setSelectedBranch("");
       setSelectedFile(null);
       setActiveReview(null);
       setAnalysisToken(0);
@@ -225,9 +244,10 @@ export default function CodeAnalysis() {
 
   const [analysisToken, setAnalysisToken] = useState(0);
   const analysisQuery = useQuery({
-    queryKey: ["analysis", repoFullName, targetPath, analysisToken],
+    queryKey: ["analysis", repoFullName, targetPath, effectiveBranch, analysisToken],
     queryFn: async (): Promise<AnalysisBundle> => {
       const qs = new URLSearchParams({ repo: repoFullName, path: targetPath ?? "" });
+      if (effectiveBranch) qs.set("ref", effectiveBranch);
       await apiGet(`/api/quality/scan?${qs.toString()}`);
       const summary = await apiGet<QualitySummary>(`/api/quality/summary?${qs.toString()}`);
       const adapters = await apiGet<QualityAdapter[]>(`/api/quality/adapters?${qs.toString()}`);
@@ -238,7 +258,7 @@ export default function CodeAnalysis() {
     retry: false,
   });
 
-  const persisted = useQualitySummary(repoFullName, targetPath);
+  const persisted = useQualitySummary(repoFullName, targetPath, effectiveBranch || undefined);
   const quality = analysisQuery.data?.summary ?? persisted.data;
   const adapters = analysisQuery.data?.adapters ?? [];
 
@@ -274,6 +294,7 @@ export default function CodeAnalysis() {
       repo: repoFullName,
       pr: selectedPr,
       file: selectedPr ? null : selectedFile,
+      ref: selectedPr ? null : effectiveBranch || null,
     });
   };
 
@@ -302,7 +323,7 @@ export default function CodeAnalysis() {
     }
   };
 
-  const fileContent = useFileContent(repoId, selectedFile, repo?.defaultBranch);
+  const fileContent = useFileContent(repoId, selectedFile, effectiveBranch || undefined);
   const diffEntry = selectedFile ? diffFiles.find((f) => f.path === selectedFile) : undefined;
 
   // --- Write mode -----------------------------------------------------------
@@ -314,10 +335,10 @@ export default function CodeAnalysis() {
   const [draftPath, setDraftPath] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pendingFile, setPendingFile] = useState<string | null>(null);
-  const [savedOverride, setSavedOverride] = useState<{ path: string; content: string } | null>(null);
+  const [savedOverride, setSavedOverride] = useState<{ path: string; content: string; branch: string } | null>(null);
 
   const originalContent =
-    savedOverride && savedOverride.path === selectedFile
+    savedOverride && savedOverride.path === selectedFile && savedOverride.branch === effectiveBranch
       ? savedOverride.content
       : fileContent.data?.content ?? "";
   const isDirty =
@@ -360,9 +381,18 @@ export default function CodeAnalysis() {
       const encPath = selectedFile.split("/").map(encodeURIComponent).join("/");
       const res = await apiPut<{ branch: string; sha: string; url?: string }>(
         `/api/repos/${repoId}/files/${encPath}`,
-        { content: draft },
+        // Create the edit branch from the branch currently selected in the UI.
+        { content: draft, base_branch: effectiveBranch || undefined },
       );
-      setSavedOverride({ path: selectedFile, content: draft });
+      setSavedOverride({ path: selectedFile, content: draft, branch: res.branch });
+      void qc.invalidateQueries({ queryKey: ["branches", repoId] });
+      // Follow the save onto the edit branch so tree/editor/scan immediately
+      // reflect what was just written (previously they kept reading the
+      // default branch, hiding write-mode edits from the scan).
+      if (res.branch !== effectiveBranch) {
+        setSelectedBranch(res.branch);
+        setAnalysisToken(0);
+      }
       toast(`Saved to ${res.branch} (${res.sha})`, "success");
       qc.invalidateQueries({ queryKey: ["metrics"] });
       return true;
@@ -440,6 +470,33 @@ export default function CodeAnalysis() {
           icon="code"
           actions={
             <div className="flex items-center gap-2">
+              <Select
+                className="w-44"
+                value={effectiveBranch}
+                onChange={(e) => {
+                  setSelectedBranch(e.target.value);
+                  setDraft(null);
+                  setDraftPath(null);
+                  setActiveReview(null);
+                  setAnalysisToken(0);
+                }}
+                disabled={selectedPr != null || isDirty || !branchOptions.length}
+                title={
+                  selectedPr != null
+                    ? "Branch applies in file mode — clear the PR selection to switch branches"
+                    : isDirty
+                      ? "Save or discard your edits before switching branch"
+                      : "Branch to browse, scan and review (write-mode saves branch from this)"
+                }
+              >
+                {!branchOptions.length && <option value="">default branch</option>}
+                {branchOptions.map((b) => (
+                  <option key={b.name} value={b.name}>
+                    {b.name}
+                    {b.default ? " (default)" : ""}
+                  </option>
+                ))}
+              </Select>
               <Select
                 className="w-40"
                 value={selectedPr ?? ""}
@@ -547,7 +604,7 @@ export default function CodeAnalysis() {
               : analysisQuery.isError
                 ? "Analysis failed"
                 : analysisToken > 0
-                  ? `Analyzed · ${targetPath ?? ""}`
+                  ? `Analyzed · ${targetPath ?? ""}${effectiveBranch ? ` @ ${effectiveBranch}` : ""}`
                   : "Not analyzed yet"}
           </span>
         </div>
@@ -576,7 +633,11 @@ export default function CodeAnalysis() {
 
         <Card
           title="Static analysis"
-          subtitle={targetPath ?? "select a file"}
+          subtitle={
+            targetPath
+              ? `${targetPath}${effectiveBranch && !selectedPr ? ` @ ${effectiveBranch}` : ""}`
+              : "select a file"
+          }
           icon="shield"
           actions={
             <Button size="xs" variant="secondary" uppercase disabled={analyzeDisabled} onClick={() => setAnalysisToken((t) => t + 1)}>
