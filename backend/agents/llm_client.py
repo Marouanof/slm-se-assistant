@@ -67,14 +67,30 @@ async def stream_chat(
     temperature: float = 0.2,
     max_tokens: int = 2048,
     fail: str | None = None,
+    task: str | None = None,
 ) -> AsyncIterator[tuple[str, Any]]:
-    """Yield ("token", str) chunks then one ("usage", dict)."""
+    """Yield ("token", str) chunks then one ("usage", dict).
+
+    When ``task`` is given, task→model routing applies: the routed tag is
+    sent as ``model`` and the ``X-DevSLM-Task`` header lets the gateway apply
+    its authoritative routing table regardless of the requested model.
+    """
+    headers: dict[str, str] = {}
+    if task:
+        from agents.routing import model_for_task
+
+        routed = model_for_task(task)
+        if routed:
+            model = routed
+        headers["X-DevSLM-Task"] = task
     url = f"{settings.llm_base_url}/v1/chat/completions"
     if fail:
         url = f"{url}?fail={fail}"
     timeout = httpx.Timeout(connect=5.0, read=None, write=30.0, pool=5.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", url, json=_payload(messages, model, temperature, max_tokens)) as resp:
+        async with client.stream(
+            "POST", url, json=_payload(messages, model, temperature, max_tokens), headers=headers or None
+        ) as resp:
             if resp.status_code >= 400:
                 raise _error_from(resp.status_code, await resp.aread())
             async for line in resp.aiter_lines():
@@ -99,11 +115,12 @@ async def complete(
     temperature: float = 0.2,
     max_tokens: int = 2048,
     fail: str | None = None,
+    task: str | None = None,
 ) -> dict:
     """Collect a streamed completion into {text, usage}."""
     text_parts: list[str] = []
     usage: dict = {}
-    async for kind, value in stream_chat(messages, model, temperature, max_tokens, fail):
+    async for kind, value in stream_chat(messages, model, temperature, max_tokens, fail, task=task):
         if kind == "token":
             text_parts.append(value)
         elif kind == "usage":

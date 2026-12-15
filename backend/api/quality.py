@@ -47,6 +47,15 @@ class PythonStaticAdapter:
 
     def run(self, path: str, content: str) -> dict:
         issues: list[dict] = []
+        if not path.lower().endswith(".py"):
+            # ast.parse() on HTML/JS/etc. would report a bogus syntax-error;
+            # this adapter only applies to Python files.
+            return {
+                "tool": self.tool,
+                "available": True,
+                "issues": [],
+                "note": "Not a Python file — python-static checks apply to .py files only",
+            }
         try:
             tree = ast.parse(content)
         except SyntaxError as exc:
@@ -245,6 +254,9 @@ async def summary(
 ):
     if not repo:
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_REQUIRED"}})
+    # `branch` is accepted as an alias for `ref` (the Code Analysis UI calls
+    # the selected ref a branch).
+    ref = ref or (branch or None)
     from api.tests import get_coverage
 
     # Tiles are per-file when a path is given (the Code Analysis screen always
@@ -267,7 +279,7 @@ async def summary(
             complexity = None
     return {
         "repo": repo,
-        "branch": branch,
+        "branch": ref or branch,
         "complexity": complexity,
         "maintainability": _maintainability(weighted),
         "coverage": coverage,
@@ -283,10 +295,12 @@ async def scan(
     repo: str = "",
     path: str = "",
     ref: str | None = None,
+    branch: str | None = None,
     session: Session = Depends(get_session),
 ):
     if not repo or not path:
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_AND_PATH_REQUIRED"}})
+    ref = ref or branch
     canonical = repo_identity(session, repo)
     results = await _run_adapters(canonical, path, ref)
     for result in results:
@@ -296,6 +310,7 @@ async def scan(
         "status": "completed",
         "repo": canonical,
         "path": path,
+        "ref": ref or "",
         "adapters": [
             {"tool": r["tool"], "available": r.get("available", False), "issues": r.get("issues", []),
              "note": r.get("note")}
@@ -309,7 +324,8 @@ async def adapters(
     repo: str = "",
     path: str = "",
     ref: str | None = None,
+    branch: str | None = None,
 ):
     if not repo or not path:
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_AND_PATH_REQUIRED"}})
-    return await _run_adapters(repo, path, ref)
+    return await _run_adapters(repo, path, ref or branch)

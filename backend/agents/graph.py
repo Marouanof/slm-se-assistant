@@ -14,6 +14,7 @@ from langgraph.graph import END, START, StateGraph
 
 from agents import code_review, debug, devops, docs, test_gen
 from agents.llm_client import complete
+from agents.routing import NODE_TASKS, model_for_agent, task_for_agent
 
 # --------------------------------------------------------------------------------------
 # Agent registry (6 specialist agents surfaced in the UI)
@@ -43,7 +44,11 @@ AGENTS_BY_ID = {a["id"]: a for a in AGENTS}
 
 
 def agent_public(agent: dict) -> dict:
-    """Shape for the list endpoint: no raw system prompt, just a hash."""
+    """Shape for the list endpoint: no raw system prompt, just a hash.
+
+    ``task``/``model`` report the routed model for this agent
+    (agents/routing.py, applied at the gateway via X-DevSLM-Task).
+    """
     return {
         "id": agent["id"],
         "name": agent["name"],
@@ -51,6 +56,8 @@ def agent_public(agent: dict) -> dict:
         "status": "idle",
         "tools": agent["tools"],
         "systemPromptHash": _hash(agent["system_prompt"]),
+        "task": task_for_agent(agent["id"]),
+        "model": model_for_agent(agent["id"]),
     }
 
 
@@ -95,6 +102,7 @@ def _make_node(name: str):
         result = await complete(
             [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             temperature=0.2,
+            task=NODE_TASKS.get(name),
         )
         log = list(state.get("log", []))
         log.append(f"{name}: {result['text'][:160]}")

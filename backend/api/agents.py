@@ -22,9 +22,10 @@ from sse_starlette.sse import EventSourceResponse
 from agents import graph as agent_graph
 from agents.graph import AGENTS, AGENTS_BY_ID
 from agents.llm_client import LLMError, stream_chat
+from agents.routing import model_for_agent, task_for_agent
 from api.common import github_error, repo_row
 from config import settings
-from db.models import AgentRun
+from db.models import AgentRun, ChatMessage
 from db.session import engine, get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
@@ -91,6 +92,16 @@ def _record_run(
         session.commit()
         session.refresh(row)
         return int(row.id)
+
+
+def _persist_message(agent_id: str, thread_id: str, role: str, content: str, model: str = "") -> None:
+    if not content:
+        return
+    with Session(engine) as session:
+        session.add(
+            ChatMessage(agent_id=agent_id, thread_id=thread_id, role=role, content=content, model=model)
+        )
+        session.commit()
 
 
 def _finish_run(run_id: int, status: str, node: str = "done") -> None:
@@ -181,6 +192,8 @@ def status(session: Session = Depends(get_session)):
                 "lastStatus": run.status if run else None,
                 "repoId": run.repo_id if run else None,
                 "node": run.node if run else None,
+                "task": task_for_agent(agent["id"]),
+                "model": model_for_agent(agent["id"]),
             }
         )
     return out
@@ -229,6 +242,55 @@ async def workflow_run(body: WorkflowBody, request: Request):
     return EventSourceResponse(gen())
 
 
+@router.get("/{agent_id}/history")
+def agent_history(
+    agent_id: str,
+    threadId: str = "default",
+    session: Session = Depends(get_session),
+):
+    """Persisted chat history for one agent thread, oldest first."""
+    if agent_id not in AGENTS_BY_ID:
+        raise HTTPException(status_code=404, detail={"error": {"code": "AGENT_NOT_FOUND"}})
+    rows = session.exec(
+        select(ChatMessage)
+        .where(ChatMessage.agent_id == agent_id, ChatMessage.thread_id == threadId)
+        .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+    ).all()
+    return {
+        "agentId": agent_id,
+        "threadId": threadId,
+        "messages": [
+            {
+                "role": m.role,
+                "content": m.content,
+                "model": m.model,
+                "createdAt": m.created_at.isoformat(),
+            }
+            for m in rows
+        ],
+    }
+
+
+@router.delete("/{agent_id}/history")
+def agent_history_clear(
+    agent_id: str,
+    threadId: str = "default",
+    session: Session = Depends(get_session),
+):
+    """Delete one agent thread's persisted history (the UI's New button)."""
+    if agent_id not in AGENTS_BY_ID:
+        raise HTTPException(status_code=404, detail={"error": {"code": "AGENT_NOT_FOUND"}})
+    rows = session.exec(
+        select(ChatMessage).where(
+            ChatMessage.agent_id == agent_id, ChatMessage.thread_id == threadId
+        )
+    ).all()
+    for row in rows:
+        session.delete(row)
+    session.commit()
+    return {"agentId": agent_id, "threadId": threadId, "cleared": len(rows)}
+
+
 @router.get("/{agent_id}/tools")
 def agent_tools(agent_id: str):
     if agent_id not in AGENTS_BY_ID:
@@ -266,6 +328,11 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
     user_text = body.messages[-1].content if body.messages else ""
     threats = input_filter.scan(user_text) if get_flag("input_validation") else []
 
+    # Task routing wins over any client-sent model: the gateway resolves the
+    # X-DevSLM-Task header to this same tag (agents/routing.py).
+    task = task_for_agent(agent_id)
+    routed_model = model_for_agent(agent_id) or body.model
+
     repo = body.repo or ""
     repo_id = None
     context = ""
@@ -279,7 +346,10 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
 
     async def gen():
         nonlocal context
+        out_parts: list[str] = []
         try:
+            if user_text:
+                _persist_message(agent_id, body.threadId, "user", user_text)
             if threats:
                 audit.log("input_blocked", agent_id, "chat", threats)
                 first = threats[0]
@@ -292,6 +362,13 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
                     agent_id=agent_id,
                 )
                 _finish_run(run_id, "done", node="blocked")
+                _persist_message(
+                    agent_id,
+                    body.threadId,
+                    "assistant",
+                    f"[blocked by input filter: {json.dumps(threats)}]",
+                    routed_model,
+                )
                 yield {"data": json.dumps({"blocked": True, "threats": threats})}
                 yield {"data": "[DONE]"}
                 return
@@ -319,10 +396,9 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
             messages += [{"role": m.role, "content": m.content} for m in body.messages]
 
             raw_parts: list[str] = []
-            out_parts: list[str] = []
             usage: dict = {}
             stopped = False
-            upstream = stream_chat(messages, model=body.model, fail=body.fail)
+            upstream = stream_chat(messages, model=routed_model, task=task, fail=body.fail)
             iterator = upstream.__aiter__()
             token_task: asyncio.Task | None = None
             stop_task: asyncio.Task | None = None
@@ -367,6 +443,14 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
 
             if stopped:
                 _finish_run(run_id, "stopped", node="stopped")
+                partial = "".join(out_parts)
+                _persist_message(
+                    agent_id,
+                    body.threadId,
+                    "assistant",
+                    f"{partial}\n[stopped]" if partial else "[stopped]",
+                    routed_model,
+                )
                 yield {"data": json.dumps({"stopped": True})}
                 yield {"data": "[DONE]"}
                 return
@@ -387,14 +471,25 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
                     )
             if get_flag("audit_logging"):
                 audit.log("chat", agent_id, "chat", {"thread": body.threadId, "repo": repo})
-            tracing.record(body.model, body.threadId, user_text, completion, usage)
+            tracing.record(routed_model, body.threadId, user_text, completion, usage)
+            _persist_message(agent_id, body.threadId, "assistant", completion, routed_model)
             _finish_run(run_id, "done", node="done")
-            yield {"data": json.dumps({"usage": usage, "repo": repo})}
+            yield {"data": json.dumps({"usage": usage, "repo": repo, "model": routed_model, "task": task})}
             yield {"data": "[DONE]"}
         except asyncio.CancelledError:
             # Client went away (tab closed, navigated, pressed Stop->abort):
-            # record the terminal state instead of stranding the run "running".
+            # record the terminal state instead of stranding the run "running",
+            # and keep any partial reply in history.
             _finish_run(run_id, "stopped", node="cancelled")
+            partial = "".join(out_parts)
+            if partial:
+                _persist_message(
+                    agent_id,
+                    body.threadId,
+                    "assistant",
+                    f"{partial}\n[stopped]",
+                    routed_model,
+                )
             raise
         except LLMError as exc:
             audit.log("llm_error", agent_id, "chat", {"code": exc.code})

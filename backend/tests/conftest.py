@@ -49,10 +49,22 @@ FAKE_DIFF = (
 )
 
 
-def _tree() -> dict:
+# Branch-aware in-memory GitHub stub: each branch has its own file map seeded
+# from FAKE_FILES ("main"), so write-mode commits on an edit branch do not leak
+# onto other branches — mirroring real GitHub ref semantics.
+BRANCH_FILES: dict[str, dict[str, str]] = {"main": dict(FAKE_FILES)}
+FAKE_BRANCHES: list[str] = ["main"]
+
+
+def _files_for(ref: str | None) -> dict[str, str]:
+    return BRANCH_FILES.get(ref or "main", {})
+
+
+def _tree(files: dict[str, str] | None = None) -> dict:
+    files = FAKE_FILES if files is None else files
     root = {"name": "demo", "type": "dir", "children": []}
     dirs = {"": root}
-    for path in FAKE_FILES:
+    for path in files:
         parts = path.split("/")
         parent = root
         prefix = ""
@@ -83,11 +95,18 @@ async def _get_repo(repo: str):
 
 
 async def _get_tree(repo: str, ref: str = "main", name: str = ""):
-    return _tree()
+    return _tree(_files_for(ref))
 
 
 async def _get_file(repo: str, path: str, ref: str | None = None):
-    return FAKE_FILES.get(path)
+    return _files_for(ref).get(path)
+
+
+async def _list_branches(repo: str):
+    return [
+        {"name": name, "sha": f"sha-{i}", "protected": name == "main"}
+        for i, name in enumerate(FAKE_BRANCHES)
+    ]
 
 
 async def _list_pulls(repo: str, limit: int = 10, state: str = "all"):
@@ -143,7 +162,15 @@ async def _create_pr_comment(repo: str, pr: int, body: str, path=None, line=None
 
 
 async def _commit_file(repo, path, content, branch, message, base_branch=None):
+    if branch not in BRANCH_FILES:
+        BRANCH_FILES[branch] = dict(_files_for(base_branch or "main"))
+        FAKE_BRANCHES.append(branch)
+    BRANCH_FILES[branch][path] = content
+    _commit_file.last_base_branch = base_branch
     return {"sha": "abc123456789", "branch": branch, "path": path, "url": "https://example.test/commit"}
+
+
+_commit_file.last_base_branch = None
 
 
 async def _create_deployment(repo, ref, environment, description="DevSLM promotion"):
@@ -162,6 +189,7 @@ def fake_github(monkeypatch):
     for name, fn in {
         "list_repos": _list_repos,
         "get_repo": _get_repo,
+        "list_branches": _list_branches,
         "get_tree": _get_tree,
         "get_file": _get_file,
         "list_pulls": _list_pulls,

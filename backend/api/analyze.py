@@ -192,7 +192,7 @@ async def _load_context(body: ReviewContext) -> tuple[str, set[str], str]:
                 detail={"error": {"code": "FILE_NOT_FOUND", "message": body.file}},
             )
         return (
-            f"Repository: {body.repo}\nFile: {body.file}\n\nFile content:\n"
+            f"Repository: {body.repo}\nFile: {body.file}\nRef: {body.ref or '(default branch)'}\n\nFile content:\n"
             f"{content[:MAX_CONTEXT_CHARS]}",
             {body.file},
             body.file,

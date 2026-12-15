@@ -72,6 +72,7 @@ services:
       SANDBOX_IMAGE: devslm-sandbox:latest
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - '${BENCHMARK_DATA_DIR:-/home/ibrahim/Desktop/models/archive(1)/slm-benchmark-private/data/datasets}:/benchmark-data:ro'
     ports:
       - "8000:8000"
     depends_on:

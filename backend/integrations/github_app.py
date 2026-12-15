@@ -162,6 +162,27 @@ async def get_repo(repo: str) -> dict:
         return resp.json()
 
 
+async def list_branches(repo: str) -> list[dict]:
+    """Branch names for the branch selector, normalised to {name, sha, protected}."""
+    async with _client() as client:
+        resp = await client.get(
+            f"{GITHUB_API}/repos/{repo}/branches",
+            headers=_headers(),
+            params={"per_page": 100},
+        )
+        resp.raise_for_status()
+        items = resp.json()
+    return [
+        {
+            "name": item.get("name", ""),
+            "sha": (item.get("commit") or {}).get("sha", "")[:12],
+            "protected": bool(item.get("protected")),
+        }
+        for item in items
+        if item.get("name")
+    ]
+
+
 async def list_pulls(repo: str, limit: int = 10, state: str = "all") -> list[dict]:
     async with _client() as client:
         resp = await client.get(

@@ -110,6 +110,31 @@ async def list_repos(session: Session = Depends(get_session)):
     return [_repo_payload(r, private) for r, private in await _sync_live_repos(session)]
 
 
+@router.get("/{repo_id}/branches")
+async def branches(repo_id: int, session: Session = Depends(get_session)):
+    """Live branch list for the Code Analysis branch selector."""
+    repo = session.get(Repository, repo_id)
+    if repo is None:
+        raise HTTPException(status_code=404, detail={"error": {"code": "REPO_NOT_FOUND"}})
+    try:
+        live = await github_app.list_branches(f"{repo.owner}/{repo.name}")
+    except github_app.GitHubNotConfigured as exc:
+        raise _unavailable(exc) from exc
+    except httpx.HTTPStatusError as exc:
+        raise _github_error(exc) from exc
+    default = repo.default_branch or "main"
+    out = [
+        {**b, "default": b["name"] == default}
+        for b in live
+        if b.get("name")
+    ]
+    # The default branch must always be selectable, even if the live list
+    # somehow omits it.
+    if not any(b["name"] == default for b in out):
+        out.insert(0, {"name": default, "sha": "", "protected": False, "default": True})
+    return out
+
+
 @router.post("/connect")
 async def connect(session: Session = Depends(get_session)):
     """Import the authenticated user's repositories from GitHub (no seeding)."""
@@ -161,6 +186,10 @@ async def file_content(
 class WriteFileBody(BaseModel):
     content: str
     branch: str | None = None
+    # Branch the edit branch is created from when it does not exist yet.
+    # The Code Analysis screen sends the branch currently selected in the UI,
+    # so edits made while viewing a non-default branch build on that branch.
+    base_branch: str | None = None
     message: str | None = None
 
 
@@ -177,8 +206,9 @@ async def write_file(
     """Write mode: commit edited file content to a DevSLM edit branch.
 
     Nothing is pushed to the default branch directly; the change lands on
-    ``devslm/edit/<path-slug>`` (created from the default branch if needed),
-    mirroring how generated tests are committed.
+    ``devslm/edit/<path-slug>`` (created from ``base_branch`` — the branch
+    selected in Code Analysis, defaulting to the repo default branch — if
+    needed), mirroring how generated tests are committed.
     """
     repo = session.get(Repository, repo_id)
     if repo is None:
@@ -199,7 +229,7 @@ async def write_file(
             body.content,
             branch,
             message,
-            base_branch=repo.default_branch or None,
+            base_branch=body.base_branch or repo.default_branch or None,
         )
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc

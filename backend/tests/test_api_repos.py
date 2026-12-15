@@ -21,6 +21,18 @@ def test_connect_repo_syncs_live(client):
     assert body["repos"] == 1
 
 
+def test_list_branches_marks_default(client, repo):
+    branches = client.get(f"/api/repos/{repo['id']}/branches").json()
+    assert branches
+    main = [b for b in branches if b["name"] == "main"]
+    assert main and main[0]["default"] is True
+    assert all("sha" in b and "protected" in b for b in branches)
+
+
+def test_list_branches_missing_repo_404(client):
+    assert client.get("/api/repos/999999/branches").status_code == 404
+
+
 def test_tree_for_repo(client, repo):
     tree = client.get(f"/api/repos/{repo['id']}/tree").json()
     assert tree["name"]

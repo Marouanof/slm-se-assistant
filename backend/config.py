@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     # Sandbox
     sandbox_image: str = "devslm-sandbox:latest"
 
+    # Benchmark datasets (slm-benchmark-private package: test/ inputs +
+    # private/test/ references). Empty -> fall back to /benchmark-data
+    # (compose mount) and then the default host archive path.
+    benchmark_data_dir: str = ""
+
     @property
     def github_configured(self) -> bool:
         return bool(self.github_token)

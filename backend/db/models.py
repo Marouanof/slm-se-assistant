@@ -110,6 +110,18 @@ class Approval(SQLModel, table=True):
     resolved_at: Optional[datetime] = None
 
 
+class ChatMessage(SQLModel, table=True):
+    """One persisted agent-chat message (history per agent + thread)."""
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    agent_id: str = Field(index=True)
+    thread_id: str = Field(index=True)
+    role: str  # "user" | "assistant"
+    content: str
+    model: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class Setting(SQLModel, table=True):
     key: str = Field(primary_key=True)
     value: str

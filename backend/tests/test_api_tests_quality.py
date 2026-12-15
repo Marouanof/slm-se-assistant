@@ -225,3 +225,84 @@ def test_write_file_commits_to_edit_branch(client, repo):
 def test_write_file_unknown_repo_404(client):
     resp = client.put("/api/repos/9999/files/src/app.py", json={"content": "x\n"})
     assert resp.status_code == 404
+
+
+def test_write_file_honours_base_branch(client, repo):
+    """Write mode sent with base_branch records it and seeds the edit branch."""
+    from conftest import _commit_file  # pytest loads conftest as a top-level module
+
+    resp = client.put(
+        f"/api/repos/{repo['id']}/files/src/broken.py",
+        json={"content": "def broken(:\n    pass\n", "base_branch": "main"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["branch"] == "devslm/edit/src-broken.py"
+    assert _commit_file.last_base_branch == "main"
+
+
+# --- write mode -> static scan: syntax error on the edit branch ----------------
+
+
+def _python_static_issues(scan_json):
+    for adapter in scan_json["adapters"]:
+        if adapter["tool"] == "python-static":
+            return adapter["issues"]
+    return []
+
+
+def test_scan_at_ref_catches_syntax_error_written_via_write_mode(client, repo):
+    """End-to-end of the reported flow: Save (write mode) with a syntax error,
+    then Run scan *at that branch* — static analysis must flag syntax-error.
+    Scanning the default branch must not (the error only exists on the edit
+    branch), which is why the UI now passes the selected branch as ref."""
+    broken = "def add(a, b):\n    return a + b\n\ndef broken(:\n    pass\n"
+    saved = client.put(
+        f"/api/repos/{repo['id']}/files/src/broken.py",
+        json={"content": broken, "base_branch": "main"},
+    ).json()
+    edit_branch = saved["branch"]
+    assert edit_branch == "devslm/edit/src-broken.py"
+
+    # The branch is now listable and the file at that ref has the syntax error.
+    names = [b["name"] for b in client.get(f"/api/repos/{repo['id']}/branches").json()]
+    assert edit_branch in names
+    fetched = client.get(f"/api/repos/{repo['id']}/files/src/broken.py?ref={edit_branch}").json()
+    assert "def broken(:" in fetched["content"]
+
+    scanned = client.get(
+        f"/api/quality/scan?repo={repo['fullName']}&path=src/broken.py&ref={edit_branch}"
+    ).json()
+    assert scanned["ref"] == edit_branch
+    issues = _python_static_issues(scanned)
+    assert any(i["rule"] == "syntax-error" and i["severity"] == "critical" for i in issues), issues
+
+    # Summary at that ref: complexity is unmeasurable (file does not parse).
+    summary = client.get(
+        f"/api/quality/summary?repo={repo['fullName']}&path=src/broken.py&branch={edit_branch}"
+    ).json()
+    assert summary["branch"] == edit_branch
+    assert summary["complexity"] is None
+
+
+def test_scan_without_ref_does_not_see_edit_branch(client, repo):
+    """Regression guard for the original bug: with no ref the scan reads the
+    default branch, where the file (and its syntax error) was never committed
+    — so it 404s instead of reporting the error."""
+    resp = client.get(f"/api/quality/scan?repo={repo['fullName']}&path=src/broken.py")
+    assert resp.status_code == 404
+
+
+def test_python_static_adapter_flags_syntax_error():
+    from api.quality import PythonStaticAdapter
+
+    result = PythonStaticAdapter().run("a.py", "def broken(:\n    pass\n")
+    assert result["available"] is True
+    assert any(i["rule"] == "syntax-error" and i["severity"] == "critical" for i in result["issues"])
+
+
+def test_python_static_adapter_ignores_non_python_files():
+    from api.quality import PythonStaticAdapter
+
+    result = PythonStaticAdapter().run("index.html", "<html><body>hi</body></html>\n")
+    assert result["available"] is True
+    assert result["issues"] == []
