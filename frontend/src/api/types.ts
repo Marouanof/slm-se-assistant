@@ -248,6 +248,39 @@ export interface BenchmarkLiveRun {
   };
 }
 
+export type AblationKind = "base_vs_sft" | "quantization" | "prompt" | "context" | "agent";
+
+/** One arm of an ablation: its config, per-task results, and a compact roll-up. */
+export interface AblationArm {
+  label: string;
+  config: Record<string, string>;
+  tasks: Record<string, BenchmarkLiveTaskResult>;
+  summary: {
+    passAt1: number | null;
+    latencyS: number | null;
+    tokensPerSec: number | null;
+    ttftS: number | null;
+    costUsd: number | null;
+    energyJ: number | null;
+    hallucinationRate: number | null;
+    parseFailureRate: number | null;
+  };
+}
+
+/** One controlled comparison (exactly one flipped factor) with its arms. */
+export interface AblationEntry {
+  kind: AblationKind;
+  label: string;
+  arms: AblationArm[];
+  /** Present when there were too few contrasting arms to compare honestly. */
+  note?: string;
+}
+
+export interface AblationRunResponse {
+  run: EvalRun;
+  ablations: Record<string, AblationEntry>;
+}
+
 export interface BenchmarkSummary {
   available: boolean;
   source: {

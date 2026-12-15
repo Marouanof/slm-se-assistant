@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
@@ -10,7 +11,14 @@ import { useToast } from "../components/Toast";
 import { useBenchmark, useBenchmarkDatasets, useEvalRuns, useModels } from "../api/queries";
 import { API_BASE, apiPost, errorMessage } from "../api/client";
 import { formatPercent, relativeTime } from "../lib/format";
-import type { BenchmarkLiveRun } from "../api/types";
+import type {
+  AblationArm,
+  AblationEntry,
+  AblationKind,
+  AblationRunResponse,
+  BenchmarkLiveRun,
+  ModelInfo,
+} from "../api/types";
 
 const TASKS = [
   "code_generation",
@@ -39,6 +47,29 @@ const PERCENT = new Set([
 function fmt(key: string, value: number | null | undefined): string {
   if (value == null) return "—";
   return PERCENT.has(key) ? formatPercent(value, 1) : value.toFixed(2);
+}
+
+// Run-level metrics added by the full-metric-set update (brief §4).
+const RUN_METRICS: { key: string; label: string }[] = [
+  { key: "passAtK", label: "pass@k" },
+  { key: "passAtKK", label: "k" },
+  { key: "hallucinationRate", label: "hallucination" },
+  { key: "parseFailureRate", label: "parse-fail" },
+  { key: "costUsd", label: "cost" },
+  { key: "energyJ", label: "energy" },
+  { key: "energySource", label: "energy src" },
+  { key: "rssPeakMb", label: "peak RSS" },
+];
+
+function runMetricValue(key: string, value: unknown): string {
+  if (typeof value !== "number") return String(value);
+  if (key === "passAtK" || key === "hallucinationRate" || key === "parseFailureRate") {
+    return formatPercent(value, 1);
+  }
+  if (key === "costUsd") return `$${value.toFixed(4)}`;
+  if (key === "energyJ") return `${value.toFixed(2)} J`;
+  if (key === "rssPeakMb") return `${value.toFixed(0)} MB`;
+  return String(value);
 }
 
 /** First preferred metric present in `quality`. */
@@ -103,6 +134,15 @@ export default function Evaluation() {
     }
     return cols;
   }, [benchmark, liveRuns]);
+
+  // The most recent persisted ablation run (dataset="ablation") — its
+  // `ablations` column holds the arm-by-arm comparison, so it shows without a re-run.
+  const latestAblation = useMemo<AblationRunResponse | null>(() => {
+    const run = (runsData?.runs ?? []).find((r) => r.dataset === "ablation");
+    if (!run) return null;
+    const bundle = run.ablations as unknown as { ablations?: Record<string, AblationEntry> };
+    return bundle?.ablations ? { run, ablations: bundle.ablations } : null;
+  }, [runsData]);
 
   const toggleTask = (task: string) =>
     setSelectedTasks((prev) =>
@@ -218,6 +258,9 @@ export default function Evaluation() {
           , scored against the private references. Sequential — keep the limit small.
         </p>
       </Card>
+
+      {/* Ablations */}
+      <AblationPanel models={modelsData?.models ?? []} latest={latestAblation} />
 
       {/* Comparison */}
       <Card
@@ -351,6 +394,25 @@ export default function Evaluation() {
         title={detail ? `${detail.id} · ${detail.model}` : ""}
         onClose={() => setDetail(null)}
       >
+        {detail && (
+          <div className="mb-3 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
+            {RUN_METRICS.map(({ key, label }) => {
+              const value = (detail.metrics as Record<string, unknown>)[key];
+              if (value == null) return null;
+              return (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-2 border-b border-slate-100 py-1 dark:border-slate-800"
+                >
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{label}</span>
+                  <span className="tabular-nums text-xs text-slate-800 dark:text-slate-200">
+                    {runMetricValue(key, value)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
@@ -403,5 +465,386 @@ export default function Evaluation() {
         </ul>
       </Modal>
     </div>
+  );
+}
+
+// --- ablation studies (brief §4) -------------------------------------------------------
+//
+// Five controlled comparisons, each flipping exactly one factor over the shared
+// benchmark harness. The backend persists every comparison, so the most recent
+// run is shown here even before you trigger a new one.
+
+const ABLATION_SPECS: { kind: AblationKind; short: string }[] = [
+  { kind: "base_vs_sft", short: "base vs FT" },
+  { kind: "quantization", short: "FP16 vs INT8/INT4" },
+  { kind: "prompt", short: "prompt" },
+  { kind: "context", short: "context" },
+  { kind: "agent", short: "single vs multi-agent" },
+];
+
+const ABLATION_METRICS: {
+  key: keyof AblationArm["summary"];
+  label: string;
+  pct?: boolean;
+  unit?: string;
+  higherBetter: boolean;
+}[] = [
+  { key: "passAt1", label: "pass@1", pct: true, higherBetter: true },
+  { key: "hallucinationRate", label: "hallucination", pct: true, higherBetter: false },
+  { key: "latencyS", label: "latency", unit: "s", higherBetter: false },
+  { key: "ttftS", label: "TTFT", unit: "s", higherBetter: false },
+  { key: "tokensPerSec", label: "tokens/s", higherBetter: true },
+  { key: "costUsd", label: "cost", unit: "$", higherBetter: false },
+  { key: "energyJ", label: "energy", unit: "J", higherBetter: false },
+];
+
+function fmtMetric(value: number | null | undefined, pct?: boolean, unit?: string): string {
+  if (value == null) return "—";
+  return pct ? formatPercent(value, 1) : `${value.toFixed(2)}${unit ?? ""}`;
+}
+
+/** Green when the change moves the metric the good way, red otherwise. */
+function deltaClass(delta: number, higherBetter: boolean): string {
+  if (delta === 0) return "text-slate-400";
+  const improved = higherBetter ? delta > 0 : delta < 0;
+  return improved ? "text-emerald-600 dark:text-emerald-400" : "text-red-500 dark:text-red-400";
+}
+
+function fmtDelta(delta: number, pct?: boolean, unit?: string): string {
+  const sign = delta > 0 ? "+" : "";
+  return pct ? `${sign}${(delta * 100).toFixed(1)}pp` : `${sign}${delta.toFixed(2)}${unit ?? ""}`;
+}
+
+function AblationResult({ entry }: { entry: AblationEntry }) {
+  const arms = entry.arms;
+  const first = arms[0];
+  const last = arms[arms.length - 1];
+  const tasks = Array.from(new Set(arms.flatMap((a) => Object.keys(a.tasks ?? {}))));
+
+  return (
+    <div className="rounded-lg border border-slate-200 dark:border-slate-800">
+      <div className="flex items-center gap-2 border-b border-slate-200/70 px-3 py-2 dark:border-slate-800">
+        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">{entry.label}</span>
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+          {entry.kind}
+        </span>
+      </div>
+
+      {entry.note && (
+        <p className="px-3 py-2 text-[11px] text-amber-700 dark:text-amber-400">{entry.note}</p>
+      )}
+
+      {arms.length >= 2 ? (
+        <div className="overflow-x-auto p-3">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+                <th className="py-2 pr-3">Metric</th>
+                {arms.map((a) => (
+                  <th key={a.label} className="py-2 pr-3 text-right">
+                    {a.label}
+                  </th>
+                ))}
+                <th className="py-2 text-right">Δ last−first</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ABLATION_METRICS.map((m) => {
+                const a = first?.summary[m.key] ?? null;
+                const b = last?.summary[m.key] ?? null;
+                const delta = a != null && b != null ? b - a : null;
+                return (
+                  <tr key={m.key} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="py-1.5 pr-3 text-xs text-slate-600 dark:text-slate-300">{m.label}</td>
+                    {arms.map((arm) => (
+                      <td
+                        key={arm.label}
+                        className="py-1.5 pr-3 text-right tabular-nums text-slate-800 dark:text-slate-200"
+                      >
+                        {fmtMetric(arm.summary[m.key], m.pct, m.unit)}
+                      </td>
+                    ))}
+                    <td
+                      className={`py-1.5 text-right text-xs tabular-nums ${
+                        delta != null ? deltaClass(delta, m.higherBetter) : "text-slate-400"
+                      }`}
+                    >
+                      {delta == null ? "—" : fmtDelta(delta, m.pct, m.unit)}
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {tasks.length > 0 && (
+                <tr className="border-t-2 border-slate-200 dark:border-slate-700">
+                  <td
+                    colSpan={arms.length + 2}
+                    className="pb-1 pt-3 text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400"
+                  >
+                    Per-task
+                  </td>
+                </tr>
+              )}
+              {tasks.map((task) => {
+                let rowKey: string | null = null;
+                for (const key of PRIMARY_KEYS[task] ?? []) {
+                  if (arms.some((a) => a.tasks[task]?.quality?.[key] != null)) {
+                    rowKey = key;
+                    break;
+                  }
+                }
+                const val = (a: AblationArm) => (rowKey ? a.tasks[task]?.quality?.[rowKey] ?? null : null);
+                const av = first ? val(first) : null;
+                const bv = last ? val(last) : null;
+                const delta = av != null && bv != null ? bv - av : null;
+                return (
+                  <tr key={task} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="py-1.5 pr-3">
+                      <span className="font-mono text-xs text-slate-700 dark:text-slate-200">{task}</span>
+                      {rowKey && (
+                        <span className="ml-2 text-[10px] uppercase tracking-wide text-slate-400">{rowKey}</span>
+                      )}
+                    </td>
+                    {arms.map((arm) => (
+                      <td
+                        key={arm.label}
+                        className="py-1.5 pr-3 text-right tabular-nums text-slate-800 dark:text-slate-200"
+                      >
+                        {rowKey ? fmt(rowKey, val(arm)) : "—"}
+                      </td>
+                    ))}
+                    <td
+                      className={`py-1.5 text-right text-xs tabular-nums ${
+                        delta != null ? deltaClass(delta, true) : "text-slate-400"
+                      }`}
+                    >
+                      {delta == null
+                        ? "—"
+                        : fmtDelta(delta, rowKey ? PERCENT.has(rowKey) : false)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        !entry.note && (
+          <p className="px-3 py-2 text-[11px] text-slate-400">Only one arm — nothing to compare.</p>
+        )
+      )}
+    </div>
+  );
+}
+
+function AblationPanel({ models, latest }: { models: ModelInfo[]; latest: AblationRunResponse | null }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [kinds, setKinds] = useState<AblationKind[]>(ABLATION_SPECS.map((s) => s.kind));
+  const [baseModel, setBaseModel] = useState("");
+  const [sftModel, setSftModel] = useState("");
+  const [quants, setQuants] = useState({ fp16: "", int8: "", int4: "" });
+  const [limit, setLimit] = useState("3");
+  const [samples, setSamples] = useState("3");
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<AblationRunResponse | null>(null);
+
+  useEffect(() => {
+    if (!models.length) return;
+    setBaseModel((prev) => prev || models[0].id);
+    setSftModel((prev) => prev || (models[1]?.id ?? models[0].id));
+    setQuants((prev) => ({
+      fp16: prev.fp16 || models[0].id,
+      int8: prev.int8 || (models[1]?.id ?? ""),
+      int4: prev.int4 || (models[2]?.id ?? ""),
+    }));
+  }, [models]);
+
+  const toggle = (kind: AblationKind) =>
+    setKinds((prev) =>
+      ABLATION_SPECS.map((s) => s.kind).filter((k) => (prev.includes(k) ? k !== kind : k === kind)),
+    );
+
+  async function run() {
+    setRunning(true);
+    try {
+      const variants: Record<string, string> = {};
+      if (kinds.includes("base_vs_sft")) {
+        if (baseModel) variants.base = baseModel;
+        if (sftModel) variants.sft = sftModel;
+      }
+      if (kinds.includes("quantization")) {
+        if (quants.fp16) variants.fp16 = quants.fp16;
+        if (quants.int8) variants.int8 = quants.int8;
+        if (quants.int4) variants.int4 = quants.int4;
+      }
+      const res = await apiPost<AblationRunResponse>("/api/evaluation/benchmark/ablations", {
+        model: baseModel || undefined,
+        variants,
+        ablations: kinds,
+        limitPerTask: Number(limit),
+        samples: Number(samples),
+      });
+      setResult(res);
+      toast(`Ablation run ${res.run.id} · ${Object.keys(res.ablations).length} comparison(s)`, "success");
+      void queryClient.invalidateQueries({ queryKey: ["eval-runs"] });
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const entries = Object.values((result ?? latest)?.ablations ?? {});
+
+  const modelOptions = models.map((m) => (
+    <option key={m.id} value={m.id}>
+      {m.id}
+    </option>
+  ));
+
+  const field = (label: string, node: ReactNode) => (
+    <label className="flex flex-col gap-1">
+      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+        {label}
+      </span>
+      {node}
+    </label>
+  );
+
+  return (
+    <Card
+      title="Ablation studies"
+      subtitle="One flipped factor per comparison · base vs FT, quantisation, prompt, context, single vs multi-agent"
+      icon="flask"
+      actions={
+        <Button
+          size="sm"
+          variant="primary"
+          uppercase
+          icon="play"
+          loading={running}
+          disabled={running || !kinds.length}
+          onClick={run}
+        >
+          {running ? "Running…" : "Run ablations"}
+        </Button>
+      }
+    >
+      <div className="flex flex-wrap gap-1.5">
+        {ABLATION_SPECS.map((spec) => {
+          const active = kinds.includes(spec.kind);
+          return (
+            <button
+              key={spec.kind}
+              aria-pressed={active}
+              onClick={() => toggle(spec.kind)}
+              className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold ${
+                active
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+              }`}
+            >
+              {spec.short}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        {field(
+          "Base model",
+          <Select value={baseModel} onChange={(e) => setBaseModel(e.target.value)}>
+            {modelOptions}
+            {!models.length && <option value="">(no models served)</option>}
+          </Select>,
+        )}
+        {field(
+          "Limit / task",
+          <Select value={limit} onChange={(e) => setLimit(e.target.value)}>
+            {[1, 3, 5, 10].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>,
+        )}
+        {field(
+          "Samples (k)",
+          <Select value={samples} onChange={(e) => setSamples(e.target.value)}>
+            {[1, 2, 3, 5].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>,
+        )}
+      </div>
+
+      {kinds.includes("base_vs_sft") && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {field(
+            "Base arm — model id",
+            <Select value={baseModel} onChange={(e) => setBaseModel(e.target.value)}>
+              {modelOptions}
+            </Select>,
+          )}
+          {field(
+            "SFT arm — model id",
+            <Select value={sftModel} onChange={(e) => setSftModel(e.target.value)}>
+              {modelOptions}
+            </Select>,
+          )}
+        </div>
+      )}
+
+      {kinds.includes("quantization") && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          {field(
+            "FP16 arm",
+            <Select value={quants.fp16} onChange={(e) => setQuants((p) => ({ ...p, fp16: e.target.value }))}>
+              <option value="">—</option>
+              {modelOptions}
+            </Select>,
+          )}
+          {field(
+            "INT8 arm",
+            <Select value={quants.int8} onChange={(e) => setQuants((p) => ({ ...p, int8: e.target.value }))}>
+              <option value="">—</option>
+              {modelOptions}
+            </Select>,
+          )}
+          {field(
+            "INT4 arm",
+            <Select value={quants.int4} onChange={(e) => setQuants((p) => ({ ...p, int4: e.target.value }))}>
+              <option value="">—</option>
+              {modelOptions}
+            </Select>,
+          )}
+        </div>
+      )}
+
+      <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+        Each comparison runs the same dataset slice with one factor changed, so a delta is attributable to
+        that factor. Identity ablations (base vs FT, quantisation) need two or more distinct served model
+        ids; without them the arm is reported as insufficient rather than faked.
+      </p>
+
+      {!entries.length ? (
+        <div className="mt-4">
+          <EmptyState
+            title="No ablation results yet"
+            hint="Run the ablations above — the latest stored run appears here."
+            icon="flask"
+          />
+        </div>
+      ) : (
+        <div className="mt-4 flex flex-col gap-4">
+          {entries.map((entry) => (
+            <AblationResult key={entry.kind} entry={entry} />
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
