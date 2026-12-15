@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     # Sandbox
     sandbox_image: str = "devslm-sandbox:latest"
 
+    # Agent autonomy budgets (enforced per workflow run; see agents/budget.py).
+    # A run that exceeds any limit is stopped cleanly and flagged, never silently.
+    autonomy_max_steps: int = 24
+    autonomy_max_tokens: int = 40000
+    autonomy_max_cost_usd: float = 0.5
+    autonomy_max_seconds: float = 900.0
+    workflow_max_fix_iterations: int = 2
+
     # Benchmark datasets (slm-benchmark-private package: test/ inputs +
     # private/test/ references). Empty -> fall back to /benchmark-data
     # (compose mount) and then the default host archive path.

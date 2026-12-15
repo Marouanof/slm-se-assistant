@@ -304,6 +304,82 @@ def test_benchmark_run_503_without_data(client, monkeypatch, tmp_path):
     assert resp.json()["detail"]["error"]["code"] == "BENCHMARK_DATA_NOT_FOUND"
 
 
+# --- ablation runner -----------------------------------------------------------
+
+
+def test_benchmark_ablations_prompt_and_context(client, monkeypatch, tmp_path):
+    _use_benchmark_fixture(monkeypatch, tmp_path)
+
+    async def fake_complete(messages, **kwargs):
+        prompt = messages[-1]["content"]
+        if "bug_detection" in prompt:
+            text = '{"has_bug": true}'
+        else:
+            text = "```python\ndef add(a, b):\n    return a + b\n```"
+        return {"text": text, "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    monkeypatch.setattr("api.evaluation.complete", fake_complete)
+    data = client.post(
+        "/api/evaluation/benchmark/ablations",
+        json={
+            "model": "fixture-model",
+            "ablations": ["prompt", "context"],
+            "tasks": ["code_generation", "bug_detection"],
+            "limitPerTask": 1,
+            "samples": 2,
+        },
+    ).json()
+
+    run = data["run"]
+    assert run["dataset"] == "ablation"
+    assert run["metrics"]["samples"] == 2
+    abl = data["ablations"]
+    assert [a["label"] for a in abl["prompt"]["arms"]] == ["standard", "optimized"]
+    assert [a["label"] for a in abl["context"]["arms"]] == ["full", "reduced"]
+    assert abl["context"]["arms"][1]["config"]["contextMode"] == "reduced"
+    arm = abl["prompt"]["arms"][0]
+    assert arm["tasks"]["code_generation"]["quality"]["passAt1"] == 1.0
+    assert arm["summary"]["passAt1"] is not None
+    # Unknown ablation is rejected.
+    assert client.post("/api/evaluation/benchmark/ablations", json={"ablations": ["nope"]}).status_code == 422
+
+
+def test_benchmark_ablations_identity_needs_variants(client, monkeypatch, tmp_path):
+    _use_benchmark_fixture(monkeypatch, tmp_path)
+
+    async def fake_complete(messages, **kwargs):
+        return {"text": '{"has_bug": true}', "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+
+    monkeypatch.setattr("api.evaluation.complete", fake_complete)
+
+    data = client.post(
+        "/api/evaluation/benchmark/ablations",
+        json={"model": "base-model", "ablations": ["base_vs_sft", "quantization"],
+              "tasks": ["bug_detection"], "limitPerTask": 1},
+    ).json()
+    abl = data["ablations"]
+    # Without contrasting model ids the arms are honestly reported as insufficient.
+    assert abl["base_vs_sft"]["arms"] == []
+    assert abl["quantization"]["arms"] == []
+    assert "note" in abl["base_vs_sft"]
+
+    data = client.post(
+        "/api/evaluation/benchmark/ablations",
+        json={
+            "model": "base-model",
+            "variants": {"sft": "sft-model", "fp16": "m-fp16", "int8": "m-int8"},
+            "ablations": ["base_vs_sft", "quantization"],
+            "tasks": ["bug_detection"],
+            "limitPerTask": 1,
+        },
+    ).json()
+    abl = data["ablations"]
+    assert [a["label"] for a in abl["base_vs_sft"]["arms"]] == ["base", "sft"]
+    assert [a["label"] for a in abl["quantization"]["arms"]] == ["fp16", "int8"]
+    assert abl["base_vs_sft"]["arms"][1]["config"]["model"] == "sft-model"
+    assert abl["base_vs_sft"]["arms"][0]["tasks"]["bug_detection"]["quality"]["f1"] == 1.0
+
+
 def test_export_includes_benchmark_section(client):
     resp = client.post("/api/evaluation/export")
     assert resp.status_code == 200

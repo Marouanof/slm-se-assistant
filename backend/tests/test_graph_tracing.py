@@ -45,10 +45,109 @@ async def test_run_workflow_streams_every_node(client, monkeypatch):
         return {"text": "ok", "usage": {}}
 
     monkeypatch.setattr("agents.graph.complete", fake_complete)
-    nodes = [event["node"] async for event in graph.run_workflow("octo/demo", 1, context="diff")]
+    events = [event async for event in graph.run_workflow("octo/demo", 1, context="diff")]
+    nodes = [e["node"] for e in events]
     assert nodes[0] == "plan"
     assert nodes[-1] == "done"
     assert {"plan", "analyze", "code", "test", "review", "deploy", "monitor"} <= set(nodes)
+    # The final event carries the accumulated trajectory and the budget snapshot.
+    final = events[-1]
+    assert {s["node"] for s in final["trajectory"]} >= {"plan", "review", "deploy"}
+    assert final["budget"]["steps"] >= 7
+    assert final["stoppedReason"] == ""
+
+
+def test_budget_charge_enforces_limits():
+    from agents.budget import AutonomyBudget, BudgetExceeded
+
+    # Each limit is enforced independently; charge only along one dimension so
+    # the assertion pins the exact ceiling that tripped.
+    steps = AutonomyBudget(max_steps=2, max_tokens=10_000, max_cost_usd=1.0, max_seconds=60)
+    steps.charge(steps=1)
+    try:
+        steps.charge(steps=2)
+        raise AssertionError("expected BudgetExceeded")
+    except BudgetExceeded as exc:
+        assert "max_steps" in exc.reason
+
+    tokens = AutonomyBudget(max_steps=10, max_tokens=100, max_cost_usd=1.0, max_seconds=60)
+    tokens.charge(tokens=10)
+    try:
+        tokens.charge(tokens=200)
+        raise AssertionError("expected BudgetExceeded")
+    except BudgetExceeded as exc:
+        assert "max_tokens" in exc.reason
+
+
+def test_route_after_review_loops_while_fix_needed():
+    assert graph._route_after_review({"needs_fix": True, "iterations": 1}) == "code"
+    assert graph._route_after_review({"needs_fix": True, "iterations": 2}) == "deploy"
+    assert graph._route_after_review({"needs_fix": False, "iterations": 1}) == "deploy"
+
+
+async def test_run_workflow_loops_back_on_defect(client, monkeypatch):
+    async def fake_complete(messages, **kwargs):
+        return {"text": "critical bug found", "usage": {}}
+
+    monkeypatch.setattr("agents.graph.complete", fake_complete)
+    events = [event async for event in graph.run_workflow("octo/demo", 1, context="diff")]
+    nodes = [e["node"] for e in events]
+    assert nodes.count("code") >= 2  # review → code fix loop ran
+    assert events[-1]["iterations"] == 2  # bounded by workflow_max_fix_iterations
+
+
+async def test_run_workflow_stops_on_budget(client, monkeypatch):
+    from config import settings
+
+    async def fake_complete(messages, **kwargs):
+        return {"text": "ok", "usage": {}}
+
+    monkeypatch.setattr("agents.graph.complete", fake_complete)
+    monkeypatch.setattr(settings, "autonomy_max_steps", 2)
+    final = [event async for event in graph.run_workflow("octo/demo", 1, context="diff")][-1]
+    assert final["stoppedReason"].startswith("max_steps")
+    assert "deploy" not in [s["node"] for s in final["trajectory"]]
+
+
+async def test_run_workflow_tool_loop_invokes_tool(client, monkeypatch):
+    calls: list[tuple] = []
+
+    async def fake_tool(agent_id, tool, args):
+        calls.append((agent_id, tool, args))
+        return {"tool": tool, "ok": True}
+
+    choices = iter(['{"tool": "read_file", "args": {"path": "src/app.py"}}', '{"done": true}'])
+
+    async def fake_complete(messages, **kwargs):
+        if "call exactly one tool" in messages[0]["content"]:
+            return {"text": next(choices), "usage": {}}
+        return {"text": "ok", "usage": {}}
+
+    monkeypatch.setattr("security.pipeline.secure_tool_call", fake_tool)
+    monkeypatch.setattr("agents.graph.complete", fake_complete)
+    events = [event async for event in graph.run_workflow("octo/demo", 1, context="diff")]
+    assert calls == [("code-review", "read_file", {"path": "src/app.py"})]
+    tool_steps = [s for s in events[-1]["trajectory"] if s["node"] == "tool"]
+    assert tool_steps and tool_steps[0]["tool"] == "read_file"
+
+
+def test_workflow_run_persists_trajectory(client, repo, monkeypatch):
+    async def fake_complete(messages, **kwargs):
+        return {"text": "ok", "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    monkeypatch.setattr("agents.graph.complete", fake_complete)
+    client.post("/api/agents/workflow/run", json={"repo": repo["fullName"], "pr": 1})
+
+    data = client.get("/api/ops/trajectories").json()
+    row = next(t for t in data["trajectories"] if t["repo"] == repo["fullName"])
+    assert row["status"] == "done"
+    assert row["tokens"] > 0
+    assert any(s["node"] == "review" for s in row["steps"])
+    assert client.get(f"/api/ops/trajectories/{row['id']}").json()["id"] == row["id"]
+
+
+def test_trajectory_not_found(client):
+    assert client.get("/api/ops/trajectories/999999").status_code == 404
 
 
 def test_agent_status_reflects_real_runs(client):

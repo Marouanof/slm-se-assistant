@@ -307,6 +307,17 @@ class GenerateBody(BaseModel):
     type: str = "unit"
     model: str = settings.default_model
     temperature: float = 0.2
+    pr: int | None = None  # regression tests pin the change set of this PR
+
+
+# Per-type scaffolding so "integration"/"api"/"regression" produce genuinely
+# different suites rather than a prompt hint that changes nothing.
+_TEST_TYPE_INSTRUCTIONS = {
+    "unit": "Write focused unit tests that call the functions directly, covering the happy path plus edge cases (empty input, boundaries, error branches).",
+    "integration": "Write integration tests that drive the module end-to-end through its public entry points, wiring its real collaborators (no mocking of the module under test).",
+    "api": "Write API tests using fastapi.testclient.TestClient against the app object, asserting status codes and response bodies.",
+    "regression": "Write regression tests that pin the exact behaviour changed below, so the defect cannot silently return.",
+}
 
 
 @router.post("/tests/generate")
@@ -319,11 +330,22 @@ async def generate(body: GenerateBody, session: Session = Depends(get_session)):
     if content is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "FILE_NOT_FOUND", "message": body.path}})
 
+    instruction = _TEST_TYPE_INSTRUCTIONS.get(body.type, _TEST_TYPE_INSTRUCTIONS["unit"])
+    diff_block = ""
+    if body.type == "regression" and body.pr:
+        try:
+            diff = await github_app.get_pull_diff(repo, body.pr)
+        except (httpx.HTTPError, GitHubNotConfigured):
+            diff = ""
+        if diff:
+            diff_block = f"\n\nChange set to pin (PR #{body.pr}):\n```diff\n{diff[:8000]}\n```"
+
     prompt = [
         {
             "role": "system",
             "content": (
-                f"{test_gen.SYSTEM_PROMPT}\n\nReturn only a JSON array of test cases. Each item: "
+                f"{test_gen.SYSTEM_PROMPT}\n\n{instruction}\n\n"
+                "Return only a JSON array of test cases. Each item: "
                 '{"name": "test_...", "code": "<complete pytest function importing the real module>"}. '
                 "Return AT MOST 4 test cases, each at most 20 lines, each code string fully "
                 "self-contained (its own imports). Keep every string valid: no truncation, "
@@ -336,7 +358,7 @@ async def generate(body: GenerateBody, session: Session = Depends(get_session)):
             "role": "user",
             "content": (
                 f"Repository: {repo}\nFile: {body.path}\nTest type: {body.type}\n\n"
-                f"File content:\n```python\n{content[:MAX_SOURCE_CHARS]}\n```"
+                f"File content:\n```python\n{content[:MAX_SOURCE_CHARS]}\n```{diff_block}"
             ),
         },
     ]
@@ -506,3 +528,119 @@ async def _run_and_measure_stream(
     audit.log("tests_run", "test-gen", "run_tests",
               {"repo": body.repo, "path": body.path, "sandboxed": result.get("sandboxed")})
     return result
+
+
+class HealBody(BaseModel):
+    repo: str
+    path: str
+    type: str = "unit"
+    test_ids: list[str] = []
+    ref: str | None = None
+    model: str = settings.default_model
+    max_iterations: int = 2
+
+
+def _is_failing(result: dict) -> bool:
+    return bool(result.get("failed")) or bool(result.get("errors")) or bool(result.get("collectionError"))
+
+
+def _result_summary(result: dict) -> dict:
+    return {
+        "passed": result.get("passed", 0),
+        "failed": result.get("failed", 0),
+        "errors": result.get("errors", 0),
+        "coverage": result.get("coverage"),
+        "sandboxed": result.get("sandboxed", False),
+        "output": (result.get("output") or "")[-2000:],
+    }
+
+
+async def _propose_fix(repo: str, body: HealBody, suite: list[dict], result: dict) -> list[dict]:
+    """Ask the model to correct the failing tests; return [] when unchanged."""
+    code = _selected_code(suite, body.test_ids)
+    prompt = [
+        {
+            "role": "system",
+            "content": (
+                f"{test_gen.SYSTEM_PROMPT}\n\nSome generated tests are failing. Fix ONLY the "
+                "tests so they pass against the real module — never weaken an assertion to hide a "
+                "genuine failure. Return the corrected tests as the same JSON array format: "
+                '[{"name": "test_...", "code": "..."}].'
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                f"Repository: {repo}\nFile: {body.path}\nFailing tests:\n```python\n{code[:8000]}\n```\n\n"
+                f"Test output:\n```\n{(result.get('output') or '')[-4000:]}\n```"
+            ),
+        },
+    ]
+    reply = await complete(prompt, model=body.model, temperature=0.1, max_tokens=2048)
+    fixed = _parse_suite(reply["text"], body.type)
+    if not fixed or _selected_code(fixed, body.test_ids) == code:
+        return []
+    return fixed
+
+
+@router.post("/tests/heal")
+async def heal(body: HealBody, session: Session = Depends(get_session)):
+    """Detect failing tests and propose a fix, re-running until they pass.
+
+    A bounded self-heal loop: run the stored suite in the sandbox, and while it
+    fails feed the real failure output back to the model to correct the tests,
+    re-running each revision. It stops when the suite passes, the model stops
+    changing it, or ``max_iterations`` is reached. Every returned figure is the
+    sandbox's own — nothing is fabricated to claim a pass.
+    """
+    repo = repo_identity(session, body.repo)
+    suite = get_suite(session, repo, body.path, body.type)
+    if not suite:
+        raise HTTPException(
+            status_code=409, detail={"error": {"code": "NO_SUITE", "message": "generate tests first"}}
+        )
+    try:
+        files, target = await _repo_files(repo, body.path, body.ref)
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        raise github_error(exc) from exc
+    filename = f"test_{re.sub(r'[^A-Za-z0-9_]', '_', body.path)}.py"
+
+    max_iterations = max(1, min(int(body.max_iterations), 4))
+    current = suite
+    before: dict | None = None
+    after: dict | None = None
+    attempts = 0
+    for step in range(max_iterations + 1):
+        result = await _execute(_selected_code(current, body.test_ids), files, target, filename=filename)
+        _raise_if_unavailable(result)
+        before = before or result
+        after = result
+        if not _is_failing(result) or step == max_iterations:
+            break
+        fixed = await _propose_fix(repo, body, current, result)
+        if not fixed:
+            break
+        current = fixed
+        attempts += 1
+
+    if current is not suite:
+        _store_suite(session, repo, body.path, body.type, current)
+    row = _suite_row(session, repo, body.path, body.type)
+    if row is not None:
+        row.last_result = json.dumps(after)
+        row.updated_at = utcnow()
+        session.add(row)
+        session.commit()
+    audit.log("tests_healed", "test-gen", "heal_tests",
+              {"repo": repo, "path": body.path, "attempts": attempts,
+               "healed": not _is_failing(after)})
+    return {
+        "repo": repo,
+        "file": body.path,
+        "type": body.type,
+        "attempts": attempts,
+        "healed": not _is_failing(after),
+        "before": _result_summary(before),
+        "after": _result_summary(after),
+        "tests": current,
+    }

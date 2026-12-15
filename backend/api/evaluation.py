@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from math import comb
 from pathlib import Path
 
 import httpx
@@ -298,6 +299,53 @@ def _run_pytest_suite(code: str, timeout: int = 20) -> tuple[bool, int]:
         return False, 0
 
 
+# --- resource telemetry ----------------------------------------------------------------
+# Honest accounting: CPU RSS comes from the kernel and energy from RAPL when the
+# host exposes it; when it does not, energy is a clearly-labelled estimate from
+# wall time x a nominal CPU power. There is no GPU on this host, so GPU memory is
+# never invented (``vramGb`` stays null unless the gateway reports it).
+
+_ENERGY_READ_PATHS = (
+    "/sys/class/powercap/intel-rapl:0/energy_uj",
+    "/sys/class/powercap/intel-rapl/intel-rapl:0/energy_uj",
+)
+_CPU_TDP_W = 15.0  # fallback estimate only
+
+
+def _rss_mb() -> float | None:
+    try:
+        with open("/proc/self/status", encoding="ascii") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024, 1)
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def _energy_uj() -> int | None:
+    for path in _ENERGY_READ_PATHS:
+        try:
+            with open(path, encoding="ascii") as fh:
+                return int(fh.read().strip())
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _cost_usd(tokens_in: int, tokens_out: int) -> float:
+    from llmops.tracing import PRICE_PER_1K_TOKENS
+
+    return round((tokens_in + tokens_out) / 1000 * PRICE_PER_1K_TOKENS, 6)
+
+
+def _reduced_context(text: str, context_mode: str, limit: int = 256) -> str:
+    """Full context, or a reduced slice for the context-size ablation."""
+    if context_mode == "reduced":
+        return text[:limit]
+    return text
+
+
 _BENCHMARK_PROMPTS = {
     "code_generation": (
         "Write a correct Python implementation for the requested function. "
@@ -336,8 +384,138 @@ _BENCHMARK_MAX_TOKENS = {
     "code_explanation": 512,
 }
 
+# Tighter, output-format-first variant used by the prompt-optimisation ablation
+# (standard vs optimized prompt). Same tasks, minimal instruction overhead.
+_BENCHMARK_PROMPTS_OPTIMIZED = {
+    "code_generation": (
+        "Implement the requested function. Reply with ONLY a fenced python block "
+        "(imports + the exact signature). No prose."
+    ),
+    "code_refactoring": (
+        "Refactor the function keeping its name, signature and behaviour. "
+        "Reply with ONLY a fenced python block."
+    ),
+    "unit_test_generation": (
+        "Write pytest tests that call the function (do not redefine it). "
+        "Reply with ONLY a fenced python block."
+    ),
+    "bug_detection": 'Reply ONLY {"has_bug": true} or {"has_bug": false}.',
+    "code_completion": "Reply with ONLY the next line of code. No fence, no prose.",
+    "code_explanation": "Explain the code in 2-4 plain sentences. No headings.",
+}
 
-async def _benchmark_item(task: str, row: dict, private: dict, model: str) -> dict:
+
+_EXEC_TASKS = {"code_generation", "code_refactoring", "unit_test_generation"}
+
+
+def _pass_at_k(sample_passes: list[list[bool]], k: int) -> float | None:
+    """Unbiased pass@k estimator (Chen et al.): averages over items."""
+    if not sample_passes:
+        return None
+    total = 0.0
+    counted = 0
+    for passes in sample_passes:
+        n = len(passes)
+        if n == 0:
+            continue
+        counted += 1
+        c = sum(1 for p in passes if p)
+        if c == 0:
+            continue
+        kk = max(1, min(k, n))
+        if n - c < kk:
+            total += 1.0
+        else:
+            total += 1.0 - comb(n - c, kk) / comb(n, kk)
+    return round(total / counted, 4) if counted else None
+
+
+async def _score_sample(task: str, text: str, private: dict) -> dict:
+    """Score one model output against the task's private reference."""
+    out: dict = {
+        "compiled": False,
+        "passed": False,
+        "parseOk": False,
+        "hasBugPred": None,
+        "expectedBug": None,
+        "exactMatch": None,
+        "editSimilarity": None,
+        "rougeL": None,
+        "changed": None,
+        "validSuite": None,
+        "nTests": 0,
+    }
+    if task == "bug_detection":
+        pred = _parse_has_bug(text)
+        out["parseOk"] = pred is not None
+        out["hasBugPred"] = pred
+        expected = private.get("expected_output")
+        out["expectedBug"] = expected if isinstance(expected, bool) else None
+    elif task == "code_completion":
+        expected = str(private.get("expected_output") or "")
+        answer = _candidate_code(text)
+        out["parseOk"] = bool(answer)
+        out["exactMatch"] = 1.0 if _norm_ws(answer) == _norm_ws(expected) and expected else 0.0
+        out["editSimilarity"] = round(
+            difflib.SequenceMatcher(None, _norm_ws(answer), _norm_ws(expected)).ratio(), 4
+        )
+    elif task == "code_explanation":
+        out["parseOk"] = bool(text.strip())
+        out["rougeL"] = round(_rouge_l(text, str(private.get("expected_output") or "")), 4)
+    elif task in ("code_generation", "code_refactoring"):
+        candidate = _candidate_code(text)
+        out["compiled"] = _compiles(candidate)
+        out["parseOk"] = bool(candidate)
+        if task == "code_refactoring":
+            original = str((private.get("private_artifacts") or {}).get("original_code") or "")
+            out["changed"] = bool(original) and _norm_ws(candidate) != _norm_ws(original)
+        if out["compiled"] and private.get("reference_tests"):
+            program = _execution_program(task, candidate, private)
+            out["passed"] = await asyncio.to_thread(_run_python_program, program)
+    elif task == "unit_test_generation":
+        generated = _candidate_code(text)
+        out["compiled"] = _compiles(generated)
+        out["parseOk"] = bool(generated)
+        try:
+            tree = ast.parse(generated)
+            out["nTests"] = sum(
+                1 for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name.startswith("test")
+            )
+        except (SyntaxError, ValueError):
+            out["nTests"] = 0
+        canonical = str((private.get("private_artifacts") or {}).get("canonical_solution") or "")
+        if out["compiled"] and canonical:
+            suite = f"{canonical}\n{generated}\n"
+            if out["nTests"]:
+                valid, passed = await asyncio.to_thread(_run_pytest_suite, suite)
+                out["nTests"] = max(out["nTests"], passed)
+            else:
+                valid = await asyncio.to_thread(_run_python_program, suite)
+            out["passed"] = valid
+            out["validSuite"] = valid
+    return out
+
+
+async def _benchmark_item(
+    task: str,
+    row: dict,
+    private: dict,
+    model: str,
+    *,
+    prompt_style: str = "standard",
+    context_mode: str = "full",
+    agent_mode: str = "single",
+    samples: int = 1,
+) -> dict:
+    """Generate (optionally k samples) and score one benchmark row.
+
+    The default call — one sample, standard prompt, full context, single agent —
+    is exactly the historical behaviour. The keyword-only knobs drive the ablation
+    runner without introducing a second scoring path.
+    """
+    samples = max(1, int(samples))
+    runs = samples if task in _EXEC_TASKS else 1
     item: dict = {
         "id": row.get("id", ""),
         "task": task,
@@ -348,83 +526,87 @@ async def _benchmark_item(task: str, row: dict, private: dict, model: str) -> di
         "tokensIn": 0,
         "tokensOut": 0,
         "output": "",
+        "samplePasses": [],
+        "samples": samples,
+        "promptStyle": prompt_style,
+        "contextMode": context_mode,
+        "agentMode": agent_mode,
+        "ttftS": None,
+        "costUsd": 0.0,
+        "energyJ": None,
+        "energySource": "unavailable",
+        "rssMb": None,
     }
-    messages = [
-        {"role": "system", "content": "You are DevSLM, a coding assistant being benchmarked. Follow the output format exactly."},
-        {
-            "role": "user",
-            "content": (
-                f"Task: {task}\n{_BENCHMARK_PROMPTS[task]}\n\n{row.get('input') or ''}"
-            ),
-        },
-    ]
-    started = time.perf_counter()
-    try:
-        result = await complete(
-            messages,
-            model=model,
-            temperature=0,
-            max_tokens=_BENCHMARK_MAX_TOKENS.get(task, 2048),
-        )
-    except (LLMError, httpx.HTTPError) as exc:
-        item["latencyS"] = round(time.perf_counter() - started, 4)
-        item["error"] = str(exc)[:200]
-        return item
-    item["latencyS"] = round(time.perf_counter() - started, 4)
-    usage = result.get("usage", {}) or {}
-    item["tokensIn"] = int(usage.get("prompt_tokens", 0))
-    item["tokensOut"] = int(usage.get("completion_tokens", 0))
-    text = result.get("text", "")
-    item["output"] = text[:500]
+    prompts = _BENCHMARK_PROMPTS_OPTIMIZED if prompt_style == "optimized" else _BENCHMARK_PROMPTS
+    context = _reduced_context(str(row.get("input") or ""), context_mode)
+    base_user = f"Task: {task}\n{prompts[task]}\n\n{context}"
+    max_tokens = _BENCHMARK_MAX_TOKENS.get(task, 2048)
 
-    if task == "bug_detection":
-        pred = _parse_has_bug(text)
-        item["parseOk"] = pred is not None
-        item["hasBugPred"] = pred
-        item["expectedBug"] = private.get("expected_output") if isinstance(private.get("expected_output"), bool) else None
-    elif task == "code_completion":
-        expected = str(private.get("expected_output") or "")
-        answer = _candidate_code(text)
-        item["parseOk"] = bool(answer)
-        item["exactMatch"] = 1.0 if _norm_ws(answer) == _norm_ws(expected) and expected else 0.0
-        item["editSimilarity"] = round(
-            difflib.SequenceMatcher(None, _norm_ws(answer), _norm_ws(expected)).ratio(), 4
-        )
-    elif task == "code_explanation":
-        item["parseOk"] = bool(text.strip())
-        item["rougeL"] = round(_rouge_l(text, str(private.get("expected_output") or "")), 4)
-    elif task in ("code_generation", "code_refactoring"):
-        candidate = _candidate_code(text)
-        item["compiled"] = _compiles(candidate)
-        item["parseOk"] = bool(candidate)
-        if task == "code_refactoring":
-            original = str((private.get("private_artifacts") or {}).get("original_code") or "")
-            item["changed"] = bool(original) and _norm_ws(candidate) != _norm_ws(original)
-        if item["compiled"] and private.get("reference_tests"):
-            program = _execution_program(task, candidate, private)
-            item["passed"] = await asyncio.to_thread(_run_python_program, program)
-    elif task == "unit_test_generation":
-        generated = _candidate_code(text)
-        item["compiled"] = _compiles(generated)
-        item["parseOk"] = bool(generated)
-        try:
-            tree = ast.parse(generated)
-            item["nTests"] = sum(
-                1 for node in ast.walk(tree)
-                if isinstance(node, ast.FunctionDef) and node.name.startswith("test")
+    energy0 = _energy_uj()
+    started = time.perf_counter()
+    ttfts: list[float] = []
+    scores: list[dict] = []
+    first_text = ""
+    for sample_index in range(runs):
+        messages = [
+            {"role": "system", "content": "You are DevSLM, a coding assistant being benchmarked. Follow the output format exactly."},
+            {"role": "user", "content": base_user},
+        ]
+        if agent_mode == "multi":
+            # Two-agent strategy: a short planner call whose plan is fed into the
+            # solving call; tokens/latency aggregate both calls.
+            plan = await complete(
+                [
+                    {"role": "system", "content": "You are the planner agent. Reply with a terse plan."},
+                    {"role": "user", "content": f"Plan how to satisfy this request:\n{base_user}"},
+                ],
+                model=model,
+                temperature=0,
+                max_tokens=128,
             )
-        except (SyntaxError, ValueError):
-            item["nTests"] = 0
-        canonical = str((private.get("private_artifacts") or {}).get("canonical_solution") or "")
-        if item["compiled"] and canonical:
-            suite = f"{canonical}\n{generated}\n"
-            if item["nTests"]:
-                valid, passed = await asyncio.to_thread(_run_pytest_suite, suite)
-                item["nTests"] = max(item["nTests"], passed)
-            else:
-                valid = await asyncio.to_thread(_run_python_program, suite)
-            item["passed"] = valid
-            item["validSuite"] = valid
+            plan_usage = plan.get("usage", {}) or {}
+            item["tokensIn"] += int(plan_usage.get("prompt_tokens", 0))
+            item["tokensOut"] += int(plan_usage.get("completion_tokens", 0))
+            messages.append({"role": "assistant", "content": f"Plan:\n{plan.get('text', '')}"})
+            messages.append({"role": "user", "content": "Produce the final answer in the required output format."})
+
+        try:
+            result = await complete(
+                messages, model=model, temperature=0, max_tokens=max_tokens
+            )
+        except (LLMError, httpx.HTTPError) as exc:
+            item["latencyS"] = round(time.perf_counter() - started, 4)
+            item["error"] = str(exc)[:200]
+            return item
+
+        usage = result.get("usage", {}) or {}
+        item["tokensIn"] += int(usage.get("prompt_tokens", 0))
+        item["tokensOut"] += int(usage.get("completion_tokens", 0))
+        ttft_ms = usage.get("ttft_ms")
+        if ttft_ms:
+            ttfts.append(float(ttft_ms) / 1000.0)
+        text = result.get("text", "")
+        if sample_index == 0:
+            first_text = text
+        scores.append(await _score_sample(task, text, private))
+
+    item["latencyS"] = round(time.perf_counter() - started, 4)
+    item["output"] = first_text[:500]
+    item["costUsd"] = _cost_usd(item["tokensIn"], item["tokensOut"])
+    item["ttftS"] = round(sum(ttfts) / len(ttfts), 4) if ttfts else None
+    item["rssMb"] = _rss_mb()
+    energy1 = _energy_uj()
+    if energy0 is not None and energy1 is not None and energy1 >= energy0:
+        item["energyJ"] = round((energy1 - energy0) / 1_000_000, 4)
+        item["energySource"] = "rapl"
+    elif item["latencyS"]:
+        item["energyJ"] = round(item["latencyS"] * _CPU_TDP_W, 4)
+        item["energySource"] = "estimated"
+
+    first = scores[0]
+    item.update(first)
+    item["samplePasses"] = [bool(s.get("passed")) for s in scores]
+    item["passedAny"] = any(item["samplePasses"])
     return item
 
 
@@ -474,6 +656,40 @@ def _aggregate_benchmark_task(task: str, items: list[dict]) -> dict:
 
     total_latency = sum(float(i.get("latencyS") or 0) for i in items)
     total_out = sum(int(i.get("tokensOut") or 0) for i in items)
+
+    # --- full metric set (brief §4): pass@k, hallucination, memory, cost, energy --
+    exec_items = [i for i in items if i.get("task") in _EXEC_TASKS]
+    sample_lists = [
+        (i.get("samplePasses") or [bool(i.get("passed"))]) for i in exec_items
+    ]
+    samples = max((int(i.get("samples") or 1) for i in items), default=1)
+    pass_at_1 = round(sum(1 for i in exec_items if i.get("passed")) / len(exec_items), 4) if exec_items else None
+    pass_at_k = _pass_at_k(sample_lists, samples) if exec_items else None
+
+    def _hallucinated(item: dict) -> bool:
+        kind = item.get("task")
+        if kind == "bug_detection":
+            return item.get("hasBugPred") is True and item.get("expectedBug") is False
+        if kind in ("code_generation", "code_refactoring"):
+            return bool(item.get("compiled")) and not item.get("passed")
+        if kind == "unit_test_generation":
+            return bool(item.get("compiled")) and not item.get("validSuite")
+        if kind == "code_completion":
+            return bool((item.get("output") or "").strip()) and float(item.get("exactMatch") or 0) == 0.0
+        if kind == "code_explanation":
+            return float(item.get("rougeL") or 0) < 0.2
+        return False
+
+    energy_items = [i for i in items if i.get("energyJ") is not None]
+    if any(i.get("energySource") == "rapl" for i in energy_items):
+        energy_source = "rapl"
+    elif energy_items:
+        energy_source = "estimated"
+    else:
+        energy_source = "unavailable"
+    ttft_items = [float(i["ttftS"]) for i in items if i.get("ttftS") is not None]
+    rss_items = [float(i["rssMb"]) for i in items if i.get("rssMb") is not None]
+
     return {
         "task": task,
         "n": len(items),
@@ -483,8 +699,17 @@ def _aggregate_benchmark_task(task: str, items: list[dict]) -> dict:
         "tokensPerSec": round(total_out / total_latency, 4) if total_latency else None,
         "inputTokens": round(sum(int(i.get("tokensIn") or 0) for i in items) / n, 4) if items else None,
         "outputTokens": round(total_out / n, 4) if items else None,
-        "ttftS": None,
-        "vramGb": None,
+        "ttftS": round(sum(ttft_items) / len(ttft_items), 4) if ttft_items else None,
+        "vramGb": None,  # no GPU on this host; never fabricated
+        "passAt1": pass_at_1,
+        "passAtK": pass_at_k,
+        "passAtKK": samples,
+        "hallucinationRate": round(sum(1 for i in items if _hallucinated(i)) / n, 4),
+        "parseFailureRate": round(1 - sum(1 for i in items if i.get("parseOk")) / n, 4),
+        "costUsd": round(sum(float(i.get("costUsd") or 0) for i in items), 6),
+        "energyJ": round(sum(float(i["energyJ"]) for i in energy_items), 4) if energy_items else None,
+        "energySource": energy_source,
+        "rssPeakMb": round(max(rss_items), 1) if rss_items else None,
     }
 
 
@@ -625,6 +850,216 @@ async def benchmark_run(body: BenchmarkRunBody, session: Session = Depends(get_s
 
     # `run`/`tasks` mirror the first model for backward compatibility.
     return {"runs": runs, "run": runs[0]["run"], "tasks": runs[0]["tasks"], "models": models}
+
+
+# --- ablation studies (brief §4) ----------------------------------------------
+#
+# Five controlled comparisons over the shared benchmark harness. Each ablation
+# runs the same tasks/datasets but flips exactly ONE factor, so the delta between
+# arms is attributable to that factor. Executable tasks are sampled ``k`` times so
+# pass@k is meaningful. Results persist as an EvaluationRun (dataset="ablation")
+# whose ``ablations`` column holds the full arm-by-arm comparison.
+
+ABLATION_KINDS = ["base_vs_sft", "quantization", "prompt", "context", "agent"]
+ABLATION_LABELS = {
+    "base_vs_sft": "Base vs fine-tuned (SFT) adapter",
+    "quantization": "FP16 vs INT8 vs INT4 quantisation",
+    "prompt": "Standard vs optimised prompt",
+    "context": "Full vs reduced context window",
+    "agent": "Single-agent vs multi-agent",
+}
+
+
+class BenchmarkAblationBody(BaseModel):
+    model: str = settings.default_model
+    # Model-id overrides for the identity ablations: base/sft (base-vs-SFT) and
+    # fp16/int8/int4 (quantisation). Only the arms you supply are run.
+    variants: dict[str, str] = {}
+    ablations: list[str] | None = None
+    tasks: list[str] | None = None
+    limitPerTask: int = 3
+    samples: int = 3
+
+
+def _ablation_arms(kind: str, base_model: str, variants: dict[str, str]) -> list[dict]:
+    """Arm definitions for one ablation: each is a model + one flipped factor."""
+    if kind == "prompt":
+        return [
+            {"label": "standard", "model": base_model, "promptStyle": "standard"},
+            {"label": "optimized", "model": base_model, "promptStyle": "optimized"},
+        ]
+    if kind == "context":
+        return [
+            {"label": "full", "model": base_model, "contextMode": "full"},
+            {"label": "reduced", "model": base_model, "contextMode": "reduced"},
+        ]
+    if kind == "agent":
+        return [
+            {"label": "single", "model": base_model, "agentMode": "single"},
+            {"label": "multi", "model": base_model, "agentMode": "multi"},
+        ]
+    if kind == "base_vs_sft":
+        arms = [{"label": "base", "model": variants.get("base", base_model)}]
+        if variants.get("sft"):
+            arms.append({"label": "sft", "model": variants["sft"]})
+        return arms
+    if kind == "quantization":
+        return [
+            {"label": quant, "model": variants[quant]}
+            for quant in ("fp16", "int8", "int4")
+            if variants.get(quant)
+        ]
+    return []
+
+
+def _ablation_summary(aggregates: list[dict]) -> dict:
+    """Compact arm roll-up used to line up arms side by side."""
+    if not aggregates:
+        return {}
+
+    def avg(key: str) -> float | None:
+        vals = [float(a[key]) for a in aggregates if a.get(key) is not None]
+        return round(sum(vals) / len(vals), 4) if vals else None
+
+    passes = [a["quality"]["passAt1"] for a in aggregates if a["quality"].get("passAt1") is not None]
+    return {
+        "passAt1": round(sum(passes) / len(passes), 4) if passes else None,
+        "latencyS": avg("latencyS"),
+        "tokensPerSec": avg("tokensPerSec"),
+        "ttftS": avg("ttftS"),
+        "costUsd": round(sum(float(a.get("costUsd") or 0) for a in aggregates), 6),
+        "energyJ": round(sum(float(a["energyJ"]) for a in aggregates if a.get("energyJ") is not None), 4)
+        if any(a.get("energyJ") is not None for a in aggregates)
+        else None,
+        "hallucinationRate": avg("hallucinationRate"),
+        "parseFailureRate": avg("parseFailureRate"),
+    }
+
+
+async def _run_ablation_arm(
+    arm: dict,
+    tasks: list[str],
+    task_data: dict[str, tuple[list[dict], dict[str, dict]]],
+    samples: int,
+) -> dict:
+    aggregates: list[dict] = []
+    for task in tasks:
+        rows, private_by_id = task_data[task]
+        items = [
+            await _benchmark_item(
+                task,
+                row,
+                private_by_id.get(row.get("id"), {}),
+                arm["model"],
+                prompt_style=arm.get("promptStyle", "standard"),
+                context_mode=arm.get("contextMode", "full"),
+                agent_mode=arm.get("agentMode", "single"),
+                samples=samples,
+            )
+            for row in rows
+        ]
+        aggregates.append(_aggregate_benchmark_task(task, items))
+    return {
+        "label": arm["label"],
+        "config": {k: v for k, v in arm.items() if k != "label"},
+        "tasks": {a["task"]: a for a in aggregates},
+        "summary": _ablation_summary(aggregates),
+    }
+
+
+@router.post("/benchmark/ablations")
+async def benchmark_ablations(body: BenchmarkAblationBody, session: Session = Depends(get_session)):
+    """Run controlled ablation arms over the benchmark harness and persist them.
+
+    Every arm runs the same dataset slice; only the named factor differs, so the
+    delta between arms is attributable to that factor. Identity ablations
+    (base_vs_sft, quantization) need contrasting model ids via ``variants``;
+    without them the ablation is reported as ``insufficient`` rather than faked.
+    """
+    requested = [a for a in (body.ablations or ABLATION_KINDS)]
+    unknown = [a for a in requested if a not in ABLATION_KINDS]
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": {"code": "UNKNOWN_ABLATION", "message": f"unknown ablations: {', '.join(unknown)}"}},
+        )
+    kinds = [k for k in ABLATION_KINDS if k in set(requested)] or list(ABLATION_KINDS)
+
+    requested_tasks = body.tasks or BENCHMARK_TASKS
+    bad_tasks = [t for t in requested_tasks if t not in BENCHMARK_TASKS]
+    if bad_tasks:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": {"code": "UNKNOWN_TASK", "message": f"unknown tasks: {', '.join(bad_tasks)}"}},
+        )
+    tasks = [t for t in BENCHMARK_TASKS if t in set(requested_tasks)] or list(BENCHMARK_TASKS)
+    limit = max(1, min(int(body.limitPerTask or 3), 250))
+    samples = max(1, min(int(body.samples or 1), 20))
+
+    data_dir = _benchmark_data_dir()
+    if data_dir is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": {
+                    "code": "BENCHMARK_DATA_NOT_FOUND",
+                    "message": "Benchmark datasets not found. Set BENCHMARK_DATA_DIR to the datasets directory.",
+                }
+            },
+        )
+
+    task_data: dict[str, tuple[list[dict], dict[str, dict]]] = {}
+    for task in tasks:
+        rows = _load_jsonl(data_dir / "test" / f"{task}.jsonl", limit=limit)
+        wanted = {r.get("id") for r in rows}
+        private_by_id = {
+            r.get("id"): r
+            for r in _load_jsonl(data_dir / "private" / "test" / f"{task}.jsonl")
+            if r.get("id") in wanted
+        }
+        task_data[task] = (rows, private_by_id)
+
+    results: dict[str, dict] = {}
+    for kind in kinds:
+        arms = _ablation_arms(kind, body.model, body.variants)
+        entry: dict = {"kind": kind, "label": ABLATION_LABELS[kind], "arms": []}
+        if len(arms) < 2:
+            entry["note"] = (
+                "insufficient contrasting arms — supply model ids in `variants` "
+                "(base/sft for base_vs_sft; two or more of fp16/int8/int4 for quantization)"
+            )
+            results[kind] = entry
+            continue
+        for arm in arms:
+            entry["arms"].append(await _run_ablation_arm(arm, tasks, task_data, samples))
+        results[kind] = entry
+
+    run_id = _next_id(session)
+    metrics = {
+        "kind": "ablation",
+        "tasks": tasks,
+        "limitPerTask": limit,
+        "samples": samples,
+        "totalArms": sum(len(r["arms"]) for r in results.values()),
+    }
+    row = EvaluationRun(
+        id=run_id,
+        repo="",
+        model=body.model,
+        dataset="ablation",
+        metrics=json.dumps(metrics),
+        ablations=json.dumps({"ablations": results, "variants": body.variants}),
+    )
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    audit.log(
+        "benchmark_ablation",
+        "eval-harness",
+        "run_ablations",
+        {"run": run_id, "ablations": kinds, "arms": metrics["totalArms"], "samples": samples},
+    )
+    return {"run": _public(row), "ablations": results}
 
 
 @router.get("/runs/{run_id}")

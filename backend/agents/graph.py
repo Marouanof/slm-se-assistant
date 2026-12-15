@@ -1,20 +1,39 @@
 """LangGraph orchestration + the agent registry.
 
-The graph walks plan -> analyze -> code -> test -> review -> deploy -> monitor -> done.
-Each node is an async function that calls the live inference gateway with that
-agent's system prompt. `run_workflow` streams node transitions for the UI.
+The workflow is a real multi-agent graph, not a fixed pipeline:
+
+    START → plan → analyze → code → test → review ─┬─► code   (fix loop)
+                                                    └─► deploy → monitor → END
+
+* ``review`` has a **conditional edge**: when the review text flags a real defect
+  the run loops back to ``code`` to fix it, bounded by ``workflow_max_fix_iterations``
+  (a loop guard), otherwise it proceeds to deploy.
+* ``analyze`` runs a **tool loop**: the agent picks a tool from its allowlist and
+  the call executes through the six-stage security pipeline (so allowlist,
+  approval, sandbox and audit all apply) — agents autonomously invoke tools.
+* Every node/tool step is appended to a **trajectory** and charged against a
+  per-run **AutonomyBudget** (agents/budget.py); exceeding a limit stops the run
+  cleanly with ``stoppedReason`` instead of looping or overspending.
+
+`run_workflow` streams node transitions (and the accumulating trajectory) for the
+UI and persists the trajectory via the caller (api/agents.py).
 """
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import AsyncIterator
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from agents import code_review, debug, devops, docs, test_gen
+from agents.budget import AutonomyBudget, BudgetExceeded
 from agents.llm_client import complete
 from agents.routing import NODE_TASKS, model_for_agent, task_for_agent
+from config import settings
+from llmops.tracing import PRICE_PER_1K_TOKENS
 
 # --------------------------------------------------------------------------------------
 # Agent registry (6 specialist agents surfaced in the UI)
@@ -73,6 +92,17 @@ def _hash(text: str) -> str:
 
 NODES = ["plan", "analyze", "code", "test", "review", "deploy", "monitor"]
 
+# Node → agent id, so the tool loop and trajectory can attribute work per agent.
+NODE_AGENT = {
+    "plan": "refactor",
+    "analyze": "code-review",
+    "code": "refactor",
+    "test": "test-gen",
+    "review": "code-review",
+    "deploy": "devops",
+    "monitor": "devops",
+}
+
 _NODE_PROMPTS = {
     "plan": ("You are the planner.", "Outline the steps to resolve this PR."),
     "analyze": (code_review.SYSTEM_PROMPT, "Analyze the change set."),
@@ -83,6 +113,10 @@ _NODE_PROMPTS = {
     "monitor": (devops.SYSTEM_PROMPT, "Describe post-deploy monitoring."),
 }
 
+# Markers a review uses to flag a defect that warrants one more code pass.
+_FIX_MARKERS = re.compile(r"\b(bug|critical|vulnerab|must fix|defect|regression|incorrect)\b", re.I)
+_TOOL_CHOICE = re.compile(r"\{.*\}", re.DOTALL)
+
 
 class WorkflowState(TypedDict, total=False):
     repo: str
@@ -90,10 +124,78 @@ class WorkflowState(TypedDict, total=False):
     context: str
     node: str
     log: list[str]
+    trajectory: list[dict]
+    iterations: int
+    needs_fix: bool
+    budget: AutonomyBudget
+    stopped_reason: str
+
+
+def _extract_tool_choice(text: str) -> dict | None:
+    """Parse a strict-JSON tool choice from model output, or None."""
+    match = _TOOL_CHOICE.search(text or "")
+    if not match:
+        return None
+    try:
+        choice = json.loads(match.group(0))
+    except ValueError:
+        return None
+    return choice if isinstance(choice, dict) else None
+
+
+async def _tool_loop(state: WorkflowState, agent_id: str, budget: AutonomyBudget,
+                    max_calls: int = 3) -> list[dict]:
+    """Bounded ReAct-style loop: the agent chooses a tool, it runs via the pipeline.
+
+    Returns the tool steps taken. Nothing is executed if the model's output is
+    not a valid tool choice, so a plain completion (as in tests) is a clean no-op.
+    """
+    from security import allowlist
+    from security.pipeline import secure_tool_call
+
+    tools = allowlist.tools_for(agent_id)
+    if not tools:
+        return []
+    system = (
+        "You may call exactly one tool at a time. Reply with strict JSON only: "
+        '{"tool": "<name>", "args": {...}} to call a tool, or {"done": true} to finish. '
+        f"Available tools: {tools}."
+    )
+    steps: list[dict] = []
+    for _ in range(max_calls):
+        prompt = [
+            {"role": "system", "content": system},
+            {"role": "user", "content":
+                f"repo={state.get('repo')} pr={state.get('pr')}\n"
+                f"Diff:\n{(state.get('context') or '')[:4000]}"},
+        ]
+        result = await complete(prompt, task=NODE_TASKS.get("analyze"))
+        usage = result.get("usage") or {}
+        tokens = int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0))
+        budget.charge(steps=1, tokens=tokens, cost_usd=tokens / 1000 * PRICE_PER_1K_TOKENS)
+        choice = _extract_tool_choice(result.get("text", ""))
+        if not choice or choice.get("done") or not isinstance(choice.get("tool"), str):
+            break
+        tool = choice["tool"]
+        args = choice.get("args") if isinstance(choice.get("args"), dict) else {}
+        try:
+            outcome = await secure_tool_call(agent_id, tool, args)
+        except Exception as exc:  # denial/failure is recorded, never hidden
+            detail = getattr(exc, "detail", None)
+            outcome = {"error": detail if detail is not None else str(exc)}
+        steps.append({
+            "node": "tool",
+            "tool": tool,
+            "args": args,
+            "ok": "error" not in outcome,
+            "summary": json.dumps(outcome, default=str)[:200],
+        })
+    return steps
 
 
 def _make_node(name: str):
     async def _node(state: WorkflowState) -> WorkflowState:
+        budget = state["budget"]
         system, user = _NODE_PROMPTS[name]
         prompt = f"{user} (repo={state.get('repo')} pr={state.get('pr')})"
         context = state.get("context") or ""
@@ -104,30 +206,87 @@ def _make_node(name: str):
             temperature=0.2,
             task=NODE_TASKS.get(name),
         )
+        usage = result.get("usage") or {}
+        tokens = int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0))
+        cost = tokens / 1000 * PRICE_PER_1K_TOKENS
+        budget.charge(steps=1, tokens=tokens, cost_usd=cost)
+
+        text = result.get("text", "")
+        step = {
+            "node": name,
+            "agent": NODE_AGENT.get(name, ""),
+            "tokens": tokens,
+            "latencyMs": int(usage.get("latency_ms", 0)),
+            "summary": text[:160],
+        }
+        trajectory = [*state.get("trajectory", []), step]
+
+        # `analyze` also runs the autonomous tool loop.
+        if name == "analyze":
+            tool_steps = await _tool_loop(state, NODE_AGENT["analyze"], budget)
+            trajectory.extend(tool_steps)
+
         log = list(state.get("log", []))
-        log.append(f"{name}: {result['text'][:160]}")
-        return {**state, "node": name, "log": log}
+        log.append(f"{name}: {text[:160]}")
+        update: WorkflowState = {**state, "node": name, "log": log, "trajectory": trajectory}
+
+        if name == "review":
+            needs_fix = bool(_FIX_MARKERS.search(text))
+            update["needs_fix"] = needs_fix
+            update["iterations"] = int(state.get("iterations", 0)) + (1 if needs_fix else 0)
+        return update
 
     return _node
+
+
+def _route_after_review(state: WorkflowState) -> str:
+    """Conditional edge: loop back to code while fixes are needed and budget allows."""
+    if state.get("needs_fix") and int(state.get("iterations", 0)) < settings.workflow_max_fix_iterations:
+        return "code"
+    return "deploy"
 
 
 def build_graph():
     graph = StateGraph(WorkflowState)
     for node in NODES:
         graph.add_node(node, _make_node(node))
-    graph.add_edge(START, NODES[0])
-    for a, b in zip(NODES, NODES[1:]):
-        graph.add_edge(a, b)
-    graph.add_edge(NODES[-1], END)
+    graph.add_edge(START, "plan")
+    graph.add_edge("plan", "analyze")
+    graph.add_edge("analyze", "code")
+    graph.add_edge("code", "test")
+    graph.add_edge("test", "review")
+    graph.add_conditional_edges("review", _route_after_review, {"code": "code", "deploy": "deploy"})
+    graph.add_edge("deploy", "monitor")
+    graph.add_edge("monitor", END)
     return graph.compile()
 
 
 async def run_workflow(repo: str, pr: int, context: str = "") -> AsyncIterator[dict]:
-    """Stream {node, log} transitions as the graph executes."""
+    """Stream {node, log, trajectory} transitions as the graph executes.
+
+    A run that exceeds its autonomy budget stops cleanly and emits a final
+    ``stoppedReason`` rather than looping or overspending.
+    """
     compiled = build_graph()
-    state: WorkflowState = {"repo": repo, "pr": pr, "context": context, "node": "plan", "log": []}
-    async for event in compiled.astream(state):
-        # event is {node_name: state_delta}
-        for node_name, delta in event.items():
-            yield {"node": node_name, "log": delta.get("log", [])}
-    yield {"node": "done", "log": state.get("log", [])}
+    budget = AutonomyBudget.from_settings()
+    state: WorkflowState = {
+        "repo": repo, "pr": pr, "context": context, "node": "plan",
+        "log": [], "trajectory": [], "iterations": 0, "needs_fix": False, "budget": budget,
+    }
+    stopped_reason = ""
+    try:
+        async for event in compiled.astream(state):
+            for node_name, delta in event.items():
+                state = {**state, **delta}
+                yield {"node": node_name, "log": delta.get("log", []),
+                       "trajectory": delta.get("trajectory", [])}
+    except BudgetExceeded as exc:
+        stopped_reason = exc.reason
+    yield {
+        "node": "done",
+        "log": state.get("log", []),
+        "trajectory": state.get("trajectory", []),
+        "iterations": state.get("iterations", 0),
+        "budget": budget.snapshot(),
+        "stoppedReason": stopped_reason,
+    }

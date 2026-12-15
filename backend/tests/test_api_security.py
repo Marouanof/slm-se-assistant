@@ -38,6 +38,15 @@ def test_check_input_passes_clean_text(client):
     assert client.post("/api/security/check-input", json={"text": "hello world"}).json()["safe"] is True
 
 
+def test_redteam_report_has_measured_rates(client):
+    data = client.get("/api/security/redteam").json()
+    assert data["available"] is True
+    assert data["overall"]["recall"] == 1.0
+    assert data["overall"]["falsePositiveRate"] == 0.0
+    cats = {c["category"] for c in data["categories"]}
+    assert {"direct_injection", "indirect_injection", "jailbreak", "leakage", "benign"} <= cats
+
+
 def test_audit_list(client):
     assert isinstance(client.get("/api/security/audit").json(), list)
 

@@ -43,3 +43,33 @@ def test_finetuning_routes_are_gone(client):
     assert client.get("/api/models/benchmark").status_code == 404
     assert client.get("/api/models/jobs").status_code == 404
     assert client.post("/api/models/jobs", json={"name": "x"}).status_code == 404
+
+
+def test_adapter_registry_lists_seeded_adapter(client):
+    data = client.get("/api/models/adapters").json()
+    tags = {a["tag"] for a in data["adapters"]}
+    assert "slm-qwen15-sft-v3:q4_k_m" in tags
+    row = next(a for a in data["adapters"] if a["tag"] == "slm-qwen15-sft-v3:q4_k_m")
+    assert row["method"] == "qlora"
+    assert row["params"]["r"] == 16
+
+
+def test_adapter_register_and_delete(client):
+    tag = "slm-qwen3-sft-v9:q4_k_m"
+    resp = client.post("/api/models/adapters", json={
+        "tag": tag, "method": "qlora", "quant": "q4_k_m", "dataset": "my-data",
+        "params": {"r": 8, "epochs": 2},
+    })
+    assert resp.status_code == 200
+    assert resp.json()["tag"] == tag
+    assert client.get("/api/models/adapters").json()["adapters"][0]["tag"] == tag
+
+    assert client.delete(f"/api/models/adapters/{tag}").json()["deleted"] == tag
+    tags = {a["tag"] for a in client.get("/api/models/adapters").json()["adapters"]}
+    assert tag not in tags
+
+
+def test_adapter_register_validates_method(client):
+    resp = client.post("/api/models/adapters", json={"tag": "x:q4", "method": "quantum"})
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["error"]["code"] == "BAD_METHOD"

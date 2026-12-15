@@ -3,14 +3,26 @@
 from __future__ import annotations
 
 import httpx
+from sqlmodel import Session, select
 
 from api.deploy import health_of
+from db.models import Environment
+from db.session import engine
 
 
 def test_environments_are_configuration_rows(client):
+    # The environment health URL is configuration, not a code constant: a host
+    # `.env` may point at a real URL whose probe raises ConnectError. Blank the
+    # stored URLs so the test asserts the row/health contract, not the host config.
+    with Session(engine) as session:
+        for row in session.exec(select(Environment)).all():
+            row.url = ""
+            session.add(row)
+        session.commit()
+
     envs = client.get("/api/deploy/environments").json()["environments"]
     assert {e["name"] for e in envs} >= {"staging", "canary", "production"}
-    # URLs default to empty in tests, so health is honestly "unknown".
+    # No configured URL -> health is honestly "unknown", never fabricated.
     assert all(e["health"] == "unknown" for e in envs)
 
 

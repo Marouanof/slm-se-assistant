@@ -5,7 +5,10 @@ operates on real data: the connected GitHub repository, real Ollama models behin
 the inference gateway, real Postgres state, real Docker-sandbox execution, and real
 GitHub Actions/deployment APIs. There is no demo/mock inference path.
 
-Fine-tuning is intentionally out of scope (handled externally, e.g. in Colab).
+Fine-tuning is performed externally on Google Colab using Unsloth with
+LoRA/QLoRA (PEFT). The deployment host has no local GPU, so the backend does not
+train; it imports the exported adapter as an Ollama tag and serves it through the
+inference gateway. The reproducible workflow lives in [`finetune/`](finetune/).
 
 ## Quickstart
 
@@ -41,11 +44,35 @@ public sign-up). GitHub repositories are imported live with `GITHUB_TOKEN`.
 5. **Models** — the live model tags from the gateway, real GPU/CPU telemetry, and
    metrics from real evaluation runs. No fine-tuning UI.
 6. **Evaluation** — runs a real model + sandbox harness and reports only measured
-   metrics. Labelled-dataset metrics and ablations are omitted.
+   metrics (pass@k, hallucination rate, cost/task, energy, memory), plus five
+   controlled ablation studies (base-vs-SFT, quantisation, prompt, context,
+   single-vs-multi-agent).
 7. **DevOps** — live GitHub Actions runs/jobs/logs. Promote/rollback creates a real
    GitHub deployment after approval, or returns an explicit integration error.
-8. **Security** — runtime threat feed/safeguards plus a real repository scan that
-   fetches repo files and persists secret/pattern findings.
+8. **Security** — runtime threat feed/safeguards, a real repository scan that
+   fetches repo files and persists secret/pattern findings, and a labelled
+   red-team harness with measured detection rates.
+
+## Research & automation
+
+Beyond the screens, the backend ships the research and operational surfaces the
+course brief calls for:
+
+- **Ablation studies** — `POST /api/evaluation/benchmark/ablations` runs controlled
+  arms over the shared benchmark harness and persists each comparison.
+- **Full metric set** — pass@k, hallucination rate, cost/task, energy (RAPL or a
+  labelled estimate) and per-run memory, alongside the existing correctness metrics.
+- **Real MCP** — `mcp/` implements the Model Context Protocol (JSON-RPC 2.0,
+  revision `2024-11-05`) over stdio and Streamable HTTP, behind the security
+  pipeline (`mcp/protocol.py`, `mcp/server.py`, `mcp/stdio.py`).
+- **LLMOps registries** — DB-backed prompt registry (content-hashed immutable
+  versions), dataset registry and evaluation index (`llmops/registry.py`,
+  `api/ops.py`), plus persisted agent trajectories.
+- **Agent autonomy budgets** — per-run step/token/cost/time ceilings that stop a
+  run cleanly instead of looping (`agents/budget.py`).
+- **CI/CD assistant** — `.github/workflows/devslm.yml` runs the assistant on PRs
+  (AI review → test gen + sandbox run → quality/supply-chain scan → PR comment)
+  and on pushes (quality + red-team scan).
 
 ## Architecture
 

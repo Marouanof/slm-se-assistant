@@ -10,7 +10,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from config import settings
 from db.models import PullRequest, Repository
 from db.session import get_session
 from integrations import github_app

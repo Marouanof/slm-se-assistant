@@ -16,20 +16,20 @@ from sse_starlette.sse import EventSourceResponse
 
 from api.common import github_error, repo_identity
 from api.deploy import execute_approval, parse_payload
-from api.quality import PythonStaticAdapter, SecretPatternAdapter
+from api.quality import PythonStaticAdapter, SecretPatternAdapter, SupplyChainAdapter
 from db.models import Approval, AuditLog, Finding, ThreatEvent
 from db.session import engine, get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
 from security import approval as approval_mod, audit
-from security import input_filter
+from security import input_filter, redteam
 from security.flags import FLAG_NAMES, all_flags, set_flag
 from security.pipeline import secure_tool_call
 
 router = APIRouter(prefix="/api/security", tags=["security"])
 
 SCAN_CATEGORY = "security-scan"
-SCAN_TOOLS = [PythonStaticAdapter(), SecretPatternAdapter()]
+SCAN_TOOLS = [PythonStaticAdapter(), SecretPatternAdapter(), SupplyChainAdapter()]
 MAX_SCAN_FILES = 60
 MAX_SCAN_CHARS = 60_000
 
@@ -245,6 +245,17 @@ class CheckInputBody(BaseModel):
 def check_input(body: CheckInputBody):
     found = input_filter.scan(body.text)
     return {"safe": not found, "threats": found}
+
+
+@router.get("/redteam")
+def redteam_report():
+    """Measured detection rates over the labelled red-team corpus.
+
+    Runs the input filter across direct/indirect injection, jailbreak and
+    leakage attacks plus benign controls, returning per-category detection rates
+    and overall precision/recall/F1 + false-positive rate.
+    """
+    return redteam.run_harness()
 
 
 class ToolTriggerBody(BaseModel):

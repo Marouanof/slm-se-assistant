@@ -9,8 +9,12 @@ number. SonarQube is not part of this build and is reported as unavailable.
 from __future__ import annotations
 
 import ast
+import json
 import re
+import shutil
+import subprocess
 import uuid
+from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -24,7 +28,7 @@ from integrations.github_app import GitHubNotConfigured
 
 router = APIRouter(prefix="/api/quality", tags=["quality"])
 
-SCAN_CATEGORIES = {"python-static", "secret-pattern", "sonarqube"}
+SCAN_CATEGORIES = {"python-static", "secret-pattern", "sonarqube", "ruff", "supply-chain"}
 
 _SECRET_PATTERNS = [
     ("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}"), "critical"),
@@ -145,6 +149,68 @@ class PythonStaticAdapter:
         return {"tool": self.tool, "available": True, "issues": issues}
 
 
+_SECURITY_RULES = re.compile(r"^(?:S\d|F821|F811|E999)")
+
+
+def _ruff_severity(code: str) -> str:
+    """Map a ruff rule code to a finding severity (bands, not per-rule)."""
+    if _SECURITY_RULES.match(code):
+        return "critical"
+    if code[:1] in ("E", "F", "W"):
+        return "warning"
+    return "info"
+
+
+class RuffAdapter:
+    """Real linter: runs ``ruff`` on the file content when it is installed.
+
+    This is a genuine analyzer, not a heuristic — the findings are exactly what
+    ruff reports. When ruff is not on PATH the adapter reports ``available:
+    false`` so the UI never claims a clean lint it did not run.
+    """
+
+    tool = "ruff"
+
+    def run(self, path: str, content: str) -> dict:
+        if shutil.which("ruff") is None:
+            return {
+                "tool": self.tool,
+                "available": False,
+                "issues": [],
+                "note": "ruff is not installed in this deployment",
+            }
+        if not path.lower().endswith(".py"):
+            return {
+                "tool": self.tool,
+                "available": True,
+                "issues": [],
+                "note": "ruff checks apply to .py files only",
+            }
+        try:
+            proc = subprocess.run(
+                ["ruff", "check", "--output-format=json", "--stdin-filename", path, "-"],
+                input=content, capture_output=True, text=True, timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"tool": self.tool, "available": False, "issues": [], "note": f"ruff failed: {exc}"}
+        try:
+            diagnostics = json.loads(proc.stdout or "[]")
+        except ValueError:
+            return {"tool": self.tool, "available": False, "issues": [], "note": "ruff returned unparseable output"}
+        issues = []
+        for item in diagnostics if isinstance(diagnostics, list) else []:
+            code = str(item.get("code") or "")
+            location = item.get("location") or {}
+            issues.append({
+                "path": path,
+                "line": int(location.get("row", 1)),
+                "rule": code or "ruff",
+                "message": str(item.get("message") or ""),
+                "severity": _ruff_severity(code),
+            })
+        return {"tool": self.tool, "available": True, "issues": issues}
+
+
 class SecretPatternAdapter:
     tool = "secret-pattern"
 
@@ -177,7 +243,125 @@ class SonarQubeAdapter:
         }
 
 
-ADAPTERS = [PythonStaticAdapter(), SecretPatternAdapter(), SonarQubeAdapter()]
+def _manifest_kind(path: str) -> str | None:
+    name = Path(path).name.lower()
+    if name.startswith("requirements") and name.endswith(".txt"):
+        return "requirements"
+    if name == "pyproject.toml":
+        return "pyproject"
+    if name == "package.json":
+        return "npm"
+    if name in ("environment.yml", "environment.yaml"):
+        return "conda"
+    return None
+
+
+_PIN_OPS = ("==", "~=", ">=", "<=", "!=", "===", "<", ">")
+
+
+class SupplyChainAdapter:
+    """Dependency-manifest scan: unpinned deps, insecure indexes, install hooks.
+
+    Honest scope: without an online advisory database there is no CVE/typosquat
+    lookup, so this reports structural supply-chain risks that are verifiable from
+    the manifest text alone — never a fabricated vulnerability.
+    """
+
+    tool = "supply-chain"
+
+    def run(self, path: str, content: str) -> dict:
+        kind = _manifest_kind(path)
+        if kind is None:
+            return {
+                "tool": self.tool,
+                "available": True,
+                "issues": [],
+                "note": "Not a dependency manifest — supply-chain checks apply to requirements/pyproject/package.json/environment files",
+            }
+        issues: list[dict] = []
+        if kind == "requirements":
+            issues = self._requirements(path, content)
+        elif kind == "npm":
+            issues = self._npm(path, content)
+        elif kind == "pyproject":
+            issues = self._pyproject(path, content)
+        elif kind == "conda":
+            issues = self._conda(path, content)
+        return {"tool": self.tool, "available": True, "issues": issues}
+
+    def _issue(self, path: str, line: int, rule: str, message: str, severity: str) -> dict:
+        return {"path": path, "line": line, "rule": rule, "message": message, "severity": severity}
+
+    def _requirements(self, path: str, content: str) -> list[dict]:
+        issues: list[dict] = []
+        for i, raw in enumerate(content.splitlines(), start=1):
+            line = raw.split("#", 1)[0].strip()
+            if not line or line.startswith(("-r", "-e", "--", "git+")):
+                continue
+            if "http://" in line:
+                issues.append(self._issue(path, i, "insecure-index",
+                                          "Dependency resolved over plain HTTP (no integrity/transport security)", "critical"))
+                continue
+            if "@" in line:
+                issues.append(self._issue(path, i, "unpinned-vcs",
+                                          f"VCS/direct-URL dependency: {line[:80]}", "warning"))
+                continue
+            if not any(op in line for op in _PIN_OPS):
+                issues.append(self._issue(path, i, "unpinned-dependency",
+                                          f"Unpinned dependency '{line[:60]}' — pin a version for reproducible builds", "warning"))
+        return issues
+
+    def _npm(self, path: str, content: str) -> list[dict]:
+        issues: list[dict] = []
+        try:
+            data = json.loads(content)
+        except ValueError:
+            return issues
+        for section in ("dependencies", "devDependencies", "optionalDependencies"):
+            for name, version in (data.get(section) or {}).items():
+                v = str(version)
+                if v in ("", "*", "latest") or v.startswith(("http://", "git+", "file:")):
+                    line = _line_of(content, f'"{name}"')
+                    issues.append(self._issue(path, line, "unpinned-dependency",
+                                              f"Unpinned dependency {name}@{v or '*'} in {section}", "warning"))
+        for hook in ("preinstall", "install", "postinstall", "prepare", "prepublish"):
+            cmd = (data.get("scripts") or {}).get(hook)
+            if cmd and re.search(r"(curl|wget|node\s+-e|(?:sh|bash)\s+-c|\|\s*(?:sh|bash))", str(cmd)):
+                line = _line_of(content, f'"{hook}"')
+                issues.append(self._issue(path, line, "install-hook",
+                                          f"Install hook '{hook}' downloads or executes code: supply-chain risk", "critical"))
+        return issues
+
+    def _pyproject(self, path: str, content: str) -> list[dict]:
+        issues: list[dict] = []
+        for i, raw in enumerate(content.splitlines(), start=1):
+            if re.search(r'^\s*[A-Za-z0-9_.-]+\s*=\s*["\'](\*|)["\']', raw):  # poetry: dep = "*"
+                issues.append(self._issue(path, i, "unpinned-dependency",
+                                          f"Unpinned dependency: {raw.strip()[:60]}", "warning"))
+            if "http://" in raw:
+                issues.append(self._issue(path, i, "insecure-index",
+                                          "Dependency index/source over plain HTTP", "critical"))
+        return issues
+
+    def _conda(self, path: str, content: str) -> list[dict]:
+        issues: list[dict] = []
+        in_deps = False
+        for i, raw in enumerate(content.splitlines(), start=1):
+            if re.match(r"^\s*dependencies\s*:", raw):
+                in_deps = True
+                continue
+            if in_deps and re.match(r"^\S", raw):  # left a block
+                in_deps = False
+            if in_deps and re.match(r"^\s*-\s+[A-Za-z0-9_.-]+\s*$", raw):
+                issues.append(self._issue(path, i, "unpinned-dependency",
+                                          f"Unpinned dependency: {raw.strip()[:60]}", "warning"))
+        return issues
+
+
+ADAPTERS = [
+    PythonStaticAdapter(), RuffAdapter(), SecretPatternAdapter(),
+    SonarQubeAdapter(), SupplyChainAdapter(),
+]
 
 
 async def _fetch(repo: str, path: str, ref: str | None) -> tuple[str, str]:
@@ -267,7 +451,11 @@ async def summary(
     open_findings = session.exec(stmt).all()
     criticals = sum(1 for f in open_findings if f.severity == "critical")
     warnings = sum(1 for f in open_findings if f.severity == "warning")
+    infos = sum(1 for f in open_findings if f.severity == "info")
     weighted = criticals * 3 + warnings
+    # Technical-debt estimate: remediation minutes from real open findings
+    # (critical 60m, warning 20m, info 5m). An explicit heuristic, not a scan result.
+    debt_minutes = criticals * 60 + warnings * 20 + infos * 5
     files = len({f.path for f in open_findings})
     coverage = get_coverage(repo, path, session)
     complexity = None
@@ -287,6 +475,7 @@ async def summary(
         "vulnCount": criticals,
         "issues": len(open_findings),
         "files": files,
+        "debtMinutes": debt_minutes,
     }
 
 

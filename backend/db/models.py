@@ -190,3 +190,79 @@ class EvaluationRun(SQLModel, table=True):
     metrics: str = "{}"  # JSON: measured metrics only
     ablations: str = "{}"  # JSON: empty unless controlled experiments were run
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class FineTuneAdapter(SQLModel, table=True):
+    """A registered fine-tuned adapter (trained externally on Google Colab).
+
+    Training happens off-app (no local GPU); this row is the app-side registry
+    that records what was produced and how, so the served tag is reproducible.
+    ``params`` holds the JSON hyperparameters from the Colab run.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tag: str = Field(index=True, unique=True)  # served inference tag, e.g. slm-qwen15-sft-v3:q4_k_m
+    base_model: str = "Qwen/Qwen2.5-Coder-1.5B-Instruct"
+    method: str = "qlora"  # qlora | lora | full
+    dataset: str = ""
+    quant: str = "q4_k_m"
+    params: str = "{}"  # JSON hyperparameters
+    notes: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Trajectory(SQLModel, table=True):
+    """A persisted agent-workflow trajectory (LLMOps).
+
+    Records the ordered node/tool steps a multi-agent run actually took, the
+    token/cost usage charged against its autonomy budget, and why it stopped —
+    the audit trail behind the LLMOps dashboard.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    thread_id: str = Field(index=True)
+    repo: str = ""
+    pr_number: Optional[int] = None
+    status: str = "running"  # running | done | error | stopped
+    stopped_reason: str = ""
+    iterations: int = 0
+    tokens: int = 0
+    cost_usd: float = 0.0
+    steps: str = "[]"  # JSON: [{"node","tool","tokens","latencyMs","summary"}]
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class PromptVersion(SQLModel, table=True):
+    """A versioned prompt in the LLMOps prompt registry.
+
+    ``name`` is the logical prompt (e.g. ``code-review.system``); each row is one
+    immutable version of it, identified by a content hash so a change is always
+    traceable to an exact prompt text regardless of edits.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True)
+    version: int = 1
+    hash: str = ""
+    content: str = ""
+    label: str = ""  # production | candidate | archived
+    notes: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class DatasetRegistry(SQLModel, table=True):
+    """A registered dataset in the LLMOps dataset registry.
+
+    Records which SE tasks a dataset covers and its provenance so every
+    evaluation run can be tied back to a versioned, described corpus.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, unique=True)
+    tasks: str = "[]"  # JSON list of task names
+    source: str = ""
+    rows: int = 0
+    split: str = "test"
+    description: str = ""
+    created_at: datetime = Field(default_factory=utcnow)

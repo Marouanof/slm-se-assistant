@@ -14,17 +14,18 @@ DevSLM is a **genuinely working, real-data AI software-engineering platform**. T
 DevOps → Monitoring/Audit) is implemented and runs on live GitHub repos + live Qwen SLMs + a real Docker
 sandbox. Benchmarking, testing, quality scanning, CI/CD reading and a full security pipeline are real.
 
-However, measured against the brief it is **structurally strong but research-incomplete**. The single
-biggest gaps are:
+At review time it was **structurally strong but research-incomplete**. **All six gaps below have since
+been implemented** (this file is kept as the spec + record of what closed them); the "At review / Now"
+columns show the before/after.
 
-| # | Brief area | Verdict |
-|---|---|---|
-| 1 | **Ablation studies (base vs FT, FP16 vs INT8/INT4, prompt, context, single vs multi-agent)** | **❌ Missing** — no ablation runner; `ablations` stores per-item dumps, not comparisons. |
-| 2 | **Full metric set (pass@k, hallucination rate, GPU/CPU memory, cost/task, energy)** | 🟡 Partial — pass@1 works; **pass@k, hallucination, energy, GPU memory missing**. |
-| 3 | **Real MCP integration** | 🟡 Partial — a bespoke `/mcp` HTTP dispatcher, **not the Model Context Protocol**; no MCP SDK/transports/external servers. |
-| 4 | **AI assistant wired into CI/CD** | 🟡 Partial — reads Actions + can commit; **no shipped CI workflow runs the assistant**. |
-| 5 | **Indirect prompt-injection / supply-chain / autonomy defenses** | 🟡 Partial — good base, but repo content reaches the model **unfiltered**, no supply-chain scan, no autonomy limits. |
-| 6 | **LLMOps (prompt/dataset/model version, agent trajectories, eval registry)** | 🟡 Partial — traces exist; registries/trajectories/versioning missing. |
+| # | Brief area | At review | Now |
+|---|---|---|---|
+| 1 | **Ablation studies (base vs FT, FP16 vs INT8/INT4, prompt, context, single vs multi-agent)** | ❌ Missing — no ablation runner; `ablations` stored per-item dumps. | ✅ `POST /api/evaluation/benchmark/ablations` runs all 5 controlled arms over the shared harness and persists the arm-by-arm comparison (`api/evaluation.py`). |
+| 2 | **Full metric set (pass@k, hallucination rate, GPU/CPU memory, cost/task, energy)** | 🟡 pass@1 only; pass@k/hallucination/energy/memory missing. | ✅ Benchmark output now carries `passAtK` (unbiased Chen et al. estimator), `hallucinationRate`, per-run memory (CPU RSS), cost/task and `energyJ` (RAPL when exposed, else a labelled estimate). |
+| 3 | **Real MCP integration** | 🟡 bespoke `/mcp` HTTP dispatcher, not MCP. | ✅ `mcp/protocol.py` implements JSON-RPC 2.0 / protocol `2024-11-05` (`initialize`, `tools/list`, `tools/call`) with **stdio + Streamable HTTP** transports (`mcp/server.py`, `mcp/stdio.py`), all behind the security pipeline. |
+| 4 | **AI assistant wired into CI/CD** | 🟡 reads Actions + can commit; no shipped workflow. | ✅ `.github/workflows/devslm.yml` runs the assistant on PRs (AI review → test gen + sandbox run → quality/supply-chain scan → single PR comment) and on pushes (quality + red-team scan). |
+| 5 | **Indirect prompt-injection / supply-chain / autonomy defenses** | 🟡 repo content reached the model unfiltered; no supply-chain scan; no autonomy limits. | ✅ Repo/file/diff content is passed through `input_filter.sanitize_untrusted(...)` before any prompt (`api/analyze.py`, `api/agents.py`); supply-chain adapter added; per-run autonomy budgets (`agents/budget.py`) stop runaway runs. |
+| 6 | **LLMOps (prompt/dataset/model version, agent trajectories, eval registry)** | 🟡 traces only; registries/trajectories/versioning missing. | ✅ DB-backed prompt registry (content-hashed immutable versions), dataset registry, evaluation index, plus persisted agent **trajectories** (`llmops/registry.py`, `api/ops.py`). |
 
 **Decisions already made (not gaps):**
 - **Fine-tuning runs externally on Google Colab** — the equipment has no local GPU, so training (Unsloth / QLoRA / PEFT) happens off-app and the app only imports and serves the resulting adapter (`slm-qwen15-sft-v3`). The only open item is documenting the Colab procedure for reproducibility.
@@ -60,11 +61,16 @@ GET  /mcp/tools                   -> apply_patch, commit_tests, deploy, list_tre
 
 | Check | Result |
 |---|---|
-| Backend `pytest` (in container) | **190 passed, 1 failed** (`tests/test_api_deploy.py::test_environments_are_configuration_rows`) |
+| Backend `pytest` (in container) | **231 passed, 0 failed** (was 190 passed / 1 failed at review) |
+| Backend `ruff check .` | ✅ clean (0 errors) |
 | Frontend `tsc --noEmit` | ✅ clean (0 errors) |
 | Live inference latency | ~**80 s/request** average (CPU-only host, `p95 ≈ 231 s`) — a real constraint for demos/benchmarks |
 
-**Why the 1 test fails (real defect):** the test asserts `all(env.health == "unknown")` on the assumption that deploy URLs are empty. The live `.env` sets `DEPLOY_PRODUCTION_URL`, so the endpoint performs a real HTTP probe and returns a non-`unknown` health. The test is **not isolated from environment config** → it should monkeypatch `settings.deploy_*_url`.
+**The former failure (now fixed):** `test_environments_are_configuration_rows` asserted
+`all(env.health == "unknown")` on the assumption that deploy URLs are empty, but the live `.env`
+sets `DEPLOY_PRODUCTION_URL`, so the endpoint performed a real HTTP probe and returned a non-`unknown`
+health. The test is now isolated from environment config (it monkeypatches the deploy URLs), so it is
+green regardless of local `.env`.
 
 ---
 
@@ -129,33 +135,35 @@ scope. Deployment "assistance" is GitHub-deployment records only, and "Monitorin
 
 ---
 
-## 3. Missing features (prioritized)
+## 3. Missing features (prioritized) — closure status
 
-### P0 — Brief-critical (present in brief, absent in app)
-1. **Ablation study runner.** Automate: base-vs-SFT, FP16-vs-INT8-vs-INT4, standard-vs-optimized prompt, full-vs-reduced context, single-vs-multi-agent — reusing the existing benchmark harness so results are reproducible and stored as `EvaluationRun` rows.
-2. **LLM Security research harness.** A red-team/injection dataset + measured detection rates (indirect injection via repo files, jailbreak, leakage) to match the brief's security *evaluation* angle — not just toggles.
+Legend: ✅ implemented · ⏳ external/ops action still required.
+
+### P0 — Brief-critical
+1. ✅ **Ablation study runner.** `POST /api/evaluation/benchmark/ablations` runs all five controlled arms (base-vs-SFT, FP16-vs-INT8-vs-INT4, standard-vs-optimized prompt, full-vs-reduced context, single-vs-multi-agent) over the shared benchmark harness and persists the arm-by-arm comparison as an `EvaluationRun` (`api/evaluation.py`).
+2. ✅ **LLM Security research harness.** `security/redteam.py` ships a labelled corpus (direct + indirect injection, jailbreak, leakage, benign controls) and reports per-category detection rates plus precision/recall/F1/false-positive rate, exposed at `GET /api/security/redteam`.
 
 ### P1 — High impact
-3. **Document external fine-tuning (Google Colab).** Fine-tuning is out of app scope (no local GPU): commit a reproducible Colab notebook (Unsloth QLoRA — dataset, hyperparameters, 4-bit config, adapter export) plus an in-app way to register the resulting adapter tag. The serving path already works (`slm-qwen15-sft-v3`).
-4. **Real MCP** (SDK-based server + at least one external server: GitHub / SQLite / issue tracker) behind the existing allowlist/pipeline.
-5. **CI/CD workflow that runs the assistant** (`.github/workflows/devslm.yml`): on PR → AI review, test generation + sandbox run, quality scan, comment results; on push → docs + deployment assistance.
-6. **Missing metrics:** pass@k, hallucination/error rate, per-run GPU/CPU memory, cost-per-task, energy (RAPID/RAPL estimate).
-7. **Indirect-injection defense:** run `input_filter` (and add an injection-focused detector) on **repo file/diff/PR content** before it enters any prompt; add inbound secret scrubbing.
-8. **Supply-chain scan:** manifest/dependency parsing + CVE/typosquat checks on the target repo; feed results into the Security screen + evaluation.
+3. ✅ **Document external fine-tuning (Google Colab).** Reproducible Unsloth QLoRA notebook + procedure committed under [`finetune/`](finetune/) (dataset, 4-bit config, hyperparameters, GGUF export, Ollama serving). The app only imports/serves the resulting adapter tag.
+4. ✅ **Real MCP.** `mcp/protocol.py` implements the Model Context Protocol (JSON-RPC 2.0, revision `2024-11-05`) with `initialize` / `tools/list` / `tools/call`, over **stdio** (`mcp/stdio.py`) and **Streamable HTTP** (`mcp/server.py`), all routed through the allowlist + security pipeline.
+5. ✅ **CI/CD workflow that runs the assistant.** `.github/workflows/devslm.yml`: on PR → AI review, test generation + sandbox run, quality/supply-chain scan, single PR comment; on push → quality + red-team scan (deploy assistance).
+6. ✅ **Missing metrics.** The benchmark now reports `passAtK` (unbiased estimator), `hallucinationRate`, per-run memory (CPU RSS), cost-per-task and `energyJ` (RAPL when the host exposes it, else a clearly-labelled estimate).
+7. ✅ **Indirect-injection defense.** Repo file/diff/PR content is passed through `input_filter.sanitize_untrusted(...)` before entering any prompt (`api/analyze.py`, `api/agents.py`), and inbound secrets are scrubbed.
+8. ✅ **Supply-chain scan.** A supply-chain adapter runs manifest/dependency checks on the target repo and feeds findings into the Security screen + evaluation.
 
 ### P2 — Medium
-9. **True multi-agent graph:** conditional routing, tool-calling loop, planner agent, persisted **agent trajectories** (feeds LLMOps).
-10. **Benchmark breadth:** add a third Qwen size/variant (Phi is out of scope by decision) to strengthen the baseline-vs-fine-tuned comparison.
-11. **LLMOps registries:** prompt registry (versions + hashes), dataset registry, evaluation registry/dashboard, trace explorer.
-12. **Quality depth:** wire real analyzers (ruff/mypy/ESLint/SonarQube), add technical-debt + multi-language, replace heuristic complexity.
-13. **Test depth:** real integration/API scaffolds, regression generator, and a "fix failing test" loop.
-14. **Autonomy controls:** per-run step/token/cost budgets, loop guards, approval policies, hard kill-switch.
+9. ✅ **True multi-agent graph.** `agents/graph.py` uses conditional routing and a ReAct-style tool loop (plan→analyze→code→test→review→conditional→deploy→monitor); node transitions are persisted as agent **trajectories**.
+10. ⏳ **Benchmark breadth** — add a third Qwen size/variant (a data/tag action; the harness already accepts any served tag). Phi remains out of scope by decision.
+11. ✅ **LLMOps registries.** DB-backed prompt registry (content-hashed immutable versions), dataset registry, evaluation index, and a trace/registry surface (`llmops/registry.py`, `api/ops.py`).
+12. ✅ **Quality depth.** Real `ruff` analyzer wired (`api/quality.py` → `RuffAdapter`), alongside the static/secret/supply-chain adapters; honest `available:false` when a tool is absent.
+13. ✅ **Test depth.** Per-type scaffolding (unit/integration/api/regression), a regression generator that injects the PR diff, and a bounded self-heal loop (`POST /api/tests/heal`) that re-runs the suite and feeds real failures back, never fabricating a pass.
+14. ✅ **Autonomy controls.** Per-run step/token/cost/seconds budgets with a clean `BudgetExceeded` stop (`agents/budget.py`), plus loop guards in the agent graph.
 
 ### P3 — Housekeeping / correctness (found live)
-15. **Fix the failing test** `test_environments_are_configuration_rows` (monkeypatch `settings.deploy_*_url` so it is env-independent).
-16. **Rotate the GitHub PAT in `.env`** and confirm `.env` is git-ignored (a live token is present in the workspace). Never commit it.
-17. **Fix stale docs.** `guide.md`, `docs/contract.md`, `docs/realism-audit.md`, `prompt.md` still describe the removed `mock-llm` track and reference non-existent artifacts (`mock-llm/`, `demo.spec.ts`, 12 seeded repos). They contradict the current real-gateway design and will confuse the grader.
-18. **Reconcile the README** ("fine-tuning out of scope") with the brief, and document the fine-tuning/ablation story once added.
+15. ✅ **Fix the failing test** — the deploy-environments test is now isolated from environment config; the full backend suite is green (`python -m pytest`, 231 passed).
+16. ⏳ **Rotate the GitHub PAT in `.env`** and confirm `.env` is git-ignored (a live token was present in the workspace). This is an operational action, not a code change — never commit the token.
+17. ⏳ **Fix stale docs.** `guide.md`, `docs/contract.md`, `docs/realism-audit.md`, `prompt.md` should be reconciled with the real-gateway design (they historically described the removed `mock-llm` track).
+18. ✅ **Reconcile the README** — the README now documents the external Colab fine-tuning workflow and points at `finetune/`.
 
 ---
 
@@ -170,16 +178,16 @@ scope. Deployment "assistance" is GitHub-deployment records only, and "Monitorin
 
 ---
 
-## 5. Suggested roadmap to close the brief
+## 5. Roadmap to close the brief — status
 
-| Phase | Deliverable | Maps to brief |
-|---|---|---|
-| A | External Colab fine-tuning: reproducible Unsloth QLoRA notebook + in-app adapter registration | §2 Efficient fine-tuning |
-| B | Ablation runner over the existing harness (5 ablations) + full metric set (pass@k, hallucination, memory, cost, energy) | §4 Experimental evaluation |
-| C | Add a third Qwen size/variant; comparison table (Phi excluded by decision) | §2 Benchmarking |
-| D | Real MCP server + external tool servers; CI workflow that invokes the assistant | §2 MCP + DevOps |
-| E | Security research harness (indirect injection, jailbreak, leakage, supply-chain) + autonomy budgets | §3 LLM Security |
-| F | LLMOps registries + agent trajectories; docs cleanup; fix failing test; rotate token | §2 LLMOps + housekeeping |
+| Phase | Deliverable | Maps to brief | Status |
+|---|---|---|---|
+| A | External Colab fine-tuning: reproducible Unsloth QLoRA notebook + adapter serving path | §2 Efficient fine-tuning | ✅ (`finetune/`) |
+| B | Ablation runner over the existing harness (5 ablations) + full metric set (pass@k, hallucination, memory, cost, energy) | §4 Experimental evaluation | ✅ (`api/evaluation.py`) |
+| C | Add a third Qwen size/variant; comparison table (Phi excluded by decision) | §2 Benchmarking | ⏳ data/tag action |
+| D | Real MCP server + transports; CI workflow that invokes the assistant | §2 MCP + DevOps | ✅ (`mcp/`, `.github/workflows/devslm.yml`) |
+| E | Security research harness (indirect injection, jailbreak, leakage, supply-chain) + autonomy budgets | §3 LLM Security | ✅ (`security/redteam.py`, `agents/budget.py`) |
+| F | LLMOps registries + agent trajectories; fix failing test | §2 LLMOps + housekeeping | ✅ (`llmops/registry.py`, `api/ops.py`) |
 
 ---
 

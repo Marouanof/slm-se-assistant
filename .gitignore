@@ -7,6 +7,7 @@ venv/
 *.db
 .coverage
 .pytest_cache/
+.ruff_cache/
 
 # node
 node_modules/

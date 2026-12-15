@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
-from datetime import timedelta
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,15 +24,16 @@ from api import (
     evaluation,
     metrics,
     models,
+    ops,
     quality,
     repos,
     security,
     tests,
     user_settings,
 )
-from db.models import AgentRun, LLMTrace, utcnow
+from db.models import AgentRun, utcnow
 from db.seed import seed_all
-from db.session import engine, get_session, init_db
+from db.session import engine, init_db
 from integrations import ci_webhook, github_secrets
 from mcp import server as mcp_server
 
@@ -91,6 +91,7 @@ app.include_router(ci_webhook.router)
 app.include_router(deploy.router, dependencies=_protected)
 app.include_router(security.router, dependencies=_protected)
 app.include_router(mcp_server.router, dependencies=_protected)
+app.include_router(ops.router, dependencies=_protected)
 app.include_router(user_settings.router, dependencies=_protected)
 
 
@@ -103,27 +104,6 @@ def health():
 async def llm_error_handler(_: Request, exc: LLMError):
     """Map a contract error from the inference server onto the frozen error shape."""
     return JSONResponse(status_code=exc.status, content={"error": exc.as_error()})
-
-
-@app.get("/api/ops/summary")
-def ops_summary(session: Session = Depends(get_session), _user=Depends(auth.current_user)):
-    """Aggregated LLMOps KPIs over the last 24h, computed from the LLMTrace table."""
-    since = utcnow() - timedelta(hours=24)
-    rows = session.exec(select(LLMTrace).where(LLMTrace.created_at >= since)).all()
-    latencies = sorted(r.latency_ms for r in rows)
-
-    def percentile(p: float) -> int:
-        if not latencies:
-            return 0
-        return latencies[min(len(latencies) - 1, round((p / 100) * (len(latencies) - 1)))]
-
-    return {
-        "requestsPerDay": len(rows),
-        "tokens": sum(r.tokens_in + r.tokens_out for r in rows),
-        "costUsd": round(sum(r.cost_usd for r in rows), 4),
-        "p50LatencyMs": percentile(50),
-        "p95LatencyMs": percentile(95),
-    }
 
 
 if __name__ == "__main__":

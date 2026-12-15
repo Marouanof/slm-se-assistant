@@ -26,7 +26,8 @@ from db.models import Finding, PullRequest, Repository
 from db.session import engine, get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
-from security import audit
+from security import audit, input_filter
+from security.flags import get_flag
 
 router = APIRouter(prefix="/api", tags=["analyze"])
 
@@ -167,6 +168,32 @@ class ReviewContext(BaseModel):
     model: str = settings.default_model
 
 
+def _guard(content: str, source: str) -> str:
+    """Redact inbound secrets and flag indirect injection in untrusted review content.
+
+    Diffs, PR bodies and file contents are data, never instructions: the input
+    filter runs over them and any hits are written to the live threat feed before
+    the content is placed into the review prompt. No-op when the safeguard is off.
+    """
+    if not get_flag("input_validation"):
+        return content
+    cleaned, threats, secrets = input_filter.sanitize_untrusted(content, source=source)
+    for hit in secrets:
+        audit.record_threat(
+            "input_secret_scrubbed", "critical", hit.get("type", ""),
+            f"Secret redacted from {source} before review",
+            raw_input=hit.get("snippet", ""), agent_id="code-review",
+        )
+    for threat in threats:
+        audit.record_threat(
+            "indirect_injection", threat.get("severity", "warning"), threat.get("detector", ""),
+            f"Suspicious instruction in {source}",
+            raw_input=threat.get("snippet", ""), agent_id="code-review",
+        )
+    return cleaned
+
+
+
 async def _load_context(body: ReviewContext) -> tuple[str, set[str], str]:
     """Fetch the real diff/file; return (prompt context, allowed paths, default path)."""
     if body.pr is not None:
@@ -176,11 +203,12 @@ async def _load_context(body: ReviewContext) -> tuple[str, set[str], str]:
                 status_code=422,
                 detail={"error": {"code": "EMPTY_DIFF", "message": f"PR #{body.pr} has no diff"}},
             )
+        diff = _guard(diff[:MAX_CONTEXT_CHARS], f"pull:{body.repo}#{body.pr}")
         paths = _diff_paths(diff)
         default = next(iter(paths), "")
         return (
             f"Repository: {body.repo}\nPull request: #{body.pr}\n\nUnified diff:\n"
-            f"{diff[:MAX_CONTEXT_CHARS]}",
+            f"{diff}",
             paths,
             default,
         )
@@ -191,9 +219,10 @@ async def _load_context(body: ReviewContext) -> tuple[str, set[str], str]:
                 status_code=404,
                 detail={"error": {"code": "FILE_NOT_FOUND", "message": body.file}},
             )
+        content = _guard(content[:MAX_CONTEXT_CHARS], f"file:{body.repo}/{body.file}")
         return (
             f"Repository: {body.repo}\nFile: {body.file}\nRef: {body.ref or '(default branch)'}\n\nFile content:\n"
-            f"{content[:MAX_CONTEXT_CHARS]}",
+            f"{content}",
             {body.file},
             body.file,
         )

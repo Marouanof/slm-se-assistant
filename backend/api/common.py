@@ -12,7 +12,6 @@ import httpx
 from fastapi import HTTPException
 from sqlmodel import Session, select
 
-from config import settings
 from db.models import Repository
 from integrations import github_app
 
