@@ -63,39 +63,32 @@ export function Sidebar() {
   return (
     <aside
       className={`flex shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 ease-out dark:border-slate-800 dark:bg-slate-900 ${
-        collapsed ? "w-[76px]" : "w-64"
+        collapsed ? "w-16" : "w-[244px]"
       }`}
     >
       <div
-        className={`flex items-center py-4 ${
-          collapsed ? "justify-center px-2" : "gap-2.5 px-5"
+        className={`flex h-[60px] items-center border-b border-slate-200 dark:border-slate-800 ${
+          collapsed ? "justify-center px-0" : "gap-2.5 px-4"
         }`}
       >
-        <LogoMark size={36} />
+        <LogoMark size={30} />
         {!collapsed && (
-          <div className="min-w-0 leading-tight">
-            <div className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-              Dev<span className="text-brand-600 dark:text-brand-400">SLM</span>
-            </div>
-            <div className="truncate text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
-              AI software eng.
-            </div>
+          <div className="min-w-0 text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            Dev<span className="text-slate-400 dark:text-slate-500">SLM</span>
           </div>
         )}
       </div>
 
       <nav
-        className={`flex flex-1 flex-col gap-5 overflow-y-auto overflow-x-hidden py-2 ${
-          collapsed ? "px-2.5" : "px-3"
-        }`}
+        className={`flex flex-1 flex-col gap-5 overflow-y-auto overflow-x-hidden px-2.5 py-3.5`}
         aria-label="Primary"
       >
         {GROUPS.map((group, gi) => (
           <div key={group.title} className="flex flex-col gap-0.5">
             {collapsed ? (
-              gi > 0 && <div className="mx-2 mb-2 border-t border-slate-200 dark:border-slate-800" aria-hidden="true" />
+              gi > 0 && <div className="mx-1.5 mb-2 border-t border-slate-200 dark:border-slate-800" aria-hidden="true" />
             ) : (
-              <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+              <div className="px-2.5 pb-1.5 text-xs font-medium text-slate-400 dark:text-slate-500">
                 {group.title}
               </div>
             )}
@@ -106,17 +99,23 @@ export function Sidebar() {
                 title={collapsed ? item.label : undefined}
                 aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
-                  `group flex items-center rounded-lg text-sm font-medium ${
-                    collapsed ? "h-10 justify-center px-0" : "gap-3 px-3 py-2"
+                  `group relative flex items-center rounded-lg text-[13.5px] ${
+                    collapsed ? "h-10 justify-center px-0" : "h-[34px] gap-3 px-2.5"
                   } ${
                     isActive
-                      ? "bg-brand-50 font-semibold text-brand-800 dark:bg-brand-500/10 dark:text-brand-300"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      ? "bg-slate-100 font-medium text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
+                    {isActive && (
+                      <span
+                        className="absolute -left-2.5 top-2 bottom-2 w-[3px] rounded-r-[3px] bg-brand-600 dark:bg-brand-400"
+                        aria-hidden="true"
+                      />
+                    )}
                     <Icon
                       name={item.icon}
                       size={18}
@@ -139,15 +138,15 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className={`border-t border-slate-200 p-3 dark:border-slate-800 ${collapsed ? "px-2.5" : ""}`}>
+      <div className="border-t border-slate-200 p-2.5 dark:border-slate-800">
         <button
           type="button"
           onClick={toggle}
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className={`flex h-9 items-center rounded-lg text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${
-            collapsed ? "w-full justify-center px-0" : "w-full gap-2.5 px-3"
+          className={`flex h-[34px] items-center rounded-lg text-[13px] font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${
+            collapsed ? "w-full justify-center px-0" : "w-full gap-2.5 px-2.5"
           }`}
         >
           <Icon name={collapsed ? "panel-left-open" : "panel-left-close"} size={17} />

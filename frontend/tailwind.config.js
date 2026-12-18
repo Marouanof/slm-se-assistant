@@ -6,7 +6,7 @@ export default {
     extend: {
       fontFamily: {
         sans: [
-          "Inter",
+          "Geist",
           "ui-sans-serif",
           "system-ui",
           "-apple-system",
@@ -17,6 +17,7 @@ export default {
           "sans-serif",
         ],
         mono: [
+          "Geist Mono",
           "ui-monospace",
           "SFMono-Regular",
           "Menlo",
@@ -25,21 +26,22 @@ export default {
         ],
       },
       colors: {
-        // Brand green — used sparingly for primary actions, the logo, active
-        // nav, charts, and focus/selection. `brand-600` (#059669) is the
-        // primary action color; the rest of the UI stays neutral (`slate`).
+        // Accent — a mint-teal used sparingly for active nav, charts, focus
+        // and selection. `brand-600` (#0e9f7e) is the light-theme accent and
+        // `brand-400` (#34d3a8) the dark-theme accent. Primary actions and the
+        // logo stay monochrome (`slate`), matching the reference design.
         brand: {
-          50: "#ecfdf5",
-          100: "#d1fae5",
-          200: "#a7f3d0",
-          300: "#6ee7b7",
-          400: "#34d399",
-          500: "#10b981",
-          600: "#059669",
-          700: "#047857",
-          800: "#065f46",
-          900: "#064e3b",
-          950: "#022c22",
+          50: "#e9faf4",
+          100: "#cdf3e6",
+          200: "#a5e9d3",
+          300: "#6fdcc0",
+          400: "#34d3a8",
+          500: "#15b189",
+          600: "#0e9f7e",
+          700: "#0b7f66",
+          800: "#0a6653",
+          900: "#0a5345",
+          950: "#03302a",
         },
         // True neutral grays (no blue tint) mapped onto the existing `slate-*`
         // utilities used across screens: 50 secondary surface, 100 secondary
@@ -59,17 +61,17 @@ export default {
           950: "#0a0a0a",
         },
         // Semantic colors only — small badges/indicators, never surfaces.
-        warn: "#d97706",
-        danger: "#dc2626",
+        warn: "#b57a12",
+        danger: "#d6403d",
         dangerSoft: "#fef2f2",
-        success: "#059669",
-        ink: "#111111",
+        success: "#0e9f7e",
+        ink: "#0a0a0a",
       },
       boxShadow: {
         // Borders carry separation; shadows are kept to a barely-there lift
-        // for floating layers (modal/toast) only.
-        card: "0 1px 1px 0 rgb(17 17 17 / 0.03)",
-        "card-hover": "0 1px 1px 0 rgb(17 17 17 / 0.03)",
+        // for cards and floating layers (modal/toast).
+        card: "0 1px 2px rgba(16,24,24,0.04)",
+        "card-hover": "0 1px 2px rgba(16,24,24,0.06)",
         pop: "0 8px 28px -10px rgb(17 17 17 / 0.22), 0 2px 8px -4px rgb(17 17 17 / 0.10)",
         inset: "inset 0 1px 0 0 rgb(255 255 255 / 0.04)",
       },

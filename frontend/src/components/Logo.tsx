@@ -1,11 +1,11 @@
 /**
  * DevSLM logomark: a terminal prompt (`>_`) with a circuit node, set in a
- * rounded brand-green tile (lighter green in dark theme).
+ * monochrome (near-black / near-white) rounded tile.
  */
 export function LogoMark({ size = 36 }: { size?: number }) {
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-[10px] bg-brand-600 text-white dark:bg-brand-500"
+      className="flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
       style={{ width: size, height: size }}
       aria-hidden="true"
     >

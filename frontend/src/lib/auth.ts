@@ -87,10 +87,3 @@ export function useToken(): string | null {
 export function useAuthUser(): AuthUser | null {
   return useSyncExternalStore(subscribe, getUser);
 }
-
-export function initialsOf(user: AuthUser | null): string {
-  if (!user) return "?";
-  const source = user.name?.trim() || user.email || "?";
-  const parts = source.split(/[\s@.]+/).filter(Boolean);
-  return (parts[0]?.[0] ?? "?").toUpperCase() + ((parts[1]?.[0] ?? "").toUpperCase());
-}

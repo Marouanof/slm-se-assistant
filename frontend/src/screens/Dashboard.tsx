@@ -89,14 +89,12 @@ export default function Dashboard() {
           value={formatNumber(metrics?.testsGenerated ?? 0)}
           to="/tests"
           icon="flask"
-          accent="success"
         />
         <KpiTile
           label="Avg latency"
           value={metrics?.avgLatencyMs ? formatMs(metrics.avgLatencyMs) : "—"}
           to="/evaluation"
           icon="gauge"
-          accent="slate"
         />
       </div>
 

@@ -12,7 +12,7 @@ interface ToastItem {
 
 const TONES: Record<Tone, { icon: IconName; ring: string; iconCls: string }> = {
   info: { icon: "info", ring: "border-slate-200 dark:border-slate-800", iconCls: "text-slate-500 dark:text-slate-300" },
-  success: { icon: "check", ring: "border-emerald-200 dark:border-emerald-500/30", iconCls: "text-emerald-600 dark:text-emerald-400" },
+  success: { icon: "check", ring: "border-brand-200 dark:border-brand-500/30", iconCls: "text-brand-600 dark:text-brand-400" },
   error: { icon: "alert-triangle", ring: "border-red-200 dark:border-red-500/30", iconCls: "text-danger" },
 };
 

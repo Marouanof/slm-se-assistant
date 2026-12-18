@@ -46,13 +46,13 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
+    <div className="flex min-h-screen items-center justify-center bg-slate-100 p-6 dark:bg-slate-950">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <LogoMark size={48} />
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-              Dev<span className="text-brand-600 dark:text-brand-400">SLM</span>
+              Dev<span className="text-slate-400 dark:text-slate-500">SLM</span>
             </h1>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               Sign in with the admin account to continue.

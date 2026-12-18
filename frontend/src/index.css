@@ -4,30 +4,30 @@
 
 :root {
   color-scheme: light;
-  /* Theme-aware chart colors (read by Recharts via `var(--…)`). Neutral ink,
-     never a hue — the trend line is near-black on white. */
-  --chart-grid: #eaeaea;
-  --chart-cursor: #a7f3d0;
+  /* Theme-aware chart colors (read by Recharts via `var(--…)`). The trend
+     line uses the accent, per the reference design. */
+  --chart-grid: #e8e8e8;
+  --chart-cursor: #a5e9d3;
   --chart-tick: #666666;
-  --chart-brand: #059669;
-  --chart-warn: #d97706;
-  --chart-danger: #dc2626;
+  --chart-brand: #0e9f7e;
+  --chart-warn: #b57a12;
+  --chart-danger: #d6403d;
   --chart-tooltip-bg: #ffffff;
-  --chart-tooltip-border: #eaeaea;
-  --chart-tooltip-fg: #111111;
+  --chart-tooltip-border: #e8e8e8;
+  --chart-tooltip-fg: #0a0a0a;
 }
 
 .dark {
   color-scheme: dark;
   --chart-grid: #262626;
-  --chart-cursor: #065f46;
+  --chart-cursor: #0a6653;
   --chart-tick: #999999;
-  --chart-brand: #34d399;
-  --chart-warn: #f59e0b;
-  --chart-danger: #f87171;
-  --chart-tooltip-bg: #171717;
+  --chart-brand: #34d3a8;
+  --chart-warn: #e8b04a;
+  --chart-danger: #f0605d;
+  --chart-tooltip-bg: #111111;
   --chart-tooltip-border: #262626;
-  --chart-tooltip-fg: #f5f5f5;
+  --chart-tooltip-fg: #fafafa;
 }
 
 html,
@@ -37,7 +37,7 @@ body,
 }
 
 body {
-  @apply bg-white text-slate-900 font-sans antialiased dark:bg-slate-950 dark:text-slate-100;
+  @apply bg-slate-100 text-slate-900 font-sans antialiased dark:bg-slate-950 dark:text-slate-100;
   margin: 0;
   font-feature-settings: "cv11", "ss01";
   text-rendering: optimizeLegibility;
