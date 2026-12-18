@@ -7,8 +7,7 @@ import Dashboard from "./screens/Dashboard";
 import CodeAnalysis from "./screens/CodeAnalysis";
 import Agents from "./screens/Agents";
 import Tests from "./screens/Tests";
-import Models from "./screens/Models";
-import Evaluation from "./screens/Evaluation";
+import Benchmark from "./screens/Benchmark";
 import DevOps from "./screens/DevOps";
 import Security from "./screens/Security";
 import Login from "./screens/Login";
@@ -47,8 +46,7 @@ export default function App() {
           <Route path="/code" element={<CodeAnalysis />} />
           <Route path="/agents" element={<Agents />} />
           <Route path="/tests" element={<Tests />} />
-          <Route path="/models" element={<Models />} />
-          <Route path="/evaluation" element={<Evaluation />} />
+          <Route path="/benchmark" element={<Benchmark />} />
           <Route path="/devops" element={<DevOps />} />
           <Route path="/security" element={<Security />} />
           <Route path="/settings" element={<Settings />} />

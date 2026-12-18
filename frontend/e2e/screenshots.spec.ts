@@ -5,8 +5,7 @@ const SHOTS: Array<[string, string]> = [
   ["/code", "code-analysis"],
   ["/agents", "agents"],
   ["/tests", "tests"],
-  ["/models", "models"],
-  ["/evaluation", "evaluation"],
+  ["/benchmark", "benchmark"],
   ["/devops", "devops"],
   ["/security", "security"],
 ];

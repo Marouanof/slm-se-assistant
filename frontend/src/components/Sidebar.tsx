@@ -23,8 +23,7 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: "Model ops",
     items: [
-      { to: "/models", label: "Models", icon: "cpu" },
-      { to: "/evaluation", label: "Evaluation", icon: "chart" },
+      { to: "/benchmark", label: "Benchmark", icon: "chart" },
       { to: "/devops", label: "DevOps", icon: "rocket" },
       { to: "/security", label: "Security", icon: "shield" },
     ],

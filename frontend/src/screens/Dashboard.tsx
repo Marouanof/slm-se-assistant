@@ -93,7 +93,7 @@ export default function Dashboard() {
         <KpiTile
           label="Avg latency"
           value={metrics?.avgLatencyMs ? formatMs(metrics.avgLatencyMs) : "—"}
-          to="/evaluation"
+          to="/benchmark"
           icon="gauge"
         />
       </div>
@@ -226,9 +226,9 @@ export default function Dashboard() {
                     hint="Run an evaluation against this repository to populate the trend."
                     icon="chart"
                     action={
-                      <Link to="/evaluation">
+                      <Link to="/benchmark">
                         <Button size="sm" variant="secondary" uppercase icon="play">
-                          Go to Evaluation
+                          Go to Benchmark
                         </Button>
                       </Link>
                     }

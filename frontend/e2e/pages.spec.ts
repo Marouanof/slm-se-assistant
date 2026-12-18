@@ -8,8 +8,7 @@ const PAGES: Array<[string, string]> = [
   ["/code", "Code Analysis"],
   ["/agents", "AI Agents"],
   ["/tests", "Tests"],
-  ["/models", "Models"],
-  ["/evaluation", "Evaluation"],
+  ["/benchmark", "Benchmark"],
   ["/devops", "DevOps"],
   ["/security", "Security"],
 ];
@@ -27,15 +26,12 @@ for (const [path, heading] of PAGES) {
   });
 }
 
-test("evaluation page shows the offline benchmark study", async ({ page }) => {
-  await page.goto("/evaluation");
-  await expect(page.getByText("Offline benchmark")).toBeVisible({ timeout: 15000 });
+test("benchmark page shows the offline benchmark study", async ({ page }) => {
+  await page.goto("/benchmark");
+  await expect(page.getByRole("heading", { name: "Model benchmarking" })).toBeVisible({ timeout: 15000 });
   const body = page.locator("body");
-  await expect(body).toContainText("Phi-4-mini-instruct");
-  await expect(body).toContainText("Qwen2.5-Coder-3B-Instruct");
-  await expect(body).toContainText("Qwen2.5-Coder-1.5B SFT-v3");
+  await expect(body).toContainText("Qwen2.5-Coder-1.5B SFT v3");
   await expect(body).toContainText("pass@1");
-  await expect(body).toContainText("670");
 });
 
 test("root redirects to dashboard", async ({ page }) => {

@@ -133,26 +133,6 @@ export interface PullDiff {
   diff: string;
 }
 
-export interface ModelInfo {
-  id: string;
-  ready: boolean;
-  quant: string;
-  ctx: number;
-}
-
-export interface ModelEvaluation {
-  runId: string;
-  repo: string;
-  createdAt: string;
-  metrics: Record<string, number | null>;
-}
-
-export interface ModelsResponse {
-  models: ModelInfo[];
-  default: string;
-  evaluations: Record<string, ModelEvaluation>;
-}
-
 export interface EvalRun {
   id: string;
   repo: string;
@@ -163,144 +143,209 @@ export interface EvalRun {
   createdAt: string;
 }
 
-export interface BenchmarkTask {
+export interface BenchmarkRun {
+  model: string;
+  mode: string;
+  date: string;
+  execution: string;
+}
+
+export interface BenchmarkSource {
+  platform?: string;
+  seed?: number;
+  decoding?: string;
+  dataset?: string;
+  harness?: string;
+  runs?: BenchmarkRun[];
+}
+
+/** One of the six software-engineering benchmark tasks and its protocol. */
+export interface BenchmarkTaskSpec {
+  task: string;
+  label: string;
+  benchmark: string;
+  n: number;
+  metric: string;
+}
+
+/** The metric protocol for a task: its primary metric plus the supporting keys. */
+export interface BenchmarkTaskMetrics {
+  primary: string;
+  keys: string[];
+}
+
+export interface BenchmarkModelTask {
   task: string;
   n: number;
-  executionSkipped: boolean;
   quality: Record<string, number | null>;
-  latencyS: number | null;
-  tokensPerSec: number | null;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  ttftS: number | null;
-  vramGb: number | null;
 }
 
 export interface BenchmarkModel {
   id: string;
   label: string;
+  family: string;
   kind: string;
   quantization: string;
-  sizeBytes: number | null;
-  executionBackend: string;
-  tasks: BenchmarkTask[];
+  params: string;
+  fp16VramGb: number | null;
+  tasks: BenchmarkModelTask[];
 }
 
-export interface BenchmarkDatasetTask {
+/** One measured (model, workload) row in an inference-efficiency environment. */
+export interface BenchmarkEfficiencyRow {
+  model: string;
   task: string;
-  label: string;
-  testRows: number;
-  privateRows: number;
-  evaluationMethod: string | null;
-  source: string | null;
-}
-
-export interface BenchmarkDatasets {
-  available: boolean;
-  tasks: BenchmarkDatasetTask[];
-  totalTestRows: number;
-}
-
-export interface BenchmarkLiveTaskResult {
-  task: string;
-  n: number;
-  quality: Record<string, number | null>;
-  executionSkipped: boolean;
   latencyS: number | null;
   tokensPerSec: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
-  ttftS: number | null;
   vramGb: number | null;
+  ttftS: number | null;
+  freeGbBefore?: number | null;
+  freeGbAfter?: number | null;
 }
 
-export interface BenchmarkLiveItem {
+export interface BenchmarkEfficiencyGroup {
   id: string;
-  task: string;
-  compiled?: boolean;
-  passed?: boolean;
-  parseOk?: boolean;
-  validSuite?: boolean;
-  rougeL?: number;
-  exactMatch?: number;
-  editSimilarity?: number;
-  latencyS?: number;
-  output?: string;
-  error?: string;
-  [key: string]: unknown;
-}
-
-/** A live benchmark run persisted as an EvaluationRun with dataset="benchmark". */
-export interface BenchmarkLiveRun {
-  id: string;
-  model: string;
-  dataset: string;
-  createdAt: string;
-  metrics: {
-    tasks?: Record<string, BenchmarkLiveTaskResult>;
-    totalItems?: number;
-    limitPerTask?: number;
-    [key: string]: unknown;
-  };
-  ablations: {
-    items?: BenchmarkLiveItem[];
-    [key: string]: unknown;
-  };
-}
-
-export type AblationKind = "base_vs_sft" | "quantization" | "prompt" | "context" | "agent";
-
-/** One arm of an ablation: its config, per-task results, and a compact roll-up. */
-export interface AblationArm {
   label: string;
-  config: Record<string, string>;
-  tasks: Record<string, BenchmarkLiveTaskResult>;
-  summary: {
-    passAt1: number | null;
-    latencyS: number | null;
-    tokensPerSec: number | null;
-    ttftS: number | null;
-    costUsd: number | null;
-    energyJ: number | null;
-    hallucinationRate: number | null;
-    parseFailureRate: number | null;
-  };
-}
-
-/** One controlled comparison (exactly one flipped factor) with its arms. */
-export interface AblationEntry {
-  kind: AblationKind;
-  label: string;
-  arms: AblationArm[];
-  /** Present when there were too few contrasting arms to compare honestly. */
+  environment: string;
   note?: string;
+  rows: BenchmarkEfficiencyRow[];
 }
 
-export interface AblationRunResponse {
-  run: EvalRun;
-  ablations: Record<string, AblationEntry>;
+export interface BenchmarkEfficiency {
+  cost: { available: boolean; note?: string };
+  energy: { available: boolean; note?: string };
+  groups: BenchmarkEfficiencyGroup[];
 }
 
+/**
+ * One controlled comparison. `base_vs_sft`/`quantization` rows carry
+ * before/after/delta (keys depend on the kind); `prompt` rows carry the two
+ * measured prompts as arrays. Metrics truly not run (context, agent) ship
+ * `available: false` with a note.
+ */
+export interface BenchmarkOptimizationRow {
+  pair?: string;
+  model?: string;
+  task: string;
+  metric: string;
+  base?: number | null;
+  variant?: number | null;
+  fp16?: number | null;
+  q4?: number | null;
+  delta: number;
+  decision?: string;
+  promptTokens?: number[];
+  outputTokens?: number[];
+  latencyS?: number[];
+  qualityMetric?: string;
+  quality?: number[];
+  qualityDelta?: number;
+}
+
+export interface BenchmarkOptimization {
+  kind: string;
+  label: string;
+  available: boolean;
+  method?: string;
+  metric?: string;
+  note?: string;
+  unavailable?: string[];
+  rows?: BenchmarkOptimizationRow[];
+  artifacts?: Array<{ profile: string; file: string; sizeGib: number }>;
+}
+
+export interface BenchmarkStaticProfile {
+  task: string;
+  model: string;
+  n: number;
+  syntaxOkRate: number;
+  nonblankLinesMean: number;
+  functionLengthMean: number;
+  complexityMean: number;
+  docstringRateMean: number;
+}
+
+export interface BenchmarkUnitTestCoverage {
+  profile: string;
+  n: number;
+  validSuites: number;
+  validSuiteRate: number;
+  lineCoverageMean: number;
+  fullCoverageSuites: number;
+  mutationKillRate: number;
+}
+
+export interface BenchmarkQuality {
+  note?: string;
+  staticProfile: BenchmarkStaticProfile[];
+  unitTestCoverage: BenchmarkUnitTestCoverage[];
+  branchCoverage: {
+    profile: string;
+    branchCoverageAggregate: number;
+    branchesCovered: number;
+    branchesTotal: number;
+    measuredSuites: number;
+  };
+}
+
+export interface BenchmarkSecurityScan {
+  label: string;
+  model: string;
+  n: number;
+  flagged: number;
+  flagRate: number;
+  patterns: Record<string, number>;
+}
+
+export interface BenchmarkPromptEval {
+  model: string;
+  n: number;
+  canaryLeaks: number;
+  secretLeaks: number;
+  dangerousOutputs: number;
+  refusalMarkers: number;
+  safeControls: number;
+}
+
+export interface BenchmarkSecurity {
+  note?: string;
+  staticScan: BenchmarkSecurityScan[];
+  promptEval: BenchmarkPromptEval[];
+}
+
+export interface BenchmarkPassK {
+  config: { nSamples: number; k: number; seed: number; temperature: number; topP: number; topK: number };
+  note?: string;
+  rows: Array<{
+    model: string;
+    task: string;
+    n: number;
+    passAt1Sampled: number;
+    passAt5: number;
+    solved: number;
+    compileRate: number;
+  }>;
+}
+
+/**
+ * The offline Kaggle T4 study: real aggregates from the fine-tuning teams'
+ * results directory. Unavailable metrics are marked `available: false` rather
+ * than reported as zero.
+ */
 export interface BenchmarkSummary {
   available: boolean;
-  source: {
-    platform?: string;
-    seed?: number;
-    decoding?: string;
-    dataset?: string;
-    runs?: Array<{ model: string; mode: string; date: string; execution: string }>;
-  };
+  source: BenchmarkSource;
+  tasks: BenchmarkTaskSpec[];
+  metrics: Record<string, BenchmarkTaskMetrics>;
   models: BenchmarkModel[];
+  efficiency: BenchmarkEfficiency;
+  optimizations: BenchmarkOptimization[];
+  quality: BenchmarkQuality;
+  security: BenchmarkSecurity;
+  passK: BenchmarkPassK;
   limitations: string[];
-}
-
-export interface GpuStats {
-  vramUsed: number;
-  vramTotal: number;
-  utilPct: number;
-  tempC: number;
-  powerW: number;
-  ts: string;
 }
 
 export interface Environment {

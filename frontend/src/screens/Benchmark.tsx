@@ -1,0 +1,671 @@
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Card } from "../components/Card";
+import { EmptyState } from "../components/EmptyState";
+import { Icon } from "../components/Icon";
+import type { IconName } from "../components/Icon";
+import { KpiTile } from "../components/KpiTile";
+import { SkeletonRows } from "../components/Skeleton";
+import { useBenchmark } from "../api/queries";
+import { errorMessage } from "../api/client";
+import { formatPercent } from "../lib/format";
+import type {
+  BenchmarkEfficiency,
+  BenchmarkModel,
+  BenchmarkOptimization,
+  BenchmarkPassK,
+  BenchmarkQuality,
+  BenchmarkTaskSpec,
+} from "../api/types";
+
+const AXIS_TICK = { fontSize: 10, fill: "var(--chart-tick)" } as const;
+
+/** All quality scores in the study are 0–1 ratios, so they render as percent. */
+const pct = (value: number | null | undefined, digits = 1): string =>
+  value == null ? "—" : formatPercent(value, digits);
+
+const num = (value: number | null | undefined, digits = 2): string =>
+  value == null ? "—" : value.toFixed(digits);
+
+const deltaPp = (delta: number): string =>
+  `${delta > 0 ? "+" : ""}${(delta * 100).toFixed(1)}pp`;
+
+function deltaTone(delta: number): string {
+  if (delta === 0) return "text-slate-400 dark:text-slate-500";
+  return delta > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500 dark:text-red-400";
+}
+
+/** Dashed callout used wherever a required metric was never measured. */
+function Unavailable({ children }: { children?: ReactNode }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
+      <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0 text-amber-500" />
+      <span>{children ?? "Not measured in this study — unavailable, not zero."}</span>
+    </div>
+  );
+}
+
+function SubHead({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+      {children}
+    </h3>
+  );
+}
+
+const TH = "py-2 pr-3 text-left text-[10px] font-normal uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400";
+const TD = "py-2 pr-3 tabular-nums text-slate-700 dark:text-slate-300";
+
+function Row({ children }: { children: ReactNode }) {
+  return <tr className="border-t border-slate-100 dark:border-slate-800">{children}</tr>;
+}
+
+function ChartTip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: { label: string; value: number } }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const point = payload[0].payload;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] shadow-pop dark:border-slate-800 dark:bg-slate-900">
+      <div className="font-semibold text-slate-900 dark:text-slate-100">{point.label}</div>
+      <div className="text-slate-400 dark:text-slate-500">{formatPercent(point.value, 1)}</div>
+    </div>
+  );
+}
+
+/** The per-model primary score for one task, sorted so the best sits on top. */
+function TaskBarChart({ task, models }: { task: BenchmarkTaskSpec; models: BenchmarkModel[] }) {
+  const data = useMemo(
+    () =>
+      models
+        .map((m) => ({
+          label: m.label,
+          value: m.tasks.find((t) => t.task === task.task)?.quality?.[task.metric] ?? null,
+        }))
+        .filter((d): d is { label: string; value: number } => d.value != null)
+        .sort((a, b) => b.value - a.value),
+    // task.metric is the primary metric key carried in the spec.
+    [models, task.task, task.metric],
+  );
+
+  if (!data.length) return <Unavailable>No model scored this task.</Unavailable>;
+
+  return (
+    <div style={{ height: Math.max(200, data.length * 34) }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 28, left: 8, bottom: 4 }}>
+          <XAxis
+            type="number"
+            domain={[0, 1]}
+            tickFormatter={(v: number) => `${Math.round(v * 100)}%`}
+            tick={AXIS_TICK}
+            stroke="var(--chart-grid)"
+            tickLine={false}
+            axisLine={false}
+          />
+          <YAxis
+            type="category"
+            dataKey="label"
+            width={158}
+            tick={AXIS_TICK}
+            stroke="var(--chart-grid)"
+            tickLine={false}
+            axisLine={false}
+          />
+          <Tooltip content={<ChartTip />} cursor={{ fill: "var(--chart-cursor)" }} />
+          <Bar dataKey="value" fill="var(--chart-brand)" radius={[0, 4, 4, 0]} barSize={16} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function OptimizationComparisons({ optimizations }: { optimizations: BenchmarkOptimization[] }) {
+  return (
+    <div className="flex flex-col gap-5">
+      {optimizations.map((opt) => (
+        <div key={opt.kind}>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">{opt.label}</span>
+            {!opt.available && (
+              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                not run
+              </span>
+            )}
+          </div>
+
+          {!opt.available ? (
+            <Unavailable>{opt.note}</Unavailable>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                {opt.kind === "prompt" ? (
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr>
+                        <th className={TH}>task</th>
+                        <th className={TH}>decision</th>
+                        <th className={TH}>prompt tok (std → opt)</th>
+                        <th className={TH}>output tok (std → opt)</th>
+                        <th className={TH}>latency s (std → opt)</th>
+                        <th className={TH}>quality (std → opt)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(opt.rows ?? []).map((r) => (
+                        <Row key={r.task}>
+                          <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
+                          <td className={`py-2 pr-3 text-xs ${
+                            r.decision === "candidate_pilot"
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-slate-500 dark:text-slate-400"
+                          }`}>
+                            {r.decision}
+                          </td>
+                          <td className={TD}>{(r.promptTokens ?? []).join(" → ")}</td>
+                          <td className={TD}>{(r.outputTokens ?? []).join(" → ")}</td>
+                          <td className={TD}>{(r.latencyS ?? []).map((v) => v.toFixed(2)).join(" → ")}</td>
+                          <td className={TD}>
+                            {(r.quality ?? []).map((v) => pct(v)).join(" → ")}
+                            {r.qualityDelta != null && (
+                              <span className={`ml-2 text-[11px] ${deltaTone(r.qualityDelta)}`}>
+                                {deltaPp(r.qualityDelta)}
+                              </span>
+                            )}
+                          </td>
+                        </Row>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr>
+                        <th className={TH}>{opt.kind === "quantization" ? "model" : "pair"}</th>
+                        <th className={TH}>task</th>
+                        <th className={TH}>metric</th>
+                        <th className={TH}>{opt.kind === "quantization" ? "FP16" : "before"}</th>
+                        <th className={TH}>{opt.kind === "quantization" ? "Q4_K_M" : "after"}</th>
+                        <th className={TH}>Δ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(opt.rows ?? []).map((r, i) => {
+                        const before = r.fp16 ?? r.base ?? null;
+                        const after = r.q4 ?? r.variant ?? null;
+                        return (
+                          <Row key={`${r.pair ?? r.model}-${r.task}-${r.metric}-${i}`}>
+                            <td className={`${TD} text-xs`}>{r.pair ?? r.model}</td>
+                            <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
+                            <td className={`${TD} text-xs`}>{r.metric}</td>
+                            <td className={TD}>{pct(before)}</td>
+                            <td className={TD}>{pct(after)}</td>
+                            <td className={`py-2 pr-3 text-xs tabular-nums ${deltaTone(r.delta)}`}>
+                              {deltaPp(r.delta)}
+                            </td>
+                          </Row>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+              {opt.note && (
+                <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{opt.note}</p>
+              )}
+              {opt.unavailable && opt.unavailable.length > 0 && (
+                <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                  Not evaluated: {opt.unavailable.join(", ")}.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PerformancePanel({
+  models,
+  passK,
+  quality,
+}: {
+  models: BenchmarkModel[];
+  passK: BenchmarkPassK;
+  quality: BenchmarkQuality;
+}) {
+  const bugModels = models.map((m) => ({
+    label: m.label,
+    f1: m.tasks.find((t) => t.task === "bug_detection")?.quality?.f1 ?? null,
+    accuracy: m.tasks.find((t) => t.task === "bug_detection")?.quality?.accuracy ?? null,
+  }));
+  const bestF1 = Math.max(...bugModels.map((b) => b.f1 ?? -Infinity));
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div>
+        <SubHead>Correctness · pass@k ({passK.config.nSamples} samples, T={passK.config.temperature})</SubHead>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr>
+              <th className={TH}>model</th>
+              <th className={TH}>task</th>
+              <th className={TH}>pass@1</th>
+              <th className={TH}>pass@5</th>
+              <th className={TH}>solved</th>
+            </tr>
+          </thead>
+          <tbody>
+            {passK.rows.map((r) => (
+              <Row key={`${r.model}-${r.task}`}>
+                <td className={`${TD} text-xs`}>{r.model}</td>
+                <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
+                <td className={TD}>{pct(r.passAt1Sampled)}</td>
+                <td className={`${TD} font-semibold text-emerald-600 dark:text-emerald-400`}>{pct(r.passAt5)}</td>
+                <td className={`${TD} text-xs`}>{r.solved}/{r.n}</td>
+              </Row>
+            ))}
+          </tbody>
+        </table>
+        {passK.note && <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{passK.note}</p>}
+      </div>
+
+      <div>
+        <SubHead>Bug detection (F1)</SubHead>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr>
+              <th className={TH}>model</th>
+              <th className={TH}>F1</th>
+              <th className={TH}>accuracy</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bugModels.map((b) => {
+              const isBest = b.f1 != null && b.f1 === bestF1;
+              return (
+                <Row key={b.label}>
+                  <td className={`${TD} text-xs`}>{b.label}</td>
+                  <td className={`py-2 pr-3 tabular-nums ${isBest ? "font-bold text-emerald-600 dark:text-emerald-400" : "text-slate-700 dark:text-slate-300"}`}>
+                    {pct(b.f1)}
+                  </td>
+                  <td className={TD}>{pct(b.accuracy)}</td>
+                </Row>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <SubHead>Compilation success</SubHead>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr>
+              <th className={TH}>model</th>
+              <th className={TH}>generate</th>
+              <th className={TH}>refactor</th>
+              <th className={TH}>test syntax</th>
+            </tr>
+          </thead>
+          <tbody>
+            {models.map((m) => {
+              const q = (t: string, k: string) =>
+                m.tasks.find((mt) => mt.task === t)?.quality?.[k] ?? null;
+              return (
+                <Row key={m.id}>
+                  <td className={`${TD} text-xs`}>{m.label}</td>
+                  <td className={TD}>{pct(q("code_generation", "compileOk"))}</td>
+                  <td className={TD}>{pct(q("code_refactoring", "compileOk"))}</td>
+                  <td className={TD}>{pct(q("unit_test_generation", "syntaxOk"))}</td>
+                </Row>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <SubHead>Test validity &amp; coverage</SubHead>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr>
+              <th className={TH}>profile</th>
+              <th className={TH}>valid suites</th>
+              <th className={TH}>line cov</th>
+              <th className={TH}>mutation kill</th>
+            </tr>
+          </thead>
+          <tbody>
+            {quality.unitTestCoverage.map((c) => (
+              <Row key={c.profile}>
+                <td className={`${TD} text-xs`}>{c.profile}</td>
+                <td className={TD}>{pct(c.validSuiteRate)}</td>
+                <td className={TD}>{c.lineCoverageMean.toFixed(1)}%</td>
+                <td className={TD}>{pct(c.mutationKillRate)}</td>
+              </Row>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+          Branch coverage: {quality.branchCoverage.branchCoverageAggregate}% (
+          {quality.branchCoverage.branchesCovered}/{quality.branchCoverage.branchesTotal} branches)
+        </p>
+      </div>
+
+      <div className="lg:col-span-2">
+        <SubHead>Hallucination / error rate</SubHead>
+        <Unavailable>
+          A hallucination rate was not measured. The nearest measured error signal is compilation
+          failure (above).
+        </Unavailable>
+      </div>
+    </div>
+  );
+}
+
+function EfficiencyPanel({ efficiency }: { efficiency: BenchmarkEfficiency }) {
+  return (
+    <div className="flex flex-col gap-6">
+      {efficiency.groups.map((group) => {
+        const hasHostMem = group.rows.some((r) => r.freeGbBefore != null);
+        return (
+          <div key={group.id}>
+            <SubHead>{group.label}</SubHead>
+            <p className="mb-2 text-[11px] text-slate-400 dark:text-slate-500">{group.environment}</p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr>
+                    <th className={TH}>model</th>
+                    <th className={TH}>task</th>
+                    <th className={TH}>latency s</th>
+                    <th className={TH}>tok/s</th>
+                    <th className={TH}>in tok</th>
+                    <th className={TH}>out tok</th>
+                    <th className={TH}>TTFT s</th>
+                    <th className={TH}>VRAM GB</th>
+                    {hasHostMem && <th className={TH}>free GB (before → after)</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.rows.map((r, i) => (
+                    <Row key={`${r.model}-${r.task}-${i}`}>
+                      <td className={`${TD} text-xs`}>{r.model}</td>
+                      <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
+                      <td className={TD}>{num(r.latencyS, 2)}</td>
+                      <td className={TD}>{num(r.tokensPerSec, 1)}</td>
+                      <td className={TD}>{num(r.inputTokens, 1)}</td>
+                      <td className={TD}>{num(r.outputTokens, 1)}</td>
+                      <td className={TD}>{num(r.ttftS, 2)}</td>
+                      <td className={TD}>{num(r.vramGb, 2)}</td>
+                      {hasHostMem && (
+                        <td className={`${TD} text-xs`}>
+                          {r.freeGbBefore != null ? `${r.freeGbBefore.toFixed(2)} → ${r.freeGbAfter?.toFixed(2)}` : "—"}
+                        </td>
+                      )}
+                    </Row>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {group.note && <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{group.note}</p>}
+          </div>
+        );
+      })}
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div>
+          <SubHead>Cost per task</SubHead>
+          <Unavailable>{efficiency.cost.note}</Unavailable>
+        </div>
+        <div>
+          <SubHead>Energy consumption</SubHead>
+          <Unavailable>{efficiency.energy.note}</Unavailable>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function QualityPanel({ quality }: { quality: BenchmarkQuality }) {
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <SubHead>Static AST profile of the deployed Q4_K_M outputs</SubHead>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className={TH}>task</th>
+                <th className={TH}>model</th>
+                <th className={TH}>n</th>
+                <th className={TH}>syntax ok</th>
+                <th className={TH}>lines</th>
+                <th className={TH}>func len</th>
+                <th className={TH}>complexity</th>
+                <th className={TH}>docstrings</th>
+              </tr>
+            </thead>
+            <tbody>
+              {quality.staticProfile.map((s) => (
+                <Row key={`${s.task}-${s.model}`}>
+                  <td className={TD}><span className="font-mono text-xs">{s.task}</span></td>
+                  <td className={`${TD} text-xs`}>{s.model}</td>
+                  <td className={`${TD} text-xs`}>{s.n}</td>
+                  <td className={TD}>{pct(s.syntaxOkRate)}</td>
+                  <td className={TD}>{s.nonblankLinesMean.toFixed(1)}</td>
+                  <td className={TD}>{s.functionLengthMean.toFixed(1)}</td>
+                  <td className={TD}>{s.complexityMean.toFixed(2)}</td>
+                  <td className={TD}>{pct(s.docstringRateMean)}</td>
+                </Row>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-3">
+          <Unavailable>
+            No maintainability index (lint/reference-aware quality) was produced; only the static
+            AST profile above is available.
+          </Unavailable>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type TabId = "performance" | "efficiency" | "optimisations" | "quality";
+
+const TABS: { id: TabId; label: string; title: string; subtitle: string; icon: IconName }[] = [
+  {
+    id: "performance",
+    label: "Performance",
+    title: "Model performance",
+    subtitle: "Correctness, pass@k, coverage, bug detection and compilation",
+    icon: "gauge",
+  },
+  {
+    id: "efficiency",
+    label: "Efficiency",
+    title: "Inference efficiency",
+    subtitle: "Latency, throughput, tokens and memory across the measured environments",
+    icon: "zap",
+  },
+  {
+    id: "optimisations",
+    label: "Optimisations",
+    title: "Optimisation comparisons",
+    subtitle: "One factor flipped per comparison; unmeasured comparisons are labelled",
+    icon: "flask",
+  },
+  {
+    id: "quality",
+    label: "Quality",
+    title: "Software engineering quality",
+    subtitle: "Static AST profile of generated code quality and complexity",
+    icon: "shield",
+  },
+];
+
+export default function Benchmark() {
+  const { data, isLoading, isError, error } = useBenchmark();
+  const [taskId, setTaskId] = useState("code_generation");
+  const [tab, setTab] = useState<TabId>("performance");
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-5">
+        <SkeletonRows rows={3} />
+        <SkeletonRows rows={6} />
+      </div>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <Card title="Benchmark" icon="chart">
+        <EmptyState title="Benchmark results unavailable" hint={errorMessage(error)} icon="alert-triangle" />
+      </Card>
+    );
+  }
+
+  if (!data.available) {
+    return (
+      <Card title="Benchmark" icon="chart">
+        <EmptyState
+          title="No benchmark study packaged"
+          hint="The offline summary (backend/benchmark_summary.json) was not found."
+          icon="chart"
+        />
+      </Card>
+    );
+  }
+
+  const { tasks, metrics, models, efficiency, optimizations, quality, passK } = data;
+  const selected = tasks.find((t) => t.task === taskId) ?? tasks[0];
+  const primary = metrics[selected.task]?.primary ?? "";
+  const active = TABS.find((t) => t.id === tab) ?? TABS[0];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-2 gap-4">
+        <KpiTile label="Models compared" value={models.length} icon="cpu" hint="Qwen2.5-Coder 1.5B & 3B" />
+        <KpiTile label="SE tasks" value={tasks.length} icon="flask" hint="generation → explanation" />
+      </div>
+
+      {/* Hero: model benchmarking */}
+      <Card
+        title="Model benchmarking"
+        subtitle="Primary metric per task across every compared SLM"
+        icon="chart"
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className={TH}>model</th>
+                {tasks.map((t) => (
+                  <th key={t.task} className={`${TH} text-right`}>{t.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {models.map((m) => (
+                <Row key={m.id}>
+                  <td className="py-2 pr-3">
+                    <span className="text-xs font-medium text-slate-800 dark:text-slate-100">{m.label}</span>
+                    <span className="ml-1.5 font-mono text-[10px] text-slate-400">{m.kind}</span>
+                  </td>
+                  {tasks.map((t) => {
+                    const key = metrics[t.task]?.primary ?? "";
+                    const value = m.tasks.find((mt) => mt.task === t.task)?.quality?.[key] ?? null;
+                    const best = Math.max(
+                      ...models.map(
+                        (mm) => mm.tasks.find((mt) => mt.task === t.task)?.quality?.[key] ?? -Infinity,
+                      ),
+                    );
+                    const isBest = value != null && value === best;
+                    return (
+                      <td
+                        key={t.task}
+                        className={`py-2 pr-3 text-right tabular-nums ${
+                          isBest ? "font-bold text-emerald-600 dark:text-emerald-400" : "text-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        {pct(value)}
+                      </td>
+                    );
+                  })}
+                </Row>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {tasks.map((t) => {
+              const isActive = t.task === selected.task;
+              return (
+                <button
+                  key={t.task}
+                  aria-pressed={isActive}
+                  onClick={() => setTaskId(t.task)}
+                  className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold ${
+                    isActive
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+            <span className="font-mono text-slate-600 dark:text-slate-300">{selected.benchmark}</span>
+            <span>· n={selected.n}</span>
+            <span>· {selected.metric}</span>
+            <span className="ml-auto font-mono">{primary}</span>
+          </div>
+          <TaskBarChart task={{ ...selected, metric: primary }} models={models} />
+        </div>
+      </Card>
+
+      {/* Detail tabs — one dimension at a time keeps the screen focused. */}
+      <div className="flex flex-wrap gap-1.5">
+        {TABS.map((t) => {
+          const isActive = t.id === active.id;
+          return (
+            <button
+              key={t.id}
+              aria-pressed={isActive}
+              onClick={() => setTab(t.id)}
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                isActive
+                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+              }`}
+            >
+              <Icon name={t.icon} size={13} />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <Card title={active.title} subtitle={active.subtitle} icon={active.icon}>
+        {tab === "performance" && <PerformancePanel models={models} passK={passK} quality={quality} />}
+        {tab === "efficiency" && <EfficiencyPanel efficiency={efficiency} />}
+        {tab === "optimisations" && <OptimizationComparisons optimizations={optimizations} />}
+        {tab === "quality" && <QualityPanel quality={quality} />}
+      </Card>
+    </div>
+  );
+}

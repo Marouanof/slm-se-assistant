@@ -4,7 +4,6 @@ import type {
   Agent,
   AgentStatus,
   BenchmarkSummary,
-  BenchmarkDatasets,
   Approval,
   AuditEntry,
   CiRun,
@@ -12,9 +11,7 @@ import type {
   CoverageResponse,
   Environment,
   EvalRun,
-  GpuStats,
   KpiSummary,
-  ModelsResponse,
   PullDiff,
   PullRequest,
   QualityAdapter,
@@ -41,7 +38,6 @@ function pollMs(name: string, fallback: number): number {
 }
 
 export const AGENTS_POLL_MS = pollMs("AGENTS_POLL_MS", 10_000);
-export const GPU_POLL_MS = pollMs("GPU_POLL_MS", 5_000);
 export const THREATS_POLL_MS = pollMs("THREATS_POLL_MS", 5_000);
 export const PIPELINE_POLL_MS = pollMs("PIPELINE_POLL_MS", 5_000);
 
@@ -86,30 +82,8 @@ export const useAgentStatus = () =>
     refetchInterval: AGENTS_POLL_MS,
   });
 
-export const useModels = () =>
-  useQuery({
-    queryKey: ["models"],
-    queryFn: () => apiGet<ModelsResponse>("/api/models"),
-    refetchInterval: 30_000,
-  });
-
-export const useGpu = () =>
-  useQuery({
-    queryKey: ["gpu"],
-    queryFn: () => apiGet<GpuStats>("/api/models/gpu"),
-    refetchInterval: GPU_POLL_MS,
-  });
-
 export const useEvalRuns = () =>
   useQuery({ queryKey: ["eval-runs"], queryFn: () => apiGet<{ runs: EvalRun[] }>("/api/evaluation/runs") });
-
-/** Inventory of the local benchmark datasets (6 tasks, test + private rows). */
-export const useBenchmarkDatasets = () =>
-  useQuery({
-    queryKey: ["benchmark-datasets"],
-    queryFn: () => apiGet<BenchmarkDatasets>("/api/evaluation/benchmark/datasets"),
-    retry: false,
-  });
 
 /** Offline Kaggle benchmark aggregates (static study results, not a live run). */
 export const useBenchmark = () =>
