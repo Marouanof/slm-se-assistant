@@ -1085,44 +1085,78 @@ def _sparkline(values: list[float]) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
 
 
+def _cell(value: object) -> str:
+    return "—" if value is None else str(value)
+
+
 def _benchmark_lines() -> list[str]:
     data = _benchmark_summary()
     if not data.get("available"):
         return []
     source = data.get("source", {})
+    metrics = data.get("metrics", {})
+    tasks = data.get("tasks", [])
+    models = data.get("models", [])
+
     lines = [
         "## Offline Benchmark (Kaggle T4)",
         "",
         f"- Platform: {source.get('platform', '—')}",
         f"- Dataset: {source.get('dataset', '—')}",
         f"- Decoding: {source.get('decoding', '—')}",
+        f"- Harness: {source.get('harness', '—')}",
+        "",
+        "### Model comparison — primary metric per task",
         "",
     ]
-    for model in data.get("models", []):
-        keys: list[str] = []
-        for task in model.get("tasks", []):
-            for key in task.get("quality", {}):
-                if key not in keys:
-                    keys.append(key)
-        lines += [
-            f"### {model['label']} — {model['kind']} ({model['quantization']})",
-            "",
-            "| task | n | " + " | ".join(keys) + " | latency (s) | tok/s | in tok | out tok | TTFT (s) | VRAM (GB) |",
-            "|" + " --- |" * (3 + len(keys) + 4),
-        ]
-        for task in model.get("tasks", []):
-            cells = [task["task"], str(task["n"])]
-            cells += [str(task.get("quality", {}).get(k, "—")) for k in keys]
-            cells += [
-                str(task.get("latencyS", "—")),
-                str(task.get("tokensPerSec", "—")),
-                str(task.get("inputTokens", "—")),
-                str(task.get("outputTokens", "—")),
-                str(task.get("ttftS") if task.get("ttftS") is not None else "—"),
-                str(task.get("vramGb") if task.get("vramGb") is not None else "—"),
+    header = ["task", "benchmark", "n", "metric"] + [m.get("label", m.get("id", "?")) for m in models]
+    lines.append("| " + " | ".join(header) + " |")
+    lines.append("|" + " --- |" * len(header))
+    for task in tasks:
+        name = task.get("task", "")
+        primary = metrics.get(name, {}).get("primary", "")
+        row = [name, _cell(task.get("benchmark")), _cell(task.get("n")), primary]
+        for model in models:
+            entry = next((t for t in model.get("tasks", []) if t.get("task") == name), None)
+            value = (entry or {}).get("quality", {}).get(primary)
+            row.append(_cell(value))
+        lines.append("| " + " | ".join(row) + " |")
+    lines.append("")
+
+    # Inference efficiency: three measured environments, with the unavailable
+    # metrics called out as unavailable rather than zero.
+    efficiency = data.get("efficiency", {})
+    lines += ["### Inference efficiency", ""]
+    for key in ("cost", "energy"):
+        block = efficiency.get(key, {})
+        if not block.get("available", True):
+            lines.append(f"- {key.title()}: unavailable — {block.get('note', '')}")
+    lines.append("")
+    for group in efficiency.get("groups", []):
+        lines += [f"#### {group.get('label', group.get('id', ''))}", ""]
+        if group.get("note"):
+            lines += [f"_{group['note']}_", ""]
+        lines.append("| model | task | latency (s) | tok/s | in tok | out tok | TTFT (s) | VRAM (GB) |")
+        lines.append("|" + " --- |" * 8)
+        for row in group.get("rows", []):
+            cells = [
+                _cell(row.get(k))
+                for k in ("model", "task", "latencyS", "tokensPerSec", "inputTokens", "outputTokens", "ttftS", "vramGb")
             ]
             lines.append("| " + " | ".join(cells) + " |")
         lines.append("")
+
+    lines += ["### Optimisation comparisons", ""]
+    for opt in data.get("optimizations", []):
+        label = opt.get("label", opt.get("kind", ""))
+        if opt.get("available"):
+            lines.append(f"- **{label}** — {opt.get('method', '')}")
+            for row in opt.get("rows", []):
+                lines.append("  - " + ", ".join(f"{k}={_cell(v)}" for k, v in row.items()))
+        else:
+            lines.append(f"- **{label}** — unavailable: {opt.get('note', '')}")
+    lines.append("")
+
     lines += ["Limitations:", ""]
     lines += [f"- {item}" for item in data.get("limitations", [])]
     lines += ["", "_Offline benchmark aggregates from the labelled Kaggle study; raw generations and private inputs are not included._", ""]
@@ -1136,7 +1170,7 @@ def export(session: Session = Depends(get_session)):
     lines = ["# DevSLM Evaluation Report", ""]
     lines += ["## Live benchmark runs", ""]
     if not bench_rows:
-        lines += ["No benchmark runs have been recorded yet. Run one from the Evaluation page.", ""]
+        lines += ["No benchmark runs have been recorded yet. Run one from the Benchmark page.", ""]
     else:
         lines += [
             "_Measured live: model inference over the benchmark datasets, scored "

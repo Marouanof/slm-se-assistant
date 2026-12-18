@@ -19,8 +19,7 @@ Workspace
   AI Agents                   → /agents
   Tests                       → /tests
 Model ops
-  Models                      → /models
-  Evaluation                  → /evaluation
+  Benchmark                   → /benchmark
   DevOps                      → /devops
   Security                     → /security
 ─────────────────────────────────────────────
@@ -32,7 +31,7 @@ Settings (top bar only)       → /settings
 - All workspace screens are protected: without a valid session the user is redirected to Login, and a rejected session is cleared automatically.
 - Root (`/`) and unknown routes redirect to the Dashboard.
 
-Platform-wide context: DevSLM is an AI software-engineering platform. Its screens cover repository code review and editing, agentic assistance, automated test generation, model operations/monitoring, model evaluation, CI/CD delivery, and safety/security governance.
+Platform-wide context: DevSLM is an AI software-engineering platform. Its screens cover repository code review and editing, agentic assistance, automated test generation, model benchmarking, CI/CD delivery, and safety/security governance.
 
 ---
 
@@ -53,7 +52,7 @@ Platform-wide context: DevSLM is an AI software-engineering platform. Its screen
 - **Purpose:** Serve as the platform home that answers "what is the state of my work right now?" and onboarding for first-time users.
 - **Responsibilities:** Summarize the overall platform state across repositories, review activity, testing, and model performance; surface recent pull requests and live agent activity; present a quality snapshot; and let a new user connect their GitHub repositories for the first time.
 - **Content:** Aggregate KPIs (repositories, PRs reviewed, tests generated, average inference latency); a list of recent pull requests for the active repository with their review severity; a live agent-activity list; a Pass@10 performance trend across recent evaluation runs; and a quality snapshot (coverage, vulnerabilities, complexity, maintainability).
-- **User Actions:** Connect/import GitHub repositories (first-run onboarding); open a recent pull request into Code Analysis; jump to Models, Tests, Evaluation, Code, or Security via the KPI/quality tiles; retry if repositories fail to load.
+- **User Actions:** Connect/import GitHub repositories (first-run onboarding); open a recent pull request into Code Analysis; jump to Benchmark, Tests, Code, or Security via the KPI/quality tiles; retry if repositories fail to load.
 - **Role in the Platform:** It is the orientation and health-check hub — the single place that stitches together signals from every other subsystem (code, agents, tests, models, security) into one status view, and the onboarding funnel for bringing a user's real repositories into the platform.
 
 ---
@@ -91,29 +90,18 @@ Platform-wide context: DevSLM is an AI software-engineering platform. Its screen
 
 ---
 
-## 6. Models
+## 6. Benchmark
 
-- **Screen Name:** Models — `/models` (Model ops group).
-- **Purpose:** Provide operational visibility into the models being served and the inference infrastructure.
-- **Responsibilities:** Report which models are available and ready, which model is the default, the inference gateway's health, live hardware/telemetry utilization, and per-model evaluation signals.
-- **Content:** The default model; inference gateway status (online/ready tag counts); GPU/CPU telemetry (memory usage, utilization, temperature, power); and a model inventory table listing each model's readiness, quantization, context size, evaluation metrics (Pass@10, coverage), latency, throughput, and last-run time.
-- **User Actions:** Review model availability and readiness; inspect live resource utilization; and follow through to Evaluation for any model to see its full results.
-- **Role in the Platform:** It is the model-operations console — it tells operators and users what inference capacity exists, whether it is healthy, and how each model is performing, which underpins trust in every AI-driven screen.
-
----
-
-## 7. Evaluation
-
-- **Screen Name:** Evaluation — `/evaluation` (Model ops group).
-- **Purpose:** Rigorously and comparatively measure model performance on real software-engineering tasks.
-- **Responsibilities:** Run benchmarks across tasks and served models; run controlled ablation studies that isolate a single changed factor; present comparative results (offline reference vs. live runs) with best-in-row highlighting; and export the evaluation report.
-- **Content:** Task and limit controls for benchmarking; ablation-study controls (base-vs-fine-tuned, quantization, prompt, context, single-vs-multi-agent) with their result tables and metric deltas; a comparison table of primary scores per task; a list of live runs with a detail view (run-level metrics such as pass@k, hallucination rate, cost, energy, and per-task quality scores); and dataset availability information.
-- **User Actions:** Choose tasks and run a benchmark across all models; configure and run ablations; review per-metric and per-task comparisons; open a specific run for detail; and export the evaluation report.
-- **Role in the Platform:** It is the evidence and measurement layer — it justifies the platform's model choices and quantifies the impact of fine-tuning, quantization, prompting, and agent design, making model behavior empirically accountable.
+- **Screen Name:** Benchmark — `/benchmark` (Model ops group).
+- **Purpose:** Rigorously and comparatively present the experimental evaluation of the fine-tuned SLMs on real software-engineering tasks, as packaged by the fine-tuning teams.
+- **Responsibilities:** Present the offline benchmark study (source, protocol and runs); compare the available Qwen2.5-Coder SLMs (1.5B and 3B, base and fine-tuned) across the six SE tasks (code generation, completion, bug detection, explanation, refactoring and test generation); show model-performance metrics (correctness/pass@k, test pass rate, line/branch coverage, bug-detection F1, compilation success) while clearly distinguishing unmeasured metrics from zero; display inference efficiency (latency, token throughput, input/output tokens, VRAM, TTFT, host memory) across the measured environments; show optimization comparisons (base-vs-fine-tuned, FP16-vs-INT4 quantization, standard-vs-optimized prompting) and explicitly label the comparisons that were not run; and report software-engineering quality, safety and vulnerability signals.
+- **Content:** Overview KPIs (models compared, SE tasks, benchmark items, study runs); the study source and run log; a primary-metric-per-task matrix across every model with best-in-task highlighting plus a per-task bar chart; pass@k, bug-detection, compilation and coverage tables; per-environment inference-efficiency tables; optimization comparison tables with metric deltas; the static AST quality profile; the static and adversarial safety scans; and the study limitations.
+- **User Actions:** Review the study protocol and runs; switch between tasks and compare models on the primary metric and its chart; read the performance, efficiency, optimization, quality and safety comparisons; and export the evaluation report.
+- **Role in the Platform:** It is the evidence and measurement layer — it makes the platform's model choices empirically accountable by presenting the study results exactly as measured, labelling unavailable metrics (cost, energy, context and agent ablations, hallucination rate) instead of inventing them.
 
 ---
 
-## 8. DevOps
+## 7. DevOps
 
 - **Screen Name:** DevOps — `/devops` (Model ops group).
 - **Purpose:** Provide visibility and control over CI/CD pipelines and deployed environments.
@@ -124,7 +112,7 @@ Platform-wide context: DevSLM is an AI software-engineering platform. Its screen
 
 ---
 
-## 9. Security
+## 8. Security
 
 - **Screen Name:** Security — `/security` (Model ops group).
 - **Purpose:** Govern the safety of the AI system itself and the security of the code it works on.
@@ -135,7 +123,7 @@ Platform-wide context: DevSLM is an AI software-engineering platform. Its screen
 
 ---
 
-## 10. Settings
+## 9. Settings
 
 - **Screen Name:** Settings — `/settings`, reached from the top bar rather than the sidebar.
 - **Purpose:** Centralize account, integration, and appearance configuration for the platform.
@@ -151,14 +139,13 @@ Platform-wide context: DevSLM is an AI software-engineering platform. Its screen
 | Screen | Primary job | Feeds / depends on |
 |---|---|---|
 | Login | Authenticate and open a session | Gateway for all screens |
-| Dashboard | Platform health overview + onboarding | Aggregates Code, Agents, Tests, Models, Security |
+| Dashboard | Platform health overview + onboarding | Aggregates Code, Agents, Tests, Benchmark, Security |
 | Code Analysis | Read, edit, and review real code | Produces reviewed code + quality findings |
 | AI Agents | Conversational engineering assistance | Uses repository context; supports review/fix/test |
 | Tests | Generate and run tests, report coverage | Produces tests + coverage for quality picture |
-| Models | Show served models and infrastructure health | Backs every AI-driven screen |
-| Evaluation | Benchmark and compare model performance | Justifies model and agent design choices |
+| Benchmark | Present and compare SLM benchmark results | Justifies model, quantization and prompt choices |
 | DevOps | Observe and control pipelines and environments | Ships code/test results; triggers approvals |
 | Security | Safety governance and code security | Governs AI actions and the codebase |
 | Settings | Account, GitHub integration, theme | Enables all repository-dependent screens |
 
-This screen set forms the complete workflow of an AI software-engineering platform: connect repositories (Settings/Dashboard), understand and improve code (Code Analysis, AI Agents), verify it (Tests), serve and measure the models behind it (Models, Evaluation), ship it safely (DevOps), and govern it (Security).
+This screen set forms the complete workflow of an AI software-engineering platform: connect repositories (Settings/Dashboard), understand and improve code (Code Analysis, AI Agents), verify it (Tests), measure the models behind it (Benchmark), ship it safely (DevOps), and govern it (Security).

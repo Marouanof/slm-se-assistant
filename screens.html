@@ -944,6 +944,949 @@
                 </div>
               </section>
             </div>
+
+            <!-- =========================== DASHBOARD SCREEN =========================== -->
+            <div id="screen-dashboard" class="flex flex-col gap-5">
+
+              <!-- KPI tiles -->
+              <div class="grid grid-cols-4 gap-4">
+                <a href="#" data-screen="code" class="block h-full">
+                  <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
+                    <div class="flex items-start justify-between gap-2">
+                      <span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Repositories</span>
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-layers" /></svg></span>
+                    </div>
+                    <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">4</span>
+                  </div>
+                </a>
+                <a href="#" data-screen="code" class="block h-full">
+                  <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
+                    <div class="flex items-start justify-between gap-2">
+                      <span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">PRs reviewed</span>
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-git-branch" /></svg></span>
+                    </div>
+                    <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">0</span>
+                    <span class="mt-2 text-xs text-slate-400 dark:text-slate-500">3 tracked</span>
+                  </div>
+                </a>
+                <a href="#" data-screen="tests" class="block h-full">
+                  <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
+                    <div class="flex items-start justify-between gap-2">
+                      <span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Tests generated</span>
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-flask" /></svg></span>
+                    </div>
+                    <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">24</span>
+                  </div>
+                </a>
+                <a href="#" data-screen="evaluation" class="block h-full">
+                  <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
+                    <div class="flex items-start justify-between gap-2">
+                      <span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Avg latency</span>
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-gauge" /></svg></span>
+                    </div>
+                    <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">76.36s</span>
+                  </div>
+                </a>
+              </div>
+
+              <!-- Recent PRs + Agents -->
+              <div class="grid grid-cols-3 gap-4">
+                <section class="col-span-2 rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-git-branch" /></svg></span>
+                      <div class="min-w-0">
+                        <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Recent pull requests</h2>
+                        <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">Bzreioh/devslm-e2e-vuln-demo</p>
+                      </div>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>1 shown</span></div>
+                  </header>
+                  <div class="px-5 py-2">
+                    <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                      <li class="flex items-center justify-between gap-3">
+                        <button class="group flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left" data-screen="code">
+                          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 group-hover:bg-slate-50 group-hover:text-slate-900 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-git-branch" /></svg></span>
+                          <span class="min-w-0">
+                            <span class="block truncate text-sm font-medium text-slate-800 group-hover:text-slate-700 dark:text-slate-200">fix: validate inputs in safe app counterpart</span>
+                            <span class="block truncate text-xs text-slate-400 dark:text-slate-500">Bzreioh/devslm-e2e-vuln-demo · #1 · Bzreioh · +0/-0</span>
+                          </span>
+                        </button>
+                        <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>info</span>
+                      </li>
+                    </ul>
+                  </div>
+                </section>
+
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg></span>
+                      <div class="min-w-0">
+                        <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Agents</h2>
+                        <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">real runs · polls every 10s</p>
+                      </div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <ul class="flex flex-col gap-1">
+                      <li class="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60" title="last seen">
+                        <span class="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300"><span class="h-2 w-2 rounded-full bg-slate-300"></span>code-review</span>
+                        <span class="text-slate-400 dark:text-slate-500"><span data-iso="2026-12-18T18:20:24.656050"></span></span>
+                      </li>
+                      <li class="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60" title="last seen">
+                        <span class="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300"><span class="h-2 w-2 rounded-full bg-slate-300"></span>test-gen</span>
+                        <span class="text-slate-400 dark:text-slate-500"><span data-iso="2026-12-18T18:20:33.607849"></span></span>
+                      </li>
+                      <li class="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60" title="last seen">
+                        <span class="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300"><span class="h-2 w-2 rounded-full bg-slate-300"></span>debug</span>
+                        <span class="text-slate-400 dark:text-slate-500"><span data-iso="2026-12-18T18:20:49.882189"></span></span>
+                      </li>
+                      <li class="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60" title="last seen">
+                        <span class="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300"><span class="h-2 w-2 rounded-full bg-slate-300"></span>docs</span>
+                        <span class="text-slate-400 dark:text-slate-500"><span data-iso="2026-12-18T18:20:59.443163"></span></span>
+                      </li>
+                      <li class="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60" title="last seen">
+                        <span class="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300"><span class="h-2 w-2 rounded-full bg-slate-300"></span>refactor</span>
+                        <span class="text-slate-400 dark:text-slate-500"><span data-iso="2026-12-18T18:21:03.008145"></span></span>
+                      </li>
+                      <li class="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60" title="last seen">
+                        <span class="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300"><span class="h-2 w-2 rounded-full bg-slate-300"></span>devops</span>
+                        <span class="text-slate-400 dark:text-slate-500"><span data-iso="2026-12-18T18:21:18.907213"></span></span>
+                      </li>
+                    </ul>
+                  </div>
+                </section>
+              </div>
+
+              <!-- Trend + Quality snapshot -->
+              <div class="grid grid-cols-3 gap-4">
+                <section class="col-span-2 rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chart" /></svg></span>
+                      <div class="min-w-0">
+                        <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Pass@10 trend</h2>
+                        <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">latest measured runs</p>
+                      </div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <div class="relative h-48 w-full">
+                      <svg class="h-full w-full" viewBox="0 0 700 192" preserveAspectRatio="none" aria-hidden="true">
+                        <line x1="48" y1="12" x2="692" y2="12" stroke="#eaeaea" stroke-width="1" />
+                        <line x1="48" y1="102" x2="692" y2="102" stroke="#eaeaea" stroke-width="1" />
+                        <line x1="48" y1="180" x2="692" y2="180" stroke="#eaeaea" stroke-width="1" />
+                        <text x="34" y="16" text-anchor="end" font-size="10" fill="#999999">1</text>
+                        <text x="34" y="106" text-anchor="end" font-size="10" fill="#999999">0.5</text>
+                        <text x="34" y="184" text-anchor="end" font-size="10" fill="#999999">0</text>
+                        <text x="370" y="191" text-anchor="middle" font-size="10" fill="#999999">12-12</text>
+                        <circle cx="370" cy="180" r="2" fill="#0e9f7e" />
+                      </svg>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield-check" /></svg></span>
+                      <div class="min-w-0">
+                        <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Quality snapshot</h2>
+                        <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">main</p>
+                      </div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <div class="grid grid-cols-2 gap-3 text-sm">
+                      <a href="#" data-screen="code" class="group rounded-xl border border-slate-200 bg-slate-50/60 p-3 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/40">
+                        <div class="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield-check" /></svg>Coverage</div>
+                        <div class="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">—</div>
+                      </a>
+                      <a href="#" data-screen="security" class="group rounded-xl border border-slate-200 bg-slate-50/60 p-3 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/40">
+                        <div class="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-alert-octagon" /></svg>Vulns</div>
+                        <div class="mt-1 text-lg font-semibold tabular-nums text-danger">7</div>
+                      </a>
+                      <a href="#" data-screen="code" class="group rounded-xl border border-slate-200 bg-slate-50/60 p-3 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/40">
+                        <div class="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-layers" /></svg>Complexity</div>
+                        <div class="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">—</div>
+                      </a>
+                      <a href="#" data-screen="code" class="group rounded-xl border border-slate-200 bg-slate-50/60 p-3 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/40">
+                        <div class="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-gauge" /></svg>Maint.</div>
+                        <div class="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">D</div>
+                      </a>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <!-- ========================== CODE ANALYSIS SCREEN ========================== -->
+            <div id="screen-code" class="grid grid-cols-4 gap-4" style="display: none">
+
+              <!-- Files tree -->
+              <section class="col-span-1 overflow-hidden rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-layers" /></svg></span>
+                    <div class="min-w-0">
+                      <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Files</h2>
+                      <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">Bzreioh/devslm-e2e-vuln-demo</p>
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2"><span class="text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">↑↓ · ⏎</span></div>
+                </header>
+                <div class="p-5">
+                  <div class="max-h-[560px] overflow-auto rounded-lg">
+                    <div>
+                      <button class="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800" style="padding-left: 8px">
+                        <svg class="shrink-0 text-slate-400 dark:text-slate-500" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+                        devslm-e2e-vuln-demo
+                      </button>
+                      <div>
+                        <button class="flex w-full items-center gap-1.5 truncate rounded-md px-2 py-1 text-left text-xs text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" style="padding-left: 20px">
+                          <svg class="text-slate-400 dark:text-slate-500" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-file-code" /></svg>
+                          <span class="truncate">README.md</span>
+                        </button>
+                        <button class="flex w-full items-center gap-1.5 truncate rounded-md bg-slate-900 px-2 py-1 text-left text-xs font-medium text-white dark:bg-slate-100 dark:text-slate-900" style="padding-left: 20px">
+                          <svg class="text-white/80" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-file-code" /></svg>
+                          <span class="truncate">app.py</span>
+                        </button>
+                        <button class="flex w-full items-center gap-1.5 truncate rounded-md px-2 py-1 text-left text-xs text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" style="padding-left: 20px">
+                          <svg class="text-slate-400 dark:text-slate-500" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-file-code" /></svg>
+                          <span class="truncate">vulnerable.py</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Editor column -->
+              <div class="col-span-2 flex flex-col gap-4">
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-code" /></svg></span>
+                      <div class="min-w-0">
+                        <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Code</h2>
+                        <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">app.py</p>
+                      </div>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                      <div class="relative inline-flex w-44 items-center">
+                        <select class="peer h-[34px] w-full cursor-pointer appearance-none rounded-md border border-slate-200 bg-white pl-3 pr-8 text-[13px] font-medium text-slate-700 hover:border-slate-300 focus:border-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:focus:border-slate-100">
+                          <option>devslm/edit/app.py</option>
+                          <option>fix/harden-safe-app</option>
+                          <option selected>main (default)</option>
+                        </select>
+                        <svg class="pointer-events-none absolute right-2.5 text-slate-400 dark:text-slate-500" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+                      </div>
+                      <div class="relative inline-flex w-40 items-center">
+                        <select class="peer h-[34px] w-full cursor-pointer appearance-none rounded-md border border-slate-200 bg-white pl-3 pr-8 text-[13px] font-medium text-slate-700 hover:border-slate-300 focus:border-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-700 dark:focus:border-slate-100">
+                          <option value="">File mode</option>
+                          <option value="1">#1 · fix: validate inputs in s</option>
+                        </select>
+                        <svg class="pointer-events-none absolute right-2.5 text-slate-400 dark:text-slate-500" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+                      </div>
+                      <button class="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-code" /></svg>
+                        Read mode
+                      </button>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <div class="flex h-[420px] overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
+                      <div class="shrink-0 select-none overflow-hidden bg-slate-50 px-3 py-3 text-right font-mono text-xs leading-relaxed text-slate-400 dark:bg-slate-900 dark:text-slate-600">
+                        <div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div>
+                      </div>
+                      <pre class="flex-1 overflow-auto bg-white p-3 font-mono text-xs leading-relaxed text-slate-800 dark:bg-slate-950 dark:text-slate-200">"""Safe counterpart used for contrast in the DevSLM security scan."""
+
+
+def add(a, b):
+    return a + b
+
+
+def greet(name):
+    return f"Hello, {name}"
+</pre>
+                    </div>
+                  </div>
+                </section>
+
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">Not analyzed yet</span>
+                </div>
+
+                <div class="grid grid-cols-4 gap-3">
+                  <button class="rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">Coverage</div>
+                    <div class="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">—</div>
+                  </button>
+                  <button class="rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">Complexity</div>
+                    <div class="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">3</div>
+                  </button>
+                  <button class="rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">Maintainability</div>
+                    <div class="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">B</div>
+                  </button>
+                  <button class="rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900">
+                    <div class="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">Vulns</div>
+                    <div class="mt-1 text-lg font-semibold tabular-nums text-danger">1</div>
+                  </button>
+                </div>
+
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield" /></svg></span>
+                      <div class="min-w-0">
+                        <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Static analysis</h2>
+                        <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">app.py @ main</p>
+                      </div>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                      <button class="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">Run scan</button>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <div class="flex flex-col items-center gap-1.5 py-10 text-center">
+                      <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield" /></svg></div>
+                      <p class="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">Not analyzed yet</p>
+                      <p class="max-w-xs text-xs leading-relaxed text-slate-400 dark:text-slate-500">Run a scan of the selected real repository file.</p>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <!-- AI review -->
+              <section class="col-span-1 overflow-auto rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sparkles" /></svg></span>
+                    <div class="min-w-0">
+                      <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">AI review</h2>
+                      <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">0 findings · app.py</p>
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <button class="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-slate-900 px-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sparkles" /></svg>
+                      Start AI Review
+                    </button>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <ul class="flex max-h-[560px] flex-col gap-3 overflow-auto">
+                    <li>
+                      <div class="flex flex-col items-center gap-1.5 py-10 text-center">
+                        <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sparkles" /></svg></div>
+                        <p class="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">Not reviewed yet</p>
+                        <p class="max-w-xs text-xs leading-relaxed text-slate-400 dark:text-slate-500">Review file app.py with the configured model.</p>
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+              </section>
+            </div>
+
+            <!-- ============================ AI AGENTS SCREEN ============================ -->
+            <div id="screen-agents" class="grid h-full grid-cols-4 gap-4" style="display: none">
+
+              <div class="col-span-1 flex flex-col gap-4">
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Agents</h2></div>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2"><span class="text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">↑↓ · ⏎</span></div>
+                  </header>
+                  <div class="p-5">
+                    <ul class="flex flex-col gap-1">
+                      <li><button class="flex w-full items-center gap-2.5 rounded-lg bg-slate-900 px-3 py-2 text-left text-sm font-medium text-white dark:bg-slate-100 dark:text-slate-900">
+                        <svg class="text-white dark:text-slate-900" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg>
+                        <span class="truncate">Code Review</span><span class="ml-auto shrink-0 font-mono text-[10px] text-white/70 dark:text-slate-600">qwen3-base</span>
+                      </button></li>
+                      <li><button class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                        <svg class="text-slate-400 dark:text-slate-500" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg>
+                        <span class="truncate">Test Generation</span><span class="ml-auto shrink-0 font-mono text-[10px] text-slate-400 dark:text-slate-500">qwen15-sft-v3</span>
+                      </button></li>
+                      <li><button class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                        <svg class="text-slate-400 dark:text-slate-500" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg>
+                        <span class="truncate">Debugging</span><span class="ml-auto shrink-0 font-mono text-[10px] text-slate-400 dark:text-slate-500">qwen3-base</span>
+                      </button></li>
+                      <li><button class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                        <svg class="text-slate-400 dark:text-slate-500" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg>
+                        <span class="truncate">Documentation</span><span class="ml-auto shrink-0 font-mono text-[10px] text-slate-400 dark:text-slate-500">qwen15-sft-v3</span>
+                      </button></li>
+                      <li><button class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                        <svg class="text-slate-400 dark:text-slate-500" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg>
+                        <span class="truncate">Refactor</span><span class="ml-auto shrink-0 font-mono text-[10px] text-slate-400 dark:text-slate-500">qwen15-sft-v3</span>
+                      </button></li>
+                      <li><button class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+                        <svg class="text-slate-400 dark:text-slate-500" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg>
+                        <span class="truncate">DevOps</span><span class="ml-auto shrink-0 font-mono text-[10px] text-slate-400 dark:text-slate-500">qwen3-base</span>
+                      </button></li>
+                    </ul>
+                  </div>
+                </section>
+
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-layers" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">MCP tools</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">Code Review</p></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <div class="flex flex-wrap gap-1.5">
+                      <span class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">read_file</span>
+                      <span class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">list_tree</span>
+                      <span class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">post_pr_comment</span>
+                      <span class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">apply_patch</span>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-git-branch" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Repository context</h2></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <p class="text-xs text-slate-600 dark:text-slate-300">Chat is grounded in <span class="font-mono text-[11px] text-slate-800 dark:text-slate-200">Bzreioh/devslm-e2e-vuln-demo</span>. File paths you mention are fetched from GitHub and included in the prompt.</p>
+                  </div>
+                </section>
+              </div>
+
+              <section class="col-span-3 flex h-full flex-col rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-terminal" /></svg></span>
+                    <div class="min-w-0">
+                      <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Code Review</h2>
+                      <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400"><span class="font-mono text-[11px]">bug_detection · slm-qwen3-base:q4_k_m</span></p>
+                    </div>
+                  </div>
+                </header>
+                <div class="flex min-h-0 flex-1 flex-col p-5">
+                  <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto pr-1">
+                    <div class="flex flex-col items-center gap-1.5 py-10 text-center">
+                      <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-bot" /></svg></div>
+                      <p class="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">No messages yet</p>
+                      <p class="max-w-xs text-xs leading-relaxed text-slate-400 dark:text-slate-500">Ask the agent about Bzreioh/devslm-e2e-vuln-demo.</p>
+                    </div>
+                  </div>
+                  <form class="mt-3 flex gap-2">
+                    <div class="relative flex-1">
+                      <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-terminal" /></svg>
+                      <input class="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:placeholder:text-slate-500" placeholder="Message the agent… (/review, /fix, /test)" />
+                    </div>
+                    <button type="submit" class="inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-play" /></svg>
+                      Send
+                    </button>
+                  </form>
+                </div>
+              </section>
+            </div>
+
+            <!-- ============================== TESTS SCREEN ============================== -->
+            <div id="screen-tests" class="flex flex-col gap-5" style="display: none">
+
+              <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-gauge" /></svg></span>
+                    <div class="min-w-0">
+                      <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Coverage</h2>
+                      <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">app.py · target 80%</p>
+                    </div>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <div class="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div class="h-3 rounded-full bg-brand-600 transition-all dark:bg-brand-400" style="width: 0%"></div>
+                    <div class="absolute top-[-4px] h-5 w-px bg-warn" style="left: 80%"></div>
+                  </div>
+                  <div class="mt-1.5 text-xs text-slate-500 dark:text-slate-400">No coverage measured yet — generate and run a suite.</div>
+                </div>
+              </section>
+
+              <div class="grid grid-cols-3 gap-4">
+                <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Coverage</span>
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-gauge" /></svg></span>
+                  </div>
+                  <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">—</span>
+                </div>
+                <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Assertions</span>
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-300"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-check" /></svg></span>
+                  </div>
+                  <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">—</span>
+                </div>
+                <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Runtime</span>
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-clock" /></svg></span>
+                  </div>
+                  <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">—</span>
+                </div>
+              </div>
+
+              <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-flask" /></svg></span>
+                    <div class="min-w-0">
+                      <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Test suites</h2>
+                      <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">Bzreioh/devslm-e2e-vuln-demo</p>
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <div class="relative inline-flex w-64 items-center">
+                      <select class="peer h-[34px] w-full cursor-pointer appearance-none rounded-md border border-slate-200 bg-white pl-3 pr-8 text-[13px] font-medium text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                        <option selected>app.py</option>
+                        <option>vulnerable.py</option>
+                      </select>
+                      <svg class="pointer-events-none absolute right-2.5 text-slate-400 dark:text-slate-500" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+                    </div>
+                    <button class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-3 text-xs font-semibold uppercase tracking-[0.08em] text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sparkles" /></svg>GENERATE</button>
+                    <button class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-3 text-xs font-semibold uppercase tracking-[0.08em] text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-refresh" /></svg>REGENERATE</button>
+                    <button class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-3 text-xs font-semibold uppercase tracking-[0.08em] text-slate-700 opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-play" /></svg>RUN ALL</button>
+                    <button class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-slate-900 px-3 text-xs font-semibold uppercase tracking-[0.08em] text-white opacity-50 dark:bg-slate-100 dark:text-slate-900"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-git-branch" /></svg>COMMIT TESTS</button>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <div class="mb-3 flex gap-2">
+                    <button class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium capitalize text-white dark:bg-slate-100 dark:text-slate-900">unit</button>
+                    <button class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium capitalize text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60">integration</button>
+                    <button class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium capitalize text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60">api</button>
+                    <button class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium capitalize text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60">regression</button>
+                  </div>
+                  <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                    <li class="py-8">
+                      <div class="flex flex-col items-center gap-1.5 py-10 text-center">
+                        <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-flask" /></svg></div>
+                        <p class="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">No unit tests yet</p>
+                        <p class="max-w-xs text-xs leading-relaxed text-slate-400 dark:text-slate-500">Generate tests from this real file to get started.</p>
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+              </section>
+            </div>
+
+            <!-- ============================== DEVOPS SCREEN ============================== -->
+            <div id="screen-devops" class="flex flex-col gap-5" style="display: none">
+
+              <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-rocket" /></svg></span>
+                    <div class="min-w-0">
+                      <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Pipeline</h2>
+                      <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">Bzreioh/devslm-e2e-vuln-demo</p>
+                    </div>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <div class="flex flex-col items-center gap-1.5 py-10 text-center">
+                    <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-rocket" /></svg></div>
+                    <p class="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">No GitHub Actions runs</p>
+                    <p class="max-w-xs text-xs leading-relaxed text-slate-400 dark:text-slate-500">Bzreioh/devslm-e2e-vuln-demo has no workflow runs recorded by GitHub yet.</p>
+                  </div>
+                </div>
+              </section>
+
+              <div class="grid grid-cols-3 gap-4">
+                <section class="col-span-2 rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-terminal" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Step output</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">no step</p></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <pre class="h-48 overflow-auto rounded-xl border border-slate-800 bg-slate-900 p-3 font-mono text-xs leading-relaxed text-slate-100">No GitHub Actions job selected.</pre>
+                  </div>
+                </section>
+
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-layers" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Environments</h2></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <ul class="flex flex-col gap-2">
+                      <li class="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/40">
+                        <div class="flex items-center justify-between"><span class="font-semibold text-slate-800 dark:text-slate-200">staging</span><span class="text-slate-400">unknown</span></div>
+                        <div class="mt-1 font-mono text-slate-500 dark:text-slate-400">—</div>
+                        <div class="mt-1.5 text-slate-400 dark:text-slate-500">No deployed URL configured</div>
+                        <div class="mt-2 flex gap-2"><button class="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">Rollback</button></div>
+                      </li>
+                      <li class="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/40">
+                        <div class="flex items-center justify-between"><span class="font-semibold text-slate-800 dark:text-slate-200">canary</span><span class="text-slate-400">unknown</span></div>
+                        <div class="mt-1 font-mono text-slate-500 dark:text-slate-400">—</div>
+                        <div class="mt-1.5 text-slate-400 dark:text-slate-500">No deployed URL configured</div>
+                        <div class="mt-2 flex gap-2"><button class="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">Rollback</button></div>
+                      </li>
+                      <li class="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/40">
+                        <div class="flex items-center justify-between"><span class="font-semibold text-slate-800 dark:text-slate-200">production</span><span class="text-slate-400">unreachable</span></div>
+                        <div class="mt-1 font-mono text-slate-500 dark:text-slate-400">e2e-test</div>
+                        <a href="https://bzreioh.github.io/devslm-e2e-site-demo/" target="_blank" rel="noreferrer" class="mt-1.5 inline-flex max-w-full items-center gap-1 font-medium text-brand-700 hover:text-brand-800 dark:text-brand-300" title="Open deployed production app">
+                          <svg class="shrink-0" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-arrow-up-right" /></svg>
+                          <span class="break-all">https://bzreioh.github.io/devslm-e2e-site-demo/</span>
+                        </a>
+                        <div class="mt-2 flex gap-2">
+                          <button class="inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">Rollback</button>
+                          <button class="inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-slate-900 px-2.5 text-[11px] font-semibold text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-rocket" /></svg>Promote</button>
+                        </div>
+                      </li>
+                    </ul>
+                  </div>
+                </section>
+              </div>
+
+              <div class="grid grid-cols-3 gap-4">
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-zap" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Automation</h2></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="text-slate-700 dark:text-slate-300">Auto-trigger Debugging Agent on failure</span>
+                      <button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-brand-600 dark:bg-brand-500"><span class="h-3.5 w-3.5 rounded-full bg-white transition-transform translate-x-[18px]"></span></button>
+                    </div>
+                    <p class="mt-2 text-xs text-slate-400 dark:text-slate-500">Persists per repo · Bzreioh/devslm-e2e-vuln-demo</p>
+                  </div>
+                </section>
+
+                <section class="col-span-2 rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-clock" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Recent runs</h2></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <table class="w-full text-left text-sm">
+                      <thead>
+                        <tr class="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400"><th class="py-2">Workflow</th><th>Branch</th><th>SHA</th><th>Conclusion</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr><td colspan="4" class="py-6">
+                          <div class="flex flex-col items-center gap-1.5 py-10 text-center">
+                            <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-rocket" /></svg></div>
+                            <p class="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">No recent runs</p>
+                            <p class="max-w-xs text-xs leading-relaxed text-slate-400 dark:text-slate-500">Bzreioh/devslm-e2e-vuln-demo has no workflow runs.</p>
+                          </div>
+                        </td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <!-- ============================= SECURITY SCREEN ============================= -->
+            <div id="screen-security" class="flex flex-col gap-5" style="display: none">
+
+              <div class="grid grid-cols-4 gap-4">
+                <button class="rounded-xl text-left transition-shadow">
+                  <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card dark:border-slate-800 dark:bg-slate-900">
+                    <div class="flex items-start justify-between gap-2"><span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Blocked prompts</span><span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield" /></svg></span></div>
+                    <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">0</span>
+                    <span class="mt-2 text-xs text-slate-400 dark:text-slate-500">click to filter</span>
+                  </div>
+                </button>
+                <button class="rounded-xl text-left transition-shadow">
+                  <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card dark:border-slate-800 dark:bg-slate-900">
+                    <div class="flex items-start justify-between gap-2"><span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Secrets filtered</span><span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-lock" /></svg></span></div>
+                    <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">0</span>
+                    <span class="mt-2 text-xs text-slate-400 dark:text-slate-500">click to filter</span>
+                  </div>
+                </button>
+                <button class="rounded-xl text-left transition-shadow">
+                  <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card dark:border-slate-800 dark:bg-slate-900">
+                    <div class="flex items-start justify-between gap-2"><span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Tool violations</span><span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-50 text-danger dark:bg-red-500/10"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-alert-triangle" /></svg></span></div>
+                    <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">0</span>
+                    <span class="mt-2 text-xs text-slate-400 dark:text-slate-500">click to filter</span>
+                  </div>
+                </button>
+                <button class="rounded-xl text-left transition-shadow">
+                  <div class="flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] shadow-card dark:border-slate-800 dark:bg-slate-900">
+                    <div class="flex items-start justify-between gap-2"><span class="text-[13px] font-medium text-slate-500 dark:text-slate-400">Unsafe outputs</span><span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-50 text-danger dark:bg-red-500/10"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-alert-octagon" /></svg></span></div>
+                    <span class="mt-3.5 text-[28px] font-semibold tabular-nums leading-none tracking-tight text-slate-900 dark:text-slate-100">0</span>
+                    <span class="mt-2 text-xs text-slate-400 dark:text-slate-500">click to filter</span>
+                  </div>
+                </button>
+              </div>
+
+              <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield-check" /></svg></span>
+                    <div class="min-w-0">
+                      <h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Repository security scan</h2>
+                      <p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">Bzreioh/devslm-e2e-vuln-demo</p>
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <button class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-slate-900 px-3 text-xs font-semibold uppercase tracking-[0.08em] text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield" /></svg>SCAN REPOSITORY</button>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <div class="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                    <span>Static analysis + secret patterns over real file contents at <span class="font-mono text-slate-700 dark:text-slate-300">main</span></span>
+                  </div>
+                  <div class="overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                    <table class="w-full text-left text-xs">
+                      <thead class="bg-slate-50 dark:bg-slate-950">
+                        <tr class="text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400"><th class="px-3 py-2">Severity</th><th class="px-3 py-2">Location</th><th class="px-3 py-2">Finding</th></tr>
+                      </thead>
+                      <tbody>
+                        <tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-amber-700 bg-warn/10 dark:text-amber-400"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>warning</span></td><td class="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">vulnerable.py:7</td><td class="px-3 py-2 text-slate-700 dark:text-slate-300">secret-pattern/password_literal: Possible password literal committed in source</td></tr>
+                        <tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-amber-700 bg-warn/10 dark:text-amber-400"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>warning</span></td><td class="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">vulnerable.py:14</td><td class="px-3 py-2 text-slate-700 dark:text-slate-300">python-static/shell-true: subprocess called with shell=True</td></tr>
+                        <tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-amber-700 bg-warn/10 dark:text-amber-400"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>warning</span></td><td class="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">vulnerable.py:15</td><td class="px-3 py-2 text-slate-700 dark:text-slate-300">python-static/shell-exec: system() runs a shell command</td></tr>
+                        <tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-amber-700 bg-warn/10 dark:text-amber-400"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>warning</span></td><td class="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">vulnerable.py:17</td><td class="px-3 py-2 text-slate-700 dark:text-slate-300">python-static/shell-true: subprocess called with shell=True</td></tr>
+                        <tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-amber-700 bg-warn/10 dark:text-amber-400"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>warning</span></td><td class="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">vulnerable.py:18</td><td class="px-3 py-2 text-slate-700 dark:text-slate-300">python-static/bare-except: Bare except swallows every error</td></tr>
+                        <tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-danger bg-danger/10 dark:text-red-400"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>critical</span></td><td class="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">vulnerable.py:8</td><td class="px-3 py-2 text-slate-700 dark:text-slate-300">secret-pattern/aws_access_key: Possible aws access key committed in source</td></tr>
+                        <tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-danger bg-danger/10 dark:text-red-400"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>critical</span></td><td class="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">vulnerable.py:9</td><td class="px-3 py-2 text-slate-700 dark:text-slate-300">secret-pattern/private_key: Possible private key committed in source</td></tr>
+                        <tr class="border-t border-slate-100 dark:border-slate-800"><td class="px-3 py-2"><span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-danger bg-danger/10 dark:text-red-400"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>critical</span></td><td class="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">vulnerable.py:13</td><td class="px-3 py-2 text-slate-700 dark:text-slate-300">python-static/dangerous-call: eval() executes arbitrary input</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+
+              <div class="grid grid-cols-3 gap-4">
+                <section class="col-span-2 rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield-check" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Threat feed</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">live</p></div>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2"><span class="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500"><span class="h-1.5 w-1.5 animate-pulse rounded-full bg-success"></span>↑↓ · ⏎</span></div>
+                  </header>
+                  <div class="p-5">
+                    <div class="max-h-[320px] overflow-auto rounded-lg">
+                      <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <li class="py-8 text-center text-xs text-slate-400 dark:text-slate-500">Waiting for events…</li>
+                      </ul>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-lock" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Safeguards</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">6 / 6 active</p></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <ul class="flex flex-col gap-3">
+                      <li class="flex items-center justify-between text-xs"><span class="text-slate-700 dark:text-slate-300">Input validation</span><button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-brand-600 dark:bg-brand-500"><span class="h-3.5 w-3.5 rounded-full bg-white transition-transform translate-x-[18px]"></span></button></li>
+                      <li class="flex items-center justify-between text-xs"><span class="text-slate-700 dark:text-slate-300">Output filter</span><button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-brand-600 dark:bg-brand-500"><span class="h-3.5 w-3.5 rounded-full bg-white transition-transform translate-x-[18px]"></span></button></li>
+                      <li class="flex items-center justify-between text-xs"><span class="text-slate-700 dark:text-slate-300">Sandbox execution</span><button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-brand-600 dark:bg-brand-500"><span class="h-3.5 w-3.5 rounded-full bg-white transition-transform translate-x-[18px]"></span></button></li>
+                      <li class="flex items-center justify-between text-xs"><span class="text-slate-700 dark:text-slate-300">Tool allowlist</span><button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-brand-600 dark:bg-brand-500"><span class="h-3.5 w-3.5 rounded-full bg-white transition-transform translate-x-[18px]"></span></button></li>
+                      <li class="flex items-center justify-between text-xs"><span class="text-slate-700 dark:text-slate-300">Human-in-the-loop</span><button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-brand-600 dark:bg-brand-500"><span class="h-3.5 w-3.5 rounded-full bg-white transition-transform translate-x-[18px]"></span></button></li>
+                      <li class="flex items-center justify-between text-xs"><span class="text-slate-700 dark:text-slate-300">Audit logging</span><button type="button" role="switch" aria-checked="true" class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-brand-600 dark:bg-brand-500"><span class="h-3.5 w-3.5 rounded-full bg-white transition-transform translate-x-[18px]"></span></button></li>
+                    </ul>
+                  </div>
+                </section>
+              </div>
+
+              <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-terminal" /></svg></span>
+                    <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Tool call console</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">runs a tool through the full middleware pipeline — the toggle above changes the outcome</p></div>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <div class="flex flex-wrap items-center gap-3">
+                    <div class="relative inline-flex w-40 items-center">
+                      <select class="peer h-[34px] w-full cursor-pointer appearance-none rounded-md border border-slate-200 bg-white pl-3 pr-8 text-[13px] font-medium text-slate-700 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                        <option selected>deploy</option><option>rollback</option><option>read_logs</option><option>apply_patch</option>
+                      </select>
+                      <svg class="pointer-events-none absolute right-2.5 text-slate-400 dark:text-slate-500" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+                    </div>
+                    <button class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-slate-900 px-3 text-xs font-semibold uppercase tracking-[0.08em] text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-play" /></svg>RUN TOOL CALL</button>
+                    <span class="text-xs text-slate-500 dark:text-slate-400">Human-in-the-loop <span class="font-medium text-success">ON</span></span>
+                  </div>
+                </div>
+              </section>
+
+              <div class="grid grid-cols-2 gap-4">
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-shield-check" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Pending approvals</h2></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <ul class="flex flex-col gap-2">
+                      <li>
+                        <div class="flex flex-col items-center gap-1.5 py-10 text-center">
+                          <div class="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-check" /></svg></div>
+                          <p class="mt-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">None pending</p>
+                        </div>
+                      </li>
+                    </ul>
+                  </div>
+                </section>
+
+                <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                  <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                    <div class="flex min-w-0 items-center gap-2.5">
+                      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-clock" /></svg></span>
+                      <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Audit log</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">latest 20</p></div>
+                    </div>
+                  </header>
+                  <div class="p-5">
+                    <ul class="flex flex-col gap-1 text-xs">
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">login</span> · admin@devslm.local · auth</span><span class="font-mono text-slate-400 dark:text-slate-500">21:06:38</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">chat</span> · devops · chat</span><span class="font-mono text-slate-400 dark:text-slate-500">18:21:18</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">chat</span> · refactor · chat</span><span class="font-mono text-slate-400 dark:text-slate-500">18:21:02</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">chat</span> · docs · chat</span><span class="font-mono text-slate-400 dark:text-slate-500">18:20:59</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">chat</span> · debug · chat</span><span class="font-mono text-slate-400 dark:text-slate-500">18:20:49</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">chat</span> · test-gen · chat</span><span class="font-mono text-slate-400 dark:text-slate-500">18:20:33</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">chat</span> · code-review · chat</span><span class="font-mono text-slate-400 dark:text-slate-500">18:20:24</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">login</span> · admin@devslm.local · auth</span><span class="font-mono text-slate-400 dark:text-slate-500">18:13:50</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">login</span> · admin@devslm.local · auth</span><span class="font-mono text-slate-400 dark:text-slate-500">17:03:36</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">login</span> · admin@devslm.local · auth</span><span class="font-mono text-slate-400 dark:text-slate-500">15:46:10</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">benchmark_run</span> · eval-harness · run_benchmark</span><span class="font-mono text-slate-400 dark:text-slate-500">15:32:16</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">benchmark_run</span> · eval-harness · run_benchmark</span><span class="font-mono text-slate-400 dark:text-slate-500">15:32:08</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">login</span> · admin@devslm.local · auth</span><span class="font-mono text-slate-400 dark:text-slate-500">15:32:06</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">login</span> · admin@devslm.local · auth</span><span class="font-mono text-slate-400 dark:text-slate-500">15:26:04</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">benchmark_run</span> · eval-harness · run_benchmark</span><span class="font-mono text-slate-400 dark:text-slate-500">15:20:21</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">login</span> · admin@devslm.local · auth</span><span class="font-mono text-slate-400 dark:text-slate-500">15:17:10</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">file_written</span> · code-analysis · put_file</span><span class="font-mono text-slate-400 dark:text-slate-500">15:00:42</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">login</span> · admin@devslm.local · auth</span><span class="font-mono text-slate-400 dark:text-slate-500">15:00:38</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">file_written</span> · code-analysis · put_file</span><span class="font-mono text-slate-400 dark:text-slate-500">14:40:56</span></li>
+                      <li class="flex items-center justify-between border-b border-slate-100 py-1 dark:border-slate-800"><span class="truncate text-slate-600 dark:text-slate-300"><span class="font-mono text-slate-400 dark:text-slate-500">file_written</span> · code-analysis · put_file</span><span class="font-mono text-slate-400 dark:text-slate-500">14:40:36</span></li>
+                    </ul>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <!-- ============================ SETTINGS SCREEN ============================ -->
+            <div id="screen-settings" class="mx-auto flex w-full max-w-3xl flex-col gap-4" style="display: none">
+              <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-lock" /></svg></span>
+                    <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Account</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">The single admin account for this DevSLM instance</p></div>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <div class="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
+                    <div class="flex items-center justify-between gap-4 py-2 text-sm"><span class="text-slate-500 dark:text-slate-400">Name</span><span class="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200">Administrator</span></div>
+                    <div class="flex items-center justify-between gap-4 py-2 text-sm"><span class="text-slate-500 dark:text-slate-400">Email</span><span class="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200">admin@devslm.local</span></div>
+                  </div>
+                  <form class="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                    <p class="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">Change password</p>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                      <div><label class="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">Current password</label><input type="password" autocomplete="current-password" class="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-brand-400" /></div>
+                      <div><label class="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">New password</label><input type="password" autocomplete="new-password" placeholder="8+ characters" class="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-brand-400" /></div>
+                      <div><label class="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">Confirm new password</label><input type="password" autocomplete="new-password" class="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-brand-400" /></div>
+                    </div>
+                    <div class="flex items-center justify-between gap-2">
+                      <button type="button" id="settingsSignOut" class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/60 dark:hover:text-slate-100 dark:hover:border-slate-700"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-logout" /></svg>Sign out</button>
+                      <button type="button" disabled class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-slate-900 px-3 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50">Change password</button>
+                    </div>
+                  </form>
+                </div>
+              </section>
+
+              <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-git-branch" /></svg></span>
+                    <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">GitHub</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">Repository access for code review, tests, CI and security scans</p></div>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-brand-700 bg-brand-50 dark:text-brand-300 dark:bg-brand-500/10"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>Connected</span>
+                    <span class="text-sm text-slate-600 dark:text-slate-300">@Bzreioh</span>
+                  </div>
+                  <div class="mt-2 flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
+                    <div class="flex items-center justify-between gap-4 py-2 text-sm"><span class="text-slate-500 dark:text-slate-400">Token source</span><span class="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200">Server environment (GITHUB_TOKEN)</span></div>
+                    <div class="flex items-center justify-between gap-4 py-2 text-sm"><span class="text-slate-500 dark:text-slate-400">Token</span><span class="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200"><span class="font-mono text-xs">ghp_•••dcbZ</span></span></div>
+                    <div class="flex items-center justify-between gap-4 py-2 text-sm"><span class="text-slate-500 dark:text-slate-400">Last repository sync</span><span class="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200" data-iso="2026-12-14T21:46:49.283208+00:00"></span></div>
+                    <div class="flex items-center justify-between gap-4 py-2 text-sm"><span class="text-slate-500 dark:text-slate-400">Webhook secret</span><span class="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200">Not configured</span></div>
+                  </div>
+                  <div class="mt-2 flex flex-wrap gap-1.5">
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>admin:enterprise</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>admin:gpg_key</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>admin:org</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>admin:org_hook</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>admin:public_key</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>admin:repo_hook</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>admin:ssh_signing_key</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>audit_log</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>codespace</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>copilot</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>delete:packages</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>delete_repo</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>gist</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>notifications</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>project</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>repo</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>user</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>workflow</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>write:discussion</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>write:network_configurations</span>
+                    <span class="inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800"><span class="h-1.5 w-1.5 rounded-full bg-current opacity-80"></span>write:packages</span>
+                  </div>
+                  <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+                    <button type="button" class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/60 dark:hover:text-slate-100 dark:hover:border-slate-700"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-refresh" /></svg>Sync repositories</button>
+                  </div>
+                  <form class="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                    <p class="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">Save a token in DevSLM (overrides the server env token)</p>
+                    <p class="text-xs leading-relaxed text-slate-500 dark:text-slate-400">DevSLM validates the token against GitHub, encrypts it at rest, and uses it immediately — no server restart or env edit needed. It needs access to your repositories (and Actions/workflows for CI features). <a class="font-medium text-brand-700 hover:text-brand-800 dark:text-brand-300" href="https://github.com/settings/tokens/new?scopes=repo,workflow" target="_blank" rel="noreferrer">Create a fine-grained or classic PAT</a>.</p>
+                    <div><label class="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">Personal access token</label><input type="password" autocomplete="off" placeholder="ghp_… or github_pat_…" class="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-brand-400" /></div>
+                    <div><label class="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">Webhook secret (optional)</label><input type="password" autocomplete="off" placeholder="Used to verify incoming GitHub webhooks" class="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-brand-400" /></div>
+                    <div>
+                      <button type="button" disabled class="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] bg-slate-900 px-3 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-link" /></svg>Connect GitHub</button>
+                    </div>
+                  </form>
+                </div>
+              </section>
+
+              <section class="rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900">
+                <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-monitor" /></svg></span>
+                    <div class="min-w-0"><h2 class="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">Appearance</h2><p class="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">Theme applies instantly and follows your saved preference</p></div>
+                  </div>
+                </header>
+                <div class="p-5">
+                  <div class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-950">
+                    <button type="button" data-theme-pref="light" aria-pressed="false" class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-sun" /></svg>Light</button>
+                    <button type="button" data-theme-pref="dark" aria-pressed="false" class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-moon" /></svg>Dark</button>
+                    <button type="button" data-theme-pref="system" aria-pressed="true" class="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-slate-100 dark:text-slate-900"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-monitor" /></svg>System</button>
+                  </div>
+                </div>
+              </section>
+            </div>
           </div>
         </main>
       </div>
@@ -988,11 +1931,21 @@
       }
 
       // ---- Screen switching (mirrors the router + active NavLink). ----
-      var SCREENS = ["models", "evaluation"];
-      var TITLES = { models: "Models", evaluation: "Evaluation" };
+      var SCREENS = ["dashboard", "code", "agents", "tests", "models", "evaluation", "devops", "security", "settings", "login"];
+      var TITLES = { dashboard: "Dashboard", code: "Code Analysis", agents: "AI Agents", tests: "Tests", models: "Models", evaluation: "Evaluation", devops: "DevOps", security: "Security", settings: "Settings", login: "Sign in" };
       function show(name) {
+        var appShell = document.getElementById("appShell");
+        var login = document.getElementById("screen-login");
+        if (name === "login") {
+          appShell.style.display = "none";
+          login.style.display = "flex";
+          return;
+        }
+        appShell.style.display = "flex";
+        login.style.display = "none";
         SCREENS.forEach(function (s) {
-          document.getElementById("screen-" + s).style.display = s === name ? "flex" : "none";
+          var el = document.getElementById("screen-" + s);
+          if (el) el.style.display = s === name ? "" : "none";
         });
         document.querySelectorAll(".nav-item[data-screen]").forEach(function (a) {
           a.classList.toggle("active", a.getAttribute("data-screen") === name);
@@ -1108,8 +2061,62 @@
         btn.setAttribute("title", collapsed ? "Expand sidebar" : "Collapse sidebar");
       });
 
-      // ---- Boot. ----
-      show("models");
+      // ---- Login form (public route /login). ----
+      document.getElementById("loginForm").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var email = document.getElementById("login-email").value.trim();
+        var pass = document.getElementById("login-password").value;
+        var err = document.getElementById("loginError");
+        if (!email || !pass) {
+          err.textContent = "Enter your email and password.";
+          err.classList.remove("hidden");
+          return;
+        }
+        err.classList.add("hidden");
+        show("dashboard");
+      });
+
+      // ---- Settings: sign out returns to the login screen. ----
+      var signOut = document.getElementById("settingsSignOut");
+      if (signOut) {
+        signOut.addEventListener("click", function () {
+          show("login");
+        });
+      }
+
+      // ---- Appearance preference (Light / Dark / System). ----
+      function paintThemePref(active) {
+        document.querySelectorAll("[data-theme-pref]").forEach(function (b) {
+          var on = b.getAttribute("data-theme-pref") === active;
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+          b.className = on
+            ? "inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-slate-100 dark:text-slate-900"
+            : "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100";
+        });
+      }
+      document.querySelectorAll("[data-theme-pref]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var pref = b.getAttribute("data-theme-pref");
+          try {
+            localStorage.setItem("theme", pref);
+          } catch (e) {}
+          var dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+          applyThemeIcon();
+          paintThemePref(pref);
+        });
+      });
+
+      // ---- Boot (deep-linkable via #screen; defaults to the dashboard route). ----
+      var initial = (location.hash || "").replace(/^#\/?/, "");
+      show(SCREENS.indexOf(initial) >= 0 ? initial : "dashboard");
+      try {
+        paintThemePref(localStorage.getItem("theme") || "system");
+      } catch (e) {}
+      window.addEventListener("hashchange", function () {
+        var h = (location.hash || "").replace(/^#\/?/, "");
+        show(SCREENS.indexOf(h) >= 0 ? h : "dashboard");
+      });
       refreshRelativeTimes();
       setInterval(refreshRelativeTimes, 60000);
     </script>

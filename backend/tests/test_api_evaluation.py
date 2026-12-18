@@ -84,30 +84,35 @@ def test_evaluation_harness_writes_real_run(client, monkeypatch, repo):
 def test_benchmark_summary_serves_offline_study(client):
     data = client.get("/api/evaluation/benchmark").json()
     assert data["available"] is True
-    assert [m["id"] for m in data["models"]] == [
-        "qwen3-base-q4km", "qwen15-sft-v3-q4km",
-    ]
-    assert "phi" not in str(data).lower(), "Phi model was removed from the comparison"
+    # Both Qwen sizes, base and fine-tuned, are part of the comparison.
+    families = {m["family"] for m in data["models"]}
+    assert families == {"Qwen"}
+    assert len(data["models"]) == 5
+    assert sum(t["n"] for t in data["tasks"]) == 670
     assert data["limitations"], "honesty constraints must be shipped with the numbers"
 
     by_id = {m["id"]: m for m in data["models"]}
 
     qwen3_codegen = next(
-        t for t in by_id["qwen3-base-q4km"]["tasks"] if t["task"] == "code_generation"
+        t for t in by_id["qwen3-base"]["tasks"] if t["task"] == "code_generation"
     )
     assert qwen3_codegen["n"] == 242
-    assert qwen3_codegen["quality"]["passAt1"] == 0.7355
-    assert qwen3_codegen["quality"]["compileSuccess"] == 0.9959
-    assert qwen3_codegen["tokensPerSec"] > 60
+    assert qwen3_codegen["quality"]["passAt1"] == 0.7438
+    assert qwen3_codegen["quality"]["compileOk"] == 1.0
 
     qwen15_testgen = next(
-        t for t in by_id["qwen15-sft-v3-q4km"]["tasks"]
-        if t["task"] == "unit_test_generation"
+        t for t in by_id["qwen15-v3"]["tasks"] if t["task"] == "unit_test_generation"
     )
-    assert qwen15_testgen["quality"]["validAndKillAllRate"] == 0.5059
+    assert qwen15_testgen["quality"]["validSuiteRate"] == 0.5412
     assert qwen15_testgen["quality"]["mutationKillRate"] > 0.9
 
-    _ = by_id  # (Phi assertions removed with the model)
+    # Cost and energy are honestly marked unavailable, never zero.
+    assert data["efficiency"]["cost"]["available"] is False
+    assert data["efficiency"]["energy"]["available"] is False
+    # Context and agent ablations were never run.
+    by_kind = {o["kind"]: o for o in data["optimizations"]}
+    assert by_kind["context"]["available"] is False
+    assert by_kind["agent"]["available"] is False
 
 
 # --- live benchmark datasets + runner -------------------------------------------
@@ -384,6 +389,7 @@ def test_export_includes_benchmark_section(client):
     resp = client.post("/api/evaluation/export")
     assert resp.status_code == 200
     assert "Offline Benchmark (Kaggle T4)" in resp.text
-    assert "Phi-4" not in resp.text
-    assert "Qwen2.5-Coder-1.5B SFT-v3" in resp.text
+    assert "Qwen2.5-Coder-3B" in resp.text
+    assert "Qwen2.5-Coder-1.5B SFT v3" in resp.text
     assert "passAt1" in resp.text
+    assert "Inference efficiency" in resp.text
