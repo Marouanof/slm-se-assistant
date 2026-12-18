@@ -1,2 +1,0 @@
-# Screenshots are generated into this folder by `make screenshots`
-# (Playwright, see frontend/e2e/screenshots.spec.ts).
