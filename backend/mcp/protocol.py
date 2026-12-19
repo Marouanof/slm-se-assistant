@@ -130,6 +130,42 @@ TOOL_SCHEMAS: dict[str, dict] = {
             "properties": {"env": {"type": "string"}, "to": {"type": "string"}},
         },
     },
+    "list_issues": {
+        "description": "List GitHub issues for a repository (pull requests excluded).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "repo": {"type": "string", "description": "Repository as owner/name."},
+                "state": {"type": "string", "enum": ["open", "closed", "all"], "description": "Issue state filter."},
+                "labels": {"type": "string", "description": "Comma-separated label filter."},
+                "limit": {"type": "integer", "description": "Max issues to return."},
+            },
+            "required": ["repo"],
+        },
+    },
+    "search_docs": {
+        "description": "Search a repository's source/docs text via GitHub code search.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "repo": {"type": "string", "description": "Repository as owner/name."},
+                "query": {"type": "string", "description": "Text to search for."},
+                "limit": {"type": "integer", "description": "Max matches to return."},
+            },
+            "required": ["repo", "query"],
+        },
+    },
+    "query_db": {
+        "description": "Read-only query over an allow-listed DevSLM table.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "table": {"type": "string", "description": "Allow-listed table name."},
+                "limit": {"type": "integer", "description": "Max rows to return."},
+            },
+            "required": ["table"],
+        },
+    },
 }
 
 

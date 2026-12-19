@@ -88,6 +88,45 @@ async def gpu():
     return await _proxy("/v1/gpu/stats")
 
 
+@router.get("/runtime")
+async def runtime():
+    """Live inference-gateway runtime profile (quantization, context, decoding).
+
+    Degrades to ``available: false`` with a note when the gateway is unreachable,
+    so the Monitoring screen reports "unavailable" rather than inventing a
+    configuration. Every field comes straight from the gateway (``GET /v1/runtime``).
+    """
+    try:
+        data = await _proxy("/v1/runtime")
+    except HTTPException as exc:
+        detail = exc.detail.get("error", {}) if isinstance(exc.detail, dict) else {}
+        return {
+            "available": False,
+            "models": [],
+            "defaultModel": settings.default_model,
+            "numCtx": 0,
+            "maxPredict": 0,
+            "numThread": 0,
+            "quantization": "unknown",
+            "decoding": "unknown",
+            "singleFlight": False,
+            "ramGuard": False,
+            "note": detail.get("message") or "inference gateway unreachable",
+        }
+    return {
+        "available": True,
+        "models": data.get("ready") or data.get("models", []),
+        "defaultModel": data.get("defaultModel", settings.default_model),
+        "numCtx": data.get("numCtx", 0),
+        "maxPredict": data.get("maxPredict", 0),
+        "numThread": data.get("numThread", 0),
+        "quantization": data.get("quantization", "unknown"),
+        "decoding": data.get("decoding", "unknown"),
+        "singleFlight": bool(data.get("singleFlight", True)),
+        "ramGuard": bool(data.get("ramGuard", True)),
+    }
+
+
 # --- fine-tune adapter registry ---------------------------------------------------------
 
 

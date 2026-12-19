@@ -352,6 +352,24 @@ def test_quality_scan_includes_ruff_adapter(client, repo):
     assert "ruff" in tools
 
 
+# --- real SAST engine (semgrep) -----------------------------------------------------
+
+
+def test_semgrep_adapter_reports_unavailable_when_missing(monkeypatch):
+    from api import quality
+
+    monkeypatch.setattr(quality.shutil, "which", lambda _name: None)
+    result = quality.SemgrepAdapter().run("src/a.py", "import os\n")
+    assert result["available"] is False  # honest: no scan claimed when semgrep is absent
+    assert result["tool"] == "semgrep"
+
+
+def test_quality_scan_includes_semgrep_adapter(client, repo):
+    data = client.get(f"/api/quality/scan?repo={repo['fullName']}&path=config/settings.py").json()
+    tools = {a["tool"] for a in data["adapters"]}
+    assert "semgrep" in tools
+
+
 # --- regression test generation -----------------------------------------------------
 
 

@@ -66,3 +66,34 @@ async def test_run_test_file_without_docker(monkeypatch):
 
 def test_docker_available_returns_bool():
     assert isinstance(sandbox.docker_available(), bool)
+
+
+# --- read-only breadth tools --------------------------------------------------------
+
+
+def test_query_db_rejects_non_allowlisted_table():
+    result = sandbox.query_db({"table": "user"})
+    assert result["ok"] is False
+    # Credential/secret tables are never offered as query targets.
+    assert "user" not in result["tables"]
+    assert "setting" not in result["tables"]
+
+
+def test_query_db_reads_allowlisted_table():
+    result = sandbox.query_db({"table": "finding", "limit": 5})
+    assert result["ok"] is True
+    assert result["table"] == "finding"
+    assert isinstance(result["rows"], list)
+    assert result["sandboxed"] is False
+
+
+async def test_list_issues_requires_repo():
+    result = await sandbox.run("list_issues", {})
+    assert result["ok"] is False
+    assert "repo" in result["error"]
+
+
+async def test_search_docs_requires_query():
+    result = await sandbox.run("search_docs", {"repo": "octo/demo"})
+    assert result["ok"] is False
+    assert "query" in result["error"]

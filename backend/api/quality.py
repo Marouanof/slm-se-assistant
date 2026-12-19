@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -28,7 +30,7 @@ from integrations.github_app import GitHubNotConfigured
 
 router = APIRouter(prefix="/api/quality", tags=["quality"])
 
-SCAN_CATEGORIES = {"python-static", "secret-pattern", "sonarqube", "ruff", "supply-chain"}
+SCAN_CATEGORIES = {"python-static", "secret-pattern", "sonarqube", "ruff", "semgrep", "supply-chain"}
 
 _SECRET_PATTERNS = [
     ("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}"), "critical"),
@@ -211,6 +213,69 @@ class RuffAdapter:
         return {"tool": self.tool, "available": True, "issues": issues}
 
 
+_SEMGREP_SEVERITY = {"ERROR": "critical", "WARNING": "warning", "INFO": "info"}
+
+
+class SemgrepAdapter:
+    """Real multi-language SAST engine: runs ``semgrep`` on the file content.
+
+    semgrep is a genuine analyzer; the findings are exactly what its ruleset
+    reports. The ruleset is taken from ``SEMGREP_CONFIG`` (default ``auto``).
+    When semgrep is not on PATH — or the run fails/produces no parsable output —
+    the adapter reports ``available: false`` so the UI never claims a scan it did
+    not actually perform.
+    """
+
+    tool = "semgrep"
+
+    def run(self, path: str, content: str) -> dict:
+        if shutil.which("semgrep") is None:
+            return {
+                "tool": self.tool,
+                "available": False,
+                "issues": [],
+                "note": "semgrep is not installed in this deployment",
+            }
+        config = os.environ.get("SEMGREP_CONFIG", "auto")
+        suffix = Path(path).suffix or ".txt"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                target = Path(tmp) / f"scan{suffix}"
+                target.write_text(content)
+                proc = subprocess.run(
+                    ["semgrep", "scan", "--json", "--quiet", "--config", config, str(target)],
+                    capture_output=True, text=True, timeout=60,
+                )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return {"tool": self.tool, "available": False, "issues": [], "note": f"semgrep failed: {exc}"}
+        try:
+            payload = json.loads(proc.stdout or "{}")
+        except ValueError:
+            return {"tool": self.tool, "available": False, "issues": [], "note": "semgrep returned unparseable output"}
+        results = payload.get("results")
+        if not isinstance(results, list):
+            errors = payload.get("errors") or []
+            detail = "; ".join(str(e.get("message") or e.get("type")) for e in errors[:3])
+            return {
+                "tool": self.tool,
+                "available": False,
+                "issues": [],
+                "note": f"semgrep produced no results: {detail or 'unknown error'}",
+            }
+        issues = []
+        for item in results:
+            extra = item.get("extra") or {}
+            start = item.get("start") or {}
+            issues.append({
+                "path": path,
+                "line": int(start.get("line", 1)),
+                "rule": str(item.get("check_id") or "semgrep"),
+                "message": str(extra.get("message") or ""),
+                "severity": _SEMGREP_SEVERITY.get(str(extra.get("severity") or "INFO").upper(), "info"),
+            })
+        return {"tool": self.tool, "available": True, "issues": issues}
+
+
 class SecretPatternAdapter:
     tool = "secret-pattern"
 
@@ -359,7 +424,7 @@ class SupplyChainAdapter:
 
 
 ADAPTERS = [
-    PythonStaticAdapter(), RuffAdapter(), SecretPatternAdapter(),
+    PythonStaticAdapter(), RuffAdapter(), SemgrepAdapter(), SecretPatternAdapter(),
     SonarQubeAdapter(), SupplyChainAdapter(),
 ]
 

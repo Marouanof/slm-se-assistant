@@ -167,8 +167,48 @@ def test_metrics_reflect_database(client, repo):
 
 def test_ops_summary_aggregates_traces(client):
     data = client.get("/api/ops/summary").json()
-    assert set(data) == {"requestsPerDay", "tokens", "costUsd", "p50LatencyMs", "p95LatencyMs"}
+    assert {
+        "requestsPerDay", "tokens", "inputTokens", "outputTokens", "costUsd",
+        "p50LatencyMs", "p95LatencyMs", "ttftP50Ms", "ttftP95Ms", "models",
+    } == set(data)
     assert data["requestsPerDay"] >= 1
+    # Per-model breakdown powers model-version monitoring.
+    assert isinstance(data["models"], list)
+
+
+def test_ops_optimization_reports_measured_savings(client):
+    data = client.get("/api/ops/optimization").json()
+    assert set(data) == {"trajectories", "compressedSteps", "contextTokens", "tokensSaved", "reductionPct"}
+    # Nothing is fabricated: an empty store reports zero, not an invented saving.
+    assert data["tokensSaved"] >= 0
+    assert 0.0 <= data["reductionPct"] <= 1.0
+
+
+def test_compress_context_preserves_diff_and_saves_tokens():
+    from agents.context import compress_context
+
+    header = (
+        "diff --git a/src/app.py b/src/app.py\n--- a/src/app.py\n+++ b/src/app.py\n"
+        "@@ -1,200 +1,201 @@\n"
+    )
+    unchanged = "".join(f" context line number {i}\n" for i in range(200))
+    diff = header + unchanged + "+    # a changed line\n"
+    result = compress_context(diff, budget_tokens=200)
+    assert result["compressed"] is True
+    assert result["tokensSaved"] > 0
+    assert result["tokensAfter"] < result["tokensBefore"]
+    # File header and the changed line survive; the unchanged run is collapsed.
+    assert "diff --git" in result["text"]
+    assert "# a changed line" in result["text"]
+
+
+def test_compress_context_passthrough_within_budget():
+    from agents.context import compress_context
+
+    result = compress_context("short diff\n", budget_tokens=1000)
+    assert result["compressed"] is False
+    assert result["tokensSaved"] == 0
+    assert result["text"] == "short diff\n"
 
 
 def test_health_endpoint(client):

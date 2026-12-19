@@ -253,6 +253,63 @@ async def get_pull_diff(repo: str, pr: int) -> str:
 
 
 # --------------------------------------------------------------------------------------
+# Issues / code search (read-only)
+# --------------------------------------------------------------------------------------
+
+
+async def list_issues(repo: str, state: str = "open", limit: int = 20, labels: str = "") -> dict:
+    """Issues for a repository, normalised for tool output (PRs filtered out).
+
+    The GitHub issues endpoint also returns pull requests; those entries carry a
+    ``pull_request`` key and are excluded so callers get issues only.
+    """
+    params: dict = {"state": state, "per_page": max(1, min(limit, 100))}
+    if labels:
+        params["labels"] = labels
+    async with _client() as client:
+        resp = await client.get(f"{GITHUB_API}/repos/{repo}/issues", headers=_headers(), params=params)
+        resp.raise_for_status()
+        items = resp.json()
+    issues = [
+        {
+            "number": it.get("number"),
+            "title": it.get("title", ""),
+            "state": it.get("state", ""),
+            "author": (it.get("user") or {}).get("login", ""),
+            "labels": [lab.get("name", "") for lab in it.get("labels", [])],
+            "comments": it.get("comments", 0),
+            "url": it.get("html_url", ""),
+        }
+        for it in items
+        if "pull_request" not in it
+    ]
+    return {"repo": repo, "state": state, "count": len(issues), "issues": issues, "source": "github"}
+
+
+async def search_code(repo: str, query: str, limit: int = 10) -> dict:
+    """GitHub code search scoped to one repository (text-match fragments included)."""
+    if not query.strip():
+        return {"repo": repo, "query": query, "count": 0, "matches": [], "source": "github"}
+    async with _client() as client:
+        resp = await client.get(
+            f"{GITHUB_API}/search/code",
+            headers=_headers("application/vnd.github.text-match+json"),
+            params={"q": f"{query} repo:{repo}", "per_page": max(1, min(limit, 50))},
+        )
+        resp.raise_for_status()
+        items = resp.json().get("items", [])
+    matches = [
+        {
+            "path": it.get("path", ""),
+            "url": it.get("html_url", ""),
+            "fragments": [m.get("fragment", "") for m in (it.get("text_matches") or [])],
+        }
+        for it in items
+    ]
+    return {"repo": repo, "query": query, "count": len(matches), "matches": matches, "source": "github"}
+
+
+# --------------------------------------------------------------------------------------
 # Writing back to GitHub (comments / commits)
 # --------------------------------------------------------------------------------------
 

@@ -27,7 +27,11 @@ import tempfile
 import time
 from pathlib import Path
 
+import httpx
+
 from config import settings
+from integrations import github_app
+from integrations.github_app import GitHubNotConfigured
 
 SANDBOX_IMAGE = settings.sandbox_image
 CONTAINER_NAME = "devslm-test"
@@ -294,13 +298,98 @@ def read_logs(payload: dict) -> dict:
     }
 
 
+# --- read-only breadth tools (list_issues / search_docs / query_db) ---------------------
+
+# Only these tables may be read through the MCP ``query_db`` tool. Credential and
+# secret stores (``user``, ``setting``) and message content (``chatmessage``) are
+# deliberately excluded so a third-party client cannot read secrets or PII.
+_DB_READ_TABLES = {
+    "repository", "pullrequest", "finding", "agentrun", "workflowrun",
+    "generatedsuite", "evaluationrun", "finetuneadapter", "llmtrace",
+    "trajectory", "promptversion", "datasetregistry", "auditlog", "threatevent",
+}
+
+
+def _limit(value: object, default: int = 20, cap: int = 100) -> int:
+    try:
+        n = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        n = default
+    return max(1, min(n, cap))
+
+
+def _jsonable(row: dict) -> dict:
+    return {
+        key: value if value is None or isinstance(value, (int, float, str, bool)) else str(value)
+        for key, value in row.items()
+    }
+
+
+def query_db(payload: dict) -> dict:
+    """Read-only, allow-listed database query.
+
+    The requested table must be in ``_DB_READ_TABLES`` and the statement is built
+    server-side with a bound ``LIMIT``, so no arbitrary SQL reaches the database:
+    writes are impossible and injection is closed off by the table allowlist.
+    """
+    table = str(payload.get("table") or "").strip().lower()
+    if table not in _DB_READ_TABLES:
+        return {
+            "tool": "query_db",
+            "ok": False,
+            "sandboxed": False,
+            "error": f"table '{table}' is not in the read-only allowlist",
+            "tables": sorted(_DB_READ_TABLES),
+        }
+    from sqlalchemy import text
+
+    from db.session import engine
+
+    with engine.connect() as conn:
+        result = conn.execute(text(f"SELECT * FROM {table} LIMIT :lim"), {"lim": _limit(payload.get("limit"))})
+        rows = [_jsonable(dict(row._mapping)) for row in result]
+    return {"tool": "query_db", "ok": True, "sandboxed": False, "table": table, "count": len(rows), "rows": rows}
+
+
+async def _list_issues(payload: dict) -> dict:
+    repo = str(payload.get("repo") or "").strip()
+    if not repo:
+        return {"tool": "list_issues", "ok": False, "sandboxed": False, "error": "repo is required (owner/name)"}
+    try:
+        return await github_app.list_issues(
+            repo,
+            state=str(payload.get("state") or "open"),
+            limit=_limit(payload.get("limit")),
+            labels=str(payload.get("labels") or ""),
+        )
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        return {"tool": "list_issues", "ok": False, "sandboxed": False, "error": str(exc)}
+
+
+async def _search_docs(payload: dict) -> dict:
+    repo = str(payload.get("repo") or "").strip()
+    query = str(payload.get("query") or "").strip()
+    if not repo or not query:
+        return {
+            "tool": "search_docs",
+            "ok": False,
+            "sandboxed": False,
+            "error": "repo and query are required",
+        }
+    try:
+        return await github_app.search_code(repo, query, limit=_limit(payload.get("limit"), default=10, cap=50))
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        return {"tool": "search_docs", "ok": False, "sandboxed": False, "error": str(exc)}
+
+
 async def run(tool_name: str, payload: dict) -> dict:
     """Dispatch a tool call through the sandbox.
 
     Only `run_tests` starts a container. `apply_patch`/`write_file` stage the
     patch and hash it inside the sandbox image. `read_logs` reads the deployment
-    log. Anything else is a no-op and is reported with `sandboxed: false`, since
-    no container ran.
+    log. `list_issues`/`search_docs` call the live GitHub API and `query_db` reads
+    an allow-listed table — none of these run a container, so they report
+    `sandboxed: false`. Anything else is a no-op reported the same way.
     """
     if tool_name in ("apply_patch", "write_file"):
         return await apply_patch(payload.get("path", "unknown"), payload.get("patch", ""))
@@ -308,4 +397,10 @@ async def run(tool_name: str, payload: dict) -> dict:
         return await run_test_file(payload.get("code", ""))
     if tool_name == "read_logs":
         return read_logs(payload)
+    if tool_name == "list_issues":
+        return await _list_issues(payload)
+    if tool_name == "search_docs":
+        return await _search_docs(payload)
+    if tool_name == "query_db":
+        return query_db(payload)
     return {"tool": tool_name, "ok": True, "sandboxed": False}

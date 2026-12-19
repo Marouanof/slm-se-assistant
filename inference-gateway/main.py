@@ -183,6 +183,30 @@ async def list_models():
     }
 
 
+@app.get("/v1/runtime")
+async def runtime():
+    """Live runtime profile: quantization, context window, decoding policy, guards.
+
+    Reports the actual generation configuration (§1.3, §5.8) so the app can show
+    what is really being served — greedy decoding, one-at-a-time generation and
+    the free-RAM floor — rather than assuming it.
+    """
+    available = await list_tags()
+    return {
+        "models": list(routing.KNOWN_TAGS),
+        "ready": [t for t in routing.KNOWN_TAGS if t in available],
+        "defaultModel": routing.DEFAULT_TAG,
+        "numCtx": routing.NUM_CTX,
+        "maxPredict": routing.MAX_PREDICT,
+        "numThread": routing.NUM_THREAD,
+        "quantization": routing.TAG_QUANT.get(routing.DEFAULT_TAG, "Q4_K_M"),
+        "decoding": "greedy (temp=0, top_k=1, seed=42)",
+        "singleFlight": True,
+        "ramGuard": True,
+        "ramGuardGib": guard.RAM_GUARD_GIB,
+    }
+
+
 @app.get("/v1/gpu/stats")
 async def gpu_stats():
     return guard.cpu_stats()

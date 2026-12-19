@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     autonomy_max_seconds: float = 900.0
     workflow_max_fix_iterations: int = 2
 
+    # Context/token budget: the PR diff carried into a workflow node is compressed
+    # to this many (estimated) tokens; the saving is measured, not assumed.
+    # See agents/context.py.
+    workflow_context_budget_tokens: int = 6000
+
     # Benchmark datasets (slm-benchmark-private package: test/ inputs +
     # private/test/ references). Empty -> fall back to /benchmark-data
     # (compose mount) and then the default host archive path.

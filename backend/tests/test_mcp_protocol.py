@@ -44,6 +44,8 @@ def test_mcp_tools_list_has_schemas(client):
     tools = _rpc(client, "tools/list").json()["result"]["tools"]
     names = {t["name"] for t in tools}
     assert "run_tests" in names
+    # Read-only breadth granted to the scoped client identity.
+    assert {"list_issues", "search_docs", "query_db"} <= names
     # The scoped external-client identity excludes the destructive deploy tool.
     assert "deploy" not in names
     for tool in tools:

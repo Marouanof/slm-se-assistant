@@ -39,6 +39,44 @@ def test_gpu_proxy(client, monkeypatch):
     assert client.get("/api/models/gpu").json()["utilPct"] == 97
 
 
+def test_models_runtime_proxies_gateway(client, monkeypatch):
+    async def fake_proxy(path):
+        assert path == "/v1/runtime"
+        return {
+            "models": ["slm-qwen3-base:q4_k_m"],
+            "ready": ["slm-qwen3-base:q4_k_m"],
+            "defaultModel": "slm-qwen3-base:q4_k_m",
+            "numCtx": 8192,
+            "maxPredict": 2048,
+            "numThread": 2,
+            "quantization": "Q4_K_M",
+            "decoding": "greedy (temp=0, top_k=1, seed=42)",
+            "singleFlight": True,
+            "ramGuard": True,
+        }
+
+    monkeypatch.setattr("api.models._proxy", fake_proxy)
+    data = client.get("/api/models/runtime").json()
+    assert data["available"] is True
+    assert data["numCtx"] == 8192
+    assert data["quantization"] == "Q4_K_M"
+    assert data["singleFlight"] is True
+
+
+def test_models_runtime_degrades_when_gateway_down(client, monkeypatch):
+    from fastapi import HTTPException
+
+    async def boom(path):
+        raise HTTPException(503, detail={"error": {"code": "INFERENCE_UNAVAILABLE", "message": "down"}})
+
+    monkeypatch.setattr("api.models._proxy", boom)
+    data = client.get("/api/models/runtime").json()
+    # Honest unavailability: never invent a configuration.
+    assert data["available"] is False
+    assert data["note"]
+    assert data["models"] == []
+
+
 def test_finetuning_routes_are_gone(client):
     assert client.get("/api/models/benchmark").status_code == 404
     assert client.get("/api/models/jobs").status_code == 404

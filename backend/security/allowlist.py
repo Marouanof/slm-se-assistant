@@ -20,6 +20,10 @@ MCP_CLIENT_TOOLS = [
     "apply_patch",
     "commit_tests",
     "post_pr_comment",
+    # Read-only breadth: issue tracker, repo doc search, allow-listed DB reads.
+    "list_issues",
+    "search_docs",
+    "query_db",
 ]
 
 

@@ -30,6 +30,7 @@ from langgraph.graph import END, START, StateGraph
 
 from agents import code_review, debug, devops, docs, test_gen
 from agents.budget import AutonomyBudget, BudgetExceeded
+from agents.context import compress_context
 from agents.llm_client import complete
 from agents.routing import NODE_TASKS, model_for_agent, task_for_agent
 from config import settings
@@ -199,7 +200,16 @@ def _make_node(name: str):
         system, user = _NODE_PROMPTS[name]
         prompt = f"{user} (repo={state.get('repo')} pr={state.get('pr')})"
         context = state.get("context") or ""
+        saved_tokens = 0
+        context_tokens = 0
         if context:
+            # Token optimization: compress the diff to the configured budget so a
+            # large change set cannot blow the prompt budget. The saving is
+            # measured and recorded on the trajectory step (LLMOps).
+            compressed = compress_context(context, settings.workflow_context_budget_tokens)
+            context = compressed["text"]
+            saved_tokens = compressed["tokensSaved"]
+            context_tokens = compressed["tokensAfter"]
             prompt += f"\n\nReal pull-request diff:\n{context}"
         result = await complete(
             [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
@@ -217,6 +227,8 @@ def _make_node(name: str):
             "agent": NODE_AGENT.get(name, ""),
             "tokens": tokens,
             "latencyMs": int(usage.get("latency_ms", 0)),
+            "contextTokens": context_tokens,
+            "savedTokens": saved_tokens,
             "summary": text[:160],
         }
         trajectory = [*state.get("trajectory", []), step]
