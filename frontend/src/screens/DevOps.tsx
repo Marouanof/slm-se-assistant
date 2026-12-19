@@ -5,11 +5,12 @@ import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
+import { Pill } from "../components/Pill";
 import { SkeletonRows } from "../components/Skeleton";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
 import { apiPost, apiPut, errorMessage, sseUrl } from "../api/client";
-import { useCiRuns, useEnvironments, usePipeline } from "../api/queries";
+import { useCiRuns, useDeployHistory, useEnvironments, usePipeline } from "../api/queries";
 import { useActiveRepo } from "../lib/useActiveRepo";
 import { useSSE } from "../lib/sse";
 import type { CiRun } from "../api/types";
@@ -58,6 +59,7 @@ export default function DevOps() {
   }, [lines.length]);
 
   const { data: envsData } = useEnvironments();
+  const { data: deployHistory } = useDeployHistory(repoName);
 
   const doneCount = steps.filter((s) => s.state === "done").length;
   const activeIdx = steps.findIndex((s) => s.state === "active");
@@ -266,6 +268,54 @@ export default function DevOps() {
           </table>
         </Card>
       </div>
+
+      <Card
+        title="Deployment history"
+        subtitle={repoName ? `${(deployHistory ?? []).length} records · persisted` : "no repository"}
+        icon="rocket"
+      >
+        {!repoName && (
+          <EmptyState title="No repository" hint="Select a repository to see its promotion/rollback history." icon="git-branch" />
+        )}
+        {repoName && deployHistory == null && <SkeletonRows rows={3} />}
+        {repoName && deployHistory != null && !deployHistory.length && (
+          <EmptyState
+            title="No deployments yet"
+            hint="Promote an environment (then approve it on Security) — every deployment is recorded here."
+            icon="rocket"
+          />
+        )}
+        {repoName && !!deployHistory?.length && (
+          <div className="overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-950">
+                <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                  <th className="px-3 py-2">When</th>
+                  <th className="px-3 py-2">Env</th>
+                  <th className="px-3 py-2">Action</th>
+                  <th className="px-3 py-2">Version</th>
+                  <th className="px-3 py-2">Ref</th>
+                  <th className="px-3 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {deployHistory.map((d) => (
+                  <tr key={d.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-2 font-mono text-slate-400 dark:text-slate-500">{d.createdAt.slice(0, 19).replace("T", " ")}</td>
+                    <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{d.env}</td>
+                    <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{d.action}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">{d.version || "—"}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">{d.ref || "—"}</td>
+                    <td className="px-3 py-2">
+                      <Pill label={d.status} tone={d.status === "deployed" ? "success" : "danger"} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       <Modal
         open={detail != null}

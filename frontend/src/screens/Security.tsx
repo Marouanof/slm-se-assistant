@@ -17,6 +17,7 @@ import {
   useApprovals,
   useAudit,
   useSafeguards,
+  useScanRuns,
   useSecurityCounts,
   useSecurityFindings,
 } from "../api/queries";
@@ -64,6 +65,7 @@ export default function Security() {
   const { data: audit } = useAudit(20);
   const { data: findings, isFetching: findingsLoading, isError: findingsError, error: findingsErr } =
     useSecurityFindings(repoName);
+  const { data: scans } = useScanRuns("security", repoName);
   const { events } = useSSE(sseUrl("/api/security/threats"));
   const [filter, setFilter] = useState<string | null>(null);
   const [openThreat, setOpenThreat] = useState<number | null>(null);
@@ -119,6 +121,7 @@ export default function Security() {
       await apiPost(`/api/security/approvals/${id}/${action}`);
       await qc.invalidateQueries({ queryKey: ["approvals", "pending"] });
       await qc.invalidateQueries({ queryKey: ["environments"] });
+      await qc.invalidateQueries({ queryKey: ["deploy-history"] });
       toast(`Approval #${id} ${action}d`, "success");
     } catch (err) {
       toast(errorMessage(err), "error");
@@ -134,6 +137,7 @@ export default function Security() {
       });
       setLastScan(res);
       await qc.invalidateQueries({ queryKey: ["security-findings", repoName] });
+      await qc.invalidateQueries({ queryKey: ["scan-runs", "security", repoName, 30] });
       await qc.invalidateQueries({ queryKey: ["audit", 20] });
       toast(`Scanned ${res.filesScanned} files · ${res.findings} findings`, "success");
     } catch (err) {
@@ -268,6 +272,54 @@ export default function Security() {
               </div>
             )}
           </>
+        )}
+      </Card>
+
+      <Card
+        title="Scan history"
+        subtitle={repoName ? `${(scans ?? []).length} runs · persisted` : "no repository"}
+        icon="clock"
+      >
+        {!repoName && (
+          <EmptyState title="No repository" hint="Select a repository to see its security-scan history." icon="git-branch" />
+        )}
+        {repoName && scans == null && <SkeletonRows rows={3} />}
+        {repoName && scans != null && !scans.length && (
+          <EmptyState
+            title="No scans yet"
+            hint="Run a repository scan — every run is stored here and can be revisited without re-scanning."
+            icon="shield-check"
+          />
+        )}
+        {repoName && !!scans?.length && (
+          <div className="overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-950">
+                <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                  <th className="px-3 py-2">When</th>
+                  <th className="px-3 py-2">Ref</th>
+                  <th className="px-3 py-2">Files</th>
+                  <th className="px-3 py-2">Findings</th>
+                  <th className="px-3 py-2">Critical</th>
+                  <th className="px-3 py-2">Tools</th>
+                </tr>
+              </thead>
+              <tbody>
+                {scans.map((s) => (
+                  <tr key={s.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-2 font-mono text-slate-400 dark:text-slate-500">{s.createdAt.slice(0, 19).replace("T", " ")}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">{s.ref || "(default)"}</td>
+                    <td className="px-3 py-2 tabular-nums text-slate-700 dark:text-slate-300">{s.filesScanned}</td>
+                    <td className="px-3 py-2 tabular-nums text-slate-700 dark:text-slate-300">{s.findings}</td>
+                    <td className={`px-3 py-2 tabular-nums ${s.critical ? "font-medium text-danger" : "text-slate-700 dark:text-slate-300"}`}>{s.critical}</td>
+                    <td className="px-3 py-2 text-slate-500 dark:text-slate-400">
+                      {(s.tools ?? []).map((t) => `${t.tool}:${t.issues}`).join(" · ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 

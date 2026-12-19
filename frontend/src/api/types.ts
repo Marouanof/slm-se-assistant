@@ -446,6 +446,64 @@ export interface SecurityScanResult {
   repo: string;
   filesScanned: number;
   findings: number;
+  runId?: number;
+}
+
+/** Persisted AI-review run (revisitable history, no re-run needed). */
+export interface ReviewRunRow {
+  id: number;
+  repo: string;
+  pr: number | null;
+  path: string;
+  ref: string;
+  model: string;
+  status: string;
+  findings: number;
+  critical: number;
+  warning: number;
+  info: number;
+  tokensUsed: number;
+  durationMs: number;
+  error: string;
+  createdAt: string;
+}
+
+export interface ScanRunTool {
+  tool: string;
+  available: boolean;
+  issues: number;
+  note?: string;
+}
+
+/** Persisted quality/security scan run. */
+export interface ScanRunRow {
+  id: number;
+  kind: string;
+  repo: string;
+  path: string;
+  ref: string;
+  filesScanned: number;
+  findings: number;
+  critical: number;
+  warning: number;
+  info: number;
+  tools: ScanRunTool[];
+  durationMs: number;
+  createdAt: string;
+}
+
+/** Persisted promotion/rollback record. */
+export interface DeploymentRecordRow {
+  id: number;
+  repo: string;
+  env: string;
+  action: string;
+  ref: string;
+  version: string;
+  status: string;
+  actor: string;
+  detail: string;
+  createdAt: string;
 }
 
 export interface CiRun {

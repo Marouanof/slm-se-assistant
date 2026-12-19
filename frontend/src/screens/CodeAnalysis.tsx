@@ -21,6 +21,7 @@ import {
   useQualitySummary,
   useRepoBranches,
   useRepoTree,
+  useReviewRuns,
 } from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
 import { useActiveRepo } from "../lib/useActiveRepo";
@@ -261,6 +262,7 @@ export default function CodeAnalysis() {
   const persisted = useQualitySummary(repoFullName, targetPath, effectiveBranch || undefined);
   const quality = analysisQuery.data?.summary ?? persisted.data;
   const adapters = analysisQuery.data?.adapters ?? [];
+  const { data: reviewRuns } = useReviewRuns(repoFullName);
 
   // AI review stream.
   const [activeReview, setActiveReview] = useState<ReviewTarget | null>(null);
@@ -284,6 +286,11 @@ export default function CodeAnalysis() {
   const reviewError = reviewMatches ? streamError : null;
   const reviewDone = reviewMatches && findingsDone;
   const reviewRunning = reviewMatches && !findingsDone && !streamError;
+
+  // A completed review is persisted server-side; refresh the history panel.
+  useEffect(() => {
+    if (reviewDone) void qc.invalidateQueries({ queryKey: ["review-runs", repoFullName, 30] });
+  }, [reviewDone, repoFullName, qc]);
 
   const startReview = () => {
     if (!repoFullName || (!selectedPr && !selectedFile)) return;
@@ -755,6 +762,58 @@ export default function CodeAnalysis() {
             </li>
           )}
         </ul>
+      </Card>
+
+      <Card
+        title="Review history"
+        subtitle={repoFullName ? `${(reviewRuns ?? []).length} runs · persisted` : "no repository"}
+        className="col-span-4"
+        icon="clock"
+      >
+        {!repoFullName && (
+          <EmptyState title="No repository" hint="Select a repository to see its AI-review history." icon="git-branch" />
+        )}
+        {repoFullName && reviewRuns == null && <SkeletonRows rows={3} />}
+        {repoFullName && reviewRuns != null && !reviewRuns.length && (
+          <EmptyState
+            title="No reviews yet"
+            hint="Run an AI review — each completed review is stored here and can be revisited without re-running the model."
+            icon="sparkles"
+          />
+        )}
+        {repoFullName && !!reviewRuns?.length && (
+          <div className="overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-950">
+                <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                  <th className="px-3 py-2">When</th>
+                  <th className="px-3 py-2">Target</th>
+                  <th className="px-3 py-2">Model</th>
+                  <th className="px-3 py-2">Findings</th>
+                  <th className="px-3 py-2">Critical</th>
+                  <th className="px-3 py-2">Tokens</th>
+                  <th className="px-3 py-2">Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reviewRuns.map((r) => (
+                  <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-2 font-mono text-slate-400 dark:text-slate-500">{r.createdAt.slice(0, 19).replace("T", " ")}</td>
+                    <td className="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">
+                      {r.pr != null ? `PR #${r.pr}` : r.path || "(repo)"}
+                      {r.ref ? ` @ ${r.ref}` : ""}
+                    </td>
+                    <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{r.model}</td>
+                    <td className="px-3 py-2 tabular-nums text-slate-700 dark:text-slate-300">{r.findings}</td>
+                    <td className={`px-3 py-2 tabular-nums ${r.critical ? "font-medium text-danger" : "text-slate-700 dark:text-slate-300"}`}>{r.critical}</td>
+                    <td className="px-3 py-2 tabular-nums text-slate-500 dark:text-slate-400">{r.tokensUsed}</td>
+                    <td className="px-3 py-2 tabular-nums text-slate-500 dark:text-slate-400">{r.durationMs ? `${r.durationMs} ms` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
       <Modal

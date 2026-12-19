@@ -10,6 +10,7 @@ import type {
   CiStep,
   CoverageResponse,
   DatasetRow,
+  DeploymentRecordRow,
   Environment,
   EvalRun,
   EvaluationsIndex,
@@ -23,8 +24,10 @@ import type {
   QualitySummary,
   Repo,
   RepoBranch,
+  ReviewRunRow,
   RuntimeProfile,
   Safeguards,
+  ScanRunRow,
   SecurityCounts,
   SecurityFinding,
   TestCase,
@@ -134,6 +137,30 @@ export const useSecurityFindings = (repo?: string) =>
     queryKey: ["security-findings", repo],
     queryFn: () => apiGet<SecurityFinding[]>(`/api/security/findings?repo=${enc(repo ?? "")}`),
     enabled: !!repo,
+  });
+
+// --- Persistent history --------------------------------------------------------------
+
+/** Persisted AI-review history (revisitable without re-running). */
+export const useReviewRuns = (repo?: string, limit = 30) =>
+  useQuery({
+    queryKey: ["review-runs", repo, limit],
+    queryFn: () => apiGet<ReviewRunRow[]>(`/api/reviews?repo=${enc(repo ?? "")}&limit=${limit}`),
+  });
+
+/** Persisted quality/security scan history. */
+export const useScanRuns = (kind: "quality" | "security", repo?: string, limit = 30) =>
+  useQuery({
+    queryKey: ["scan-runs", kind, repo, limit],
+    queryFn: () =>
+      apiGet<ScanRunRow[]>(`/api/${kind === "quality" ? "quality" : "security"}/scans?repo=${enc(repo ?? "")}&limit=${limit}`),
+  });
+
+/** Persisted promotion/rollback history. */
+export const useDeployHistory = (repo?: string, limit = 30) =>
+  useQuery({
+    queryKey: ["deploy-history", repo, limit],
+    queryFn: () => apiGet<DeploymentRecordRow[]>(`/api/deploy/history?repo=${enc(repo ?? "")}&limit=${limit}`),
   });
 
 export const useRepoTree = (repoId?: number, ref?: string) =>
