@@ -102,3 +102,31 @@ def test_promote_unknown_environment_still_records_approval(client, repo):
 def test_promote_requires_repo(client):
     # `repo` is a required field; an explicit empty value is rejected by the route.
     assert client.post("/api/deploy/promote", json={"env": "production", "repo": ""}).status_code == 400
+
+
+def test_approved_promotion_is_recorded_in_history(client, repo):
+    created = client.post(
+        "/api/deploy/promote",
+        json={"env": "production", "repo": repo["fullName"], "version": "v1.2.3"},
+    ).json()
+    approved = client.post(f"/api/security/approvals/{created['approvalId']}/approve").json()
+    assert approved["deployment"]["status"] == "deployed"
+
+    history = client.get(f"/api/deploy/history?repo={repo['fullName']}").json()
+    assert history
+    top = history[0]
+    assert top["env"] == "production"
+    assert top["action"] == "promote"
+    assert top["status"] == "deployed"
+    assert top["version"] == "v1.2.3"
+    assert top["repo"] == repo["fullName"]
+
+
+def test_denied_promotion_writes_no_history(client, repo):
+    created = client.post(
+        "/api/deploy/promote",
+        json={"env": "canary", "repo": repo["fullName"], "version": "v0.0.9"},
+    ).json()
+    client.post(f"/api/security/approvals/{created['approvalId']}/deny")
+    history = client.get(f"/api/deploy/history?repo={repo['fullName']}").json()
+    assert all(h["version"] != "v0.0.9" for h in history)

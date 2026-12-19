@@ -266,3 +266,73 @@ class DatasetRegistry(SQLModel, table=True):
     split: str = "test"
     description: str = ""
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class ReviewRun(SQLModel, table=True):
+    """One persisted AI code-review pass.
+
+    The ``analyze`` pipeline replaces ``Finding`` rows in place, so without this
+    table a prior review could not be revisited. Each row is an immutable record
+    of a single review — its target, model, measured token/latency cost and
+    finding counts — that the history panel reads back without re-running
+    inference.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    repo: str = Field(index=True)
+    pr_number: Optional[int] = None
+    path: str = ""
+    ref: str = ""
+    model: str = ""
+    status: str = "done"  # done | error
+    findings: int = 0
+    critical: int = 0
+    warning: int = 0
+    info: int = 0
+    tokens_used: int = 0
+    duration_ms: int = 0
+    error: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ScanRun(SQLModel, table=True):
+    """One persisted code-quality or security scan (``kind`` = quality | security).
+
+    Scans return an ephemeral job id and overwrite their findings, so this row
+    keeps the measured outcome (files scanned, finding counts, adapters used)
+    for later review without re-scanning.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    kind: str = Field(index=True)  # quality | security
+    repo: str = Field(index=True)
+    path: str = ""
+    ref: str = ""
+    files_scanned: int = 0
+    findings: int = 0
+    critical: int = 0
+    warning: int = 0
+    info: int = 0
+    tools: str = "[]"  # JSON: [{"tool","available","issues"}]
+    duration_ms: int = 0
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class DeploymentRecord(SQLModel, table=True):
+    """Append-only deployment log of real GitHub deployments.
+
+    ``Environment`` only tracks current state; this keeps the promotion/rollback
+    history (outcome, ref, version, detail) so the DevOps screen can show what
+    happened and when.
+    """
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    repo: str = Field(index=True)
+    environment: str = Field(index=True)
+    action: str = "promote"  # promote | rollback
+    ref: str = ""
+    version: str = ""
+    status: str = "deployed"  # deployed | failed
+    actor: str = ""
+    detail: str = ""
+    created_at: datetime = Field(default_factory=utcnow)

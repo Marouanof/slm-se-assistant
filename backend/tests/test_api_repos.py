@@ -78,3 +78,21 @@ def test_repos_without_token_returns_503(client, monkeypatch):
 
     monkeypatch.setattr(settings, "github_token", "")
     assert client.get("/api/repos").status_code == 503
+
+
+def test_list_repos_falls_back_to_cache_on_outage(client, repo, monkeypatch):
+    """A transient DNS/connect failure must not blank the repo selector.
+
+    Once a repository is cached, an unreachable GitHub serves the cached rows
+    (tolerate_outage) instead of hanging or 500-ing every screen.
+    """
+    import httpx
+
+    from integrations import github_app
+
+    async def boom():
+        raise httpx.ConnectError("temporary failure in name resolution")
+
+    monkeypatch.setattr(github_app, "list_repos", boom)
+    repos = client.get("/api/repos").json()
+    assert repos and repos[0]["fullName"] == repo["fullName"]

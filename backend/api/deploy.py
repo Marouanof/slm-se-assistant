@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from api.common import github_error
-from db.models import Environment, utcnow
+from db.models import DeploymentRecord, Environment, utcnow
 from db.session import engine, get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
@@ -50,6 +50,31 @@ def environments(session: Session = Depends(get_session)):
             for e in rows
         ]
     }
+
+
+def _deployment_out(row: DeploymentRecord) -> dict:
+    return {
+        "id": row.id,
+        "repo": row.repo,
+        "env": row.environment,
+        "action": row.action,
+        "ref": row.ref,
+        "version": row.version,
+        "status": row.status,
+        "actor": row.actor,
+        "detail": row.detail,
+        "createdAt": row.created_at.isoformat(),
+    }
+
+
+@router.get("/history")
+def history(repo: str = "", limit: int = 30, session: Session = Depends(get_session)):
+    """Persisted promotion/rollback history (optionally scoped to a repo)."""
+    stmt = select(DeploymentRecord)
+    if repo:
+        stmt = stmt.where(DeploymentRecord.repo == repo)
+    stmt = stmt.order_by(DeploymentRecord.created_at.desc()).limit(max(1, min(limit, 200)))
+    return [_deployment_out(row) for row in session.exec(stmt).all()]
 
 
 class PromoteBody(BaseModel):
@@ -138,6 +163,19 @@ async def execute_approval(payload: dict) -> dict:
             row.updated_at = utcnow()
             session.add(row)
             session.commit()
+        record = DeploymentRecord(
+            repo=repo,
+            environment=env_name,
+            action=action,
+            ref=ref,
+            version=version or ref,
+            status="deployed",
+            actor=payload.get("actor", ""),
+            detail=f"GitHub deployment {deployment.get('id')}",
+        )
+        session.add(record)
+        session.commit()
+        session.refresh(record)
 
     return {
         "status": "deployed",
@@ -147,6 +185,7 @@ async def execute_approval(payload: dict) -> dict:
         "ref": ref,
         "deploymentId": deployment.get("id"),
         "version": version or ref,
+        "recordId": record.id,
     }
 
 

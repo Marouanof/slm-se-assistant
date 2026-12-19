@@ -39,7 +39,24 @@ def github_error(exc: Exception) -> HTTPException:
         except ValueError:
             pass
         return HTTPException(status_code=502, detail={"error": {"code": "GITHUB_ERROR", "message": message}})
+    if isinstance(exc, httpx.TransportError):
+        # DNS failure / connect or read timeout — GitHub itself never answered.
+        # Surfaced as a 503 (integration unavailable) rather than a 500 so the UI
+        # can show "GitHub unreachable" instead of an opaque server error.
+        return HTTPException(
+            status_code=503,
+            detail={"error": {"code": "GITHUB_UNREACHABLE", "message": f"Could not reach GitHub: {exc}"}},
+        )
     return HTTPException(status_code=502, detail={"error": {"code": "GITHUB_ERROR", "message": str(exc)}})
+
+
+def severity_counts(issues: list[dict]) -> dict:
+    """Bucket issues by severity, ignoring anything that is not info/warning/critical."""
+    counts = {"critical": 0, "warning": 0, "info": 0}
+    for issue in issues:
+        severity = str(issue.get("severity", "info"))
+        counts[severity if severity in counts else "info"] += 1
+    return counts
 
 
 def repo_row(session: Session, full_name: str | None) -> Repository | None:

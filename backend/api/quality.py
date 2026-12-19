@@ -22,8 +22,8 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
-from api.common import github_error, repo_identity
-from db.models import Finding
+from api.common import github_error, repo_identity, severity_counts
+from db.models import Finding, ScanRun
 from db.session import get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
@@ -559,6 +559,9 @@ async def scan(
     results = await _run_adapters(canonical, path, ref)
     for result in results:
         _persist_findings(session, canonical, result, path)
+    issues = [issue for r in results for issue in r.get("issues", [])]
+    counts = severity_counts(issues)
+    _record_scan(session, "quality", canonical, path, ref or "", 1, results, counts)
     return {
         "jobId": f"scan-{uuid.uuid4().hex[:8]}",
         "status": "completed",
@@ -571,6 +574,72 @@ async def scan(
             for r in results
         ],
     }
+
+
+def _scan_out(row: ScanRun) -> dict:
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "repo": row.repo,
+        "path": row.path,
+        "ref": row.ref,
+        "filesScanned": row.files_scanned,
+        "findings": row.findings,
+        "critical": row.critical,
+        "warning": row.warning,
+        "info": row.info,
+        "tools": json.loads(row.tools or "[]"),
+        "durationMs": row.duration_ms,
+        "createdAt": row.created_at.isoformat(),
+    }
+
+
+def _record_scan(
+    session: Session,
+    kind: str,
+    repo: str,
+    path: str,
+    ref: str,
+    files_scanned: int,
+    results: list[dict],
+    counts: dict,
+) -> ScanRun:
+    """Persist a scan outcome so it can be reviewed later without re-scanning."""
+    row = ScanRun(
+        kind=kind,
+        repo=repo,
+        path=path,
+        ref=ref,
+        files_scanned=files_scanned,
+        findings=counts["critical"] + counts["warning"] + counts["info"],
+        critical=counts["critical"],
+        warning=counts["warning"],
+        info=counts["info"],
+        tools=json.dumps([
+            {"tool": r["tool"], "available": r.get("available", False),
+             "issues": len(r.get("issues", [])), "note": r.get("note")}
+            for r in results
+        ]),
+    )
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return row
+
+
+@router.get("/scans")
+def scans(
+    repo: str = "",
+    kind: str = "quality",
+    limit: int = 30,
+    session: Session = Depends(get_session),
+):
+    """Persisted scan history for the given kind (optionally scoped to a repo)."""
+    stmt = select(ScanRun).where(ScanRun.kind == kind)
+    if repo:
+        stmt = stmt.where(ScanRun.repo == repo)
+    stmt = stmt.order_by(ScanRun.created_at.desc()).limit(max(1, min(limit, 200)))
+    return [_scan_out(row) for row in session.exec(stmt).all()]
 
 
 @router.get("/adapters")

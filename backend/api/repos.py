@@ -18,15 +18,21 @@ from security import audit
 router = APIRouter(prefix="/api/repos", tags=["repos"])
 
 
-def _github_error(exc: httpx.HTTPStatusError) -> HTTPException:
-    detail = f"GitHub request failed ({exc.response.status_code})"
-    try:
-        message = exc.response.json().get("message")
-        if message:
-            detail = f"{detail}: {message}"
-    except ValueError:
-        pass
-    return HTTPException(status_code=502, detail={"error": {"code": "GITHUB_ERROR", "message": detail}})
+def _github_error(exc: httpx.HTTPError) -> HTTPException:
+    if isinstance(exc, httpx.HTTPStatusError):
+        detail = f"GitHub request failed ({exc.response.status_code})"
+        try:
+            message = exc.response.json().get("message")
+            if message:
+                detail = f"{detail}: {message}"
+        except ValueError:
+            pass
+        return HTTPException(status_code=502, detail={"error": {"code": "GITHUB_ERROR", "message": detail}})
+    # Transport failure (DNS/connect/read timeout): GitHub never answered.
+    return HTTPException(
+        status_code=503,
+        detail={"error": {"code": "GITHUB_UNREACHABLE", "message": f"Could not reach GitHub: {exc}"}},
+    )
 
 
 def _unavailable(exc: Exception) -> HTTPException:
@@ -69,14 +75,22 @@ def get_repo_row(session: Session, full_name: str) -> Repository | None:
     ).first()
 
 
-async def _sync_live_repos(session: Session) -> list[tuple[Repository, bool]]:
+async def _sync_live_repos(session: Session, *, tolerate_outage: bool = False) -> list[tuple[Repository, bool]]:
     if not github_app.has_token():
         raise _unavailable(github_app.GitHubNotConfigured("GITHUB_TOKEN is not configured"))
     try:
         live = await github_app.list_repos()
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc
-    except httpx.HTTPStatusError as exc:
+    except httpx.TransportError as exc:
+        if not tolerate_outage:
+            raise _github_error(exc) from exc
+        # GitHub is temporarily unreachable (transient DNS/connect failure).
+        # Serve the repositories already cached in the DB so the app remains
+        # usable instead of failing the repo selector for every screen.
+        cached = session.exec(select(Repository)).all()
+        return sorted(((row, False) for row in cached), key=lambda pair: pair[0].id or 0)
+    except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
 
     rows: list[tuple[Repository, bool]] = []
@@ -105,8 +119,12 @@ async def _sync_live_repos(session: Session) -> list[tuple[Repository, bool]]:
 
 @router.get("")
 async def list_repos(session: Session = Depends(get_session)):
-    """Live repositories for the authenticated GitHub user."""
-    return [_repo_payload(r, private) for r, private in await _sync_live_repos(session)]
+    """Live repositories for the authenticated GitHub user.
+
+    Falls back to the cached rows when GitHub is temporarily unreachable so the
+    repo selector keeps working during a transient outage.
+    """
+    return [_repo_payload(r, private) for r, private in await _sync_live_repos(session, tolerate_outage=True)]
 
 
 @router.get("/{repo_id}/branches")
@@ -119,7 +137,7 @@ async def branches(repo_id: int, session: Session = Depends(get_session)):
         live = await github_app.list_branches(f"{repo.owner}/{repo.name}")
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc
-    except httpx.HTTPStatusError as exc:
+    except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
     default = repo.default_branch or "main"
     out = [
@@ -160,7 +178,7 @@ async def tree(repo_id: int, ref: str | None = None, session: Session = Depends(
         return await github_app.get_tree(f"{repo.owner}/{repo.name}", ref, repo.name)
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc
-    except httpx.HTTPStatusError as exc:
+    except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
 
 
@@ -175,7 +193,7 @@ async def file_content(
         content = await github_app.get_file(f"{repo.owner}/{repo.name}", path, ref=ref)
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc
-    except httpx.HTTPStatusError as exc:
+    except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
     if content is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "FILE_NOT_FOUND", "message": path}})
@@ -232,7 +250,7 @@ async def write_file(
         )
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc
-    except httpx.HTTPStatusError as exc:
+    except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
     audit.log(
         "file_written",
@@ -248,7 +266,7 @@ async def _sync_live_pulls(session: Session, repo: Repository, limit: int) -> li
         live = await github_app.list_pulls(f"{repo.owner}/{repo.name}", limit)
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc
-    except httpx.HTTPStatusError as exc:
+    except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
 
     rows: list[PullRequest] = []
@@ -310,7 +328,7 @@ async def pull_diff(repo_id: int, pr: int, session: Session = Depends(get_sessio
         diff = await github_app.get_pull_diff(f"{repo.owner}/{repo.name}", pr)
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc
-    except httpx.HTTPStatusError as exc:
+    except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
     return {"pr": pr, "diff": diff}
 

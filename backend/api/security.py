@@ -14,10 +14,16 @@ from pydantic import BaseModel
 from sqlmodel import Session, func, select
 from sse_starlette.sse import EventSourceResponse
 
-from api.common import github_error, repo_identity
+from api.common import github_error, repo_identity, severity_counts
 from api.deploy import execute_approval, parse_payload
-from api.quality import PythonStaticAdapter, SecretPatternAdapter, SupplyChainAdapter
-from db.models import Approval, AuditLog, Finding, ThreatEvent
+from api.quality import (
+    PythonStaticAdapter,
+    SecretPatternAdapter,
+    SupplyChainAdapter,
+    _record_scan,
+    _scan_out,
+)
+from db.models import Approval, AuditLog, Finding, ScanRun, ThreatEvent
 from db.session import engine, get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
@@ -184,8 +190,10 @@ async def scan(body: ScanBody, session: Session = Depends(get_session)):
         raise github_error(exc) from exc
 
     issues: list[dict] = []
-    for path, content in files.items():
-        for adapter in SCAN_TOOLS:
+    tool_results: list[dict] = []
+    for adapter in SCAN_TOOLS:
+        adapter_issues: list[dict] = []
+        for path, content in files.items():
             # The AST adapter only understands Python; running it over README /
             # requirements files produced bogus critical "syntax-error"
             # findings that then polluted the quality tiles.
@@ -194,7 +202,9 @@ async def scan(body: ScanBody, session: Session = Depends(get_session)):
             for issue in adapter.run(path, content).get("issues", []):
                 if adapter.tool == "python-static" and issue.get("severity") == "info":
                     continue
-                issues.append({**issue, "rule": f"{adapter.tool}/{issue.get('rule', '')}"})
+                adapter_issues.append({**issue, "rule": f"{adapter.tool}/{issue.get('rule', '')}"})
+        issues.extend(adapter_issues)
+        tool_results.append({"tool": adapter.tool, "available": True, "issues": adapter_issues})
 
     for old in session.exec(
         select(Finding).where(Finding.repo == repo, Finding.category == SCAN_CATEGORY)
@@ -213,6 +223,8 @@ async def scan(body: ScanBody, session: Session = Depends(get_session)):
             )
         )
     session.commit()
+    counts = severity_counts(issues)
+    run = _record_scan(session, "security", repo, body.path or "", body.ref or "", len(files), tool_results, counts)
     audit.log("security_scan", "security", "scan_repository",
               {"repo": repo, "files": len(files), "findings": len(issues)})
     return {
@@ -221,7 +233,22 @@ async def scan(body: ScanBody, session: Session = Depends(get_session)):
         "repo": repo,
         "filesScanned": len(files),
         "findings": len(issues),
+        "runId": run.id,
     }
+
+
+@router.get("/scans")
+def scans(
+    repo: str = "",
+    limit: int = 30,
+    session: Session = Depends(get_session),
+):
+    """Persisted security-scan history (optionally scoped to a repo)."""
+    stmt = select(ScanRun).where(ScanRun.kind == "security")
+    if repo:
+        stmt = stmt.where(ScanRun.repo == repo)
+    stmt = stmt.order_by(ScanRun.created_at.desc()).limit(max(1, min(limit, 200)))
+    return [_scan_out(row) for row in session.exec(stmt).all()]
 
 
 @router.get("/findings")

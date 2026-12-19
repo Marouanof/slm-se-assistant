@@ -153,6 +153,19 @@ def test_quality_adapters_endpoint(client, repo):
     assert isinstance(data, list)
 
 
+def test_quality_scan_is_recorded_in_history(client, repo):
+    client.get(f"/api/quality/scan?repo={repo['fullName']}&path=config/settings.py")
+    runs = client.get(f"/api/quality/scans?repo={repo['fullName']}").json()
+    assert runs
+    top = runs[0]
+    assert top["kind"] == "quality"
+    assert top["path"] == "config/settings.py"
+    assert top["filesScanned"] == 1
+    assert {"ruff", "semgrep"} <= {t["tool"] for t in top["tools"]}
+    # The adapter split (per-tool issue counts) is preserved for later review.
+    assert all("issues" in t for t in top["tools"])
+
+
 # --- suite parsing validation ------------------------------------------------------
 
 

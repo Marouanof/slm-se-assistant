@@ -344,3 +344,33 @@ def test_apply_fix_rejects_file_review(client, repo):
     resp = client.post("/api/fixes/apply", json={"finding_id": str(finding_id)})
     assert resp.status_code == 409
     assert resp.json()["detail"]["error"]["code"] == "APPLY_REQUIRES_PR"
+
+
+def test_analyze_records_review_history(client, repo, monkeypatch):
+    async def fake_complete(messages, **kwargs):
+        return {
+            "text": json.dumps([{
+                "path": "src/app.py", "line": 2, "category": "bug", "severity": "critical",
+                "message": "history thing", "suggested_patch": "",
+            }]),
+            "usage": {"prompt_tokens": 7, "completion_tokens": 3, "latency_ms": 12},
+        }
+
+    monkeypatch.setattr("api.analyze.complete", fake_complete)
+    data = client.post("/api/analyze", json={"repo": repo["fullName"], "pr": 1}).json()
+    assert data["runId"]
+
+    got = client.get(f"/api/reviews/{data['runId']}").json()
+    assert got["repo"] == repo["fullName"]
+    assert got["pr"] == 1
+    assert got["findings"] == 1
+    assert got["critical"] == 1
+    assert got["tokensUsed"] == 10
+    assert got["durationMs"] == 12
+
+    listing = client.get(f"/api/reviews?repo={repo['fullName']}").json()
+    assert any(r["id"] == data["runId"] for r in listing)
+
+
+def test_review_history_missing_404(client):
+    assert client.get("/api/reviews/99999999").status_code == 404

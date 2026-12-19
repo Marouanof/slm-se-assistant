@@ -20,9 +20,9 @@ from sse_starlette.sse import EventSourceResponse
 
 from agents import code_review
 from agents.llm_client import LLMError, complete
-from api.common import github_error, repo_identity
+from api.common import github_error, repo_identity, severity_counts
 from config import settings
-from db.models import Finding, PullRequest, Repository
+from db.models import Finding, PullRequest, Repository, ReviewRun
 from db.session import engine, get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
@@ -309,6 +309,77 @@ def _persist(
     return [_finding_out(r) for r in rows]
 
 
+def _review_out(row: ReviewRun) -> dict:
+    return {
+        "id": row.id,
+        "repo": row.repo,
+        "pr": row.pr_number,
+        "path": row.path,
+        "ref": row.ref,
+        "model": row.model,
+        "status": row.status,
+        "findings": row.findings,
+        "critical": row.critical,
+        "warning": row.warning,
+        "info": row.info,
+        "tokensUsed": row.tokens_used,
+        "durationMs": row.duration_ms,
+        "error": row.error,
+        "createdAt": row.created_at.isoformat(),
+    }
+
+
+def _record_review(
+    session: Session,
+    repo: str,
+    pr_number: int | None,
+    path: str,
+    ref: str,
+    model: str,
+    findings: list[dict],
+    tokens_used: int,
+    duration_ms: int,
+) -> ReviewRun:
+    """Persist a completed review so it can be revisited without re-running."""
+    counts = severity_counts(findings)
+    row = ReviewRun(
+        repo=repo,
+        pr_number=pr_number,
+        path=path,
+        ref=ref,
+        model=model,
+        status="done",
+        findings=len(findings),
+        critical=counts["critical"],
+        warning=counts["warning"],
+        info=counts["info"],
+        tokens_used=tokens_used,
+        duration_ms=duration_ms,
+    )
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return row
+
+
+@router.get("/reviews")
+def list_reviews(repo: str = "", limit: int = 30, session: Session = Depends(get_session)):
+    """Persisted AI-review history (optionally scoped to one repository)."""
+    stmt = select(ReviewRun)
+    if repo:
+        stmt = stmt.where(ReviewRun.repo == repo)
+    stmt = stmt.order_by(ReviewRun.created_at.desc()).limit(max(1, min(limit, 200)))
+    return [_review_out(row) for row in session.exec(stmt).all()]
+
+
+@router.get("/reviews/{run_id}")
+def get_review(run_id: int, session: Session = Depends(get_session)):
+    row = session.get(ReviewRun, run_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail={"error": {"code": "REVIEW_NOT_FOUND"}})
+    return _review_out(row)
+
+
 class AnalyzeBody(BaseModel):
     repo: str
     pr: int | None = None
@@ -342,11 +413,18 @@ async def analyze(body: AnalyzeBody, session: Session = Depends(get_session)):
         default_path,
     )
     usage = result.get("usage", {}) or {}
+    tokens_used = int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0))
+    latency_ms = int(usage.get("latency_ms", 0))
+    run = _record_review(
+        session, repo, body.pr, body.file or default_path, body.ref or "", body.model,
+        findings, tokens_used, latency_ms,
+    )
     return {
         "repo": repo,
         "findings": findings,
-        "tokensUsed": int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0)),
-        "latencyMs": int(usage.get("latency_ms", 0)),
+        "tokensUsed": tokens_used,
+        "latencyMs": latency_ms,
+        "runId": run.id,
     }
 
 
@@ -389,6 +467,7 @@ async def analyze_stream(
             return
         if await request.is_disconnected():
             return
+        run_id: int | None = None
         with Session(engine) as session:
             try:
                 canonical = repo_identity(session, repo)
@@ -399,6 +478,13 @@ async def analyze_stream(
                     pr,
                     default_path,
                 )
+                usage = result.get("usage", {}) or {}
+                run = _record_review(
+                    session, canonical, pr, file or default_path, ref or "", model, findings,
+                    int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0)),
+                    int(usage.get("latency_ms", 0)),
+                )
+                run_id = run.id
             except Exception as exc:  # persistence failure is reported, not hidden
                 yield {"data": json.dumps({"error": {"code": "PERSIST_FAILED", "message": str(exc)}})}
                 yield {"data": "[DONE]"}
@@ -407,7 +493,7 @@ async def analyze_stream(
             if await request.is_disconnected():
                 return
             yield {"data": json.dumps(finding)}
-        yield {"data": json.dumps({"done": True, "count": len(findings)})}
+        yield {"data": json.dumps({"done": True, "count": len(findings), "runId": run_id})}
         yield {"data": "[DONE]"}
 
     return EventSourceResponse(gen())

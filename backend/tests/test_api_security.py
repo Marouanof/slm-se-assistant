@@ -70,6 +70,22 @@ def test_scan_requires_repo(client):
     assert client.post("/api/security/scan", json={"repo": ""}).status_code == 400
 
 
+def test_security_scan_is_recorded_in_history(client, repo):
+    result = client.post("/api/security/scan", json={"repo": repo["fullName"]}).json()
+    assert result["runId"]
+
+    runs = client.get(f"/api/security/scans?repo={repo['fullName']}").json()
+    assert runs
+    top = runs[0]
+    assert top["id"] == result["runId"]
+    assert top["kind"] == "security"
+    assert top["repo"] == repo["fullName"]
+    assert top["filesScanned"] >= 1
+    assert top["findings"] >= 1
+    assert top["critical"] >= 1  # the committed AWS key
+    assert any(t["tool"] for t in top["tools"])
+
+
 def test_findings_require_repo(client):
     assert client.get("/api/security/findings").status_code == 400
 
