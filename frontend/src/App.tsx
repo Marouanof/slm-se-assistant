@@ -12,6 +12,7 @@ import DevOps from "./screens/DevOps";
 import Security from "./screens/Security";
 import Login from "./screens/Login";
 import Settings from "./screens/Settings";
+import Monitoring from "./screens/Monitoring";
 
 /** Guards the app shell: no token -> /login; a token the API rejects -> cleared + /login. */
 function RequireAuth() {
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/agents" element={<Agents />} />
           <Route path="/tests" element={<Tests />} />
           <Route path="/benchmark" element={<Benchmark />} />
+          <Route path="/monitoring" element={<Monitoring />} />
           <Route path="/devops" element={<DevOps />} />
           <Route path="/security" element={<Security />} />
           <Route path="/settings" element={<Settings />} />

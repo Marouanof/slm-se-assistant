@@ -9,19 +9,26 @@ import type {
   CiRun,
   CiStep,
   CoverageResponse,
+  DatasetRow,
   Environment,
   EvalRun,
+  EvaluationsIndex,
   KpiSummary,
+  OptimizationSummary,
+  OpsSummary,
+  PromptGroup,
   PullDiff,
   PullRequest,
   QualityAdapter,
   QualitySummary,
   Repo,
   RepoBranch,
+  RuntimeProfile,
   Safeguards,
   SecurityCounts,
   SecurityFinding,
   TestCase,
+  TrajectoryRow,
   TreeNode,
   AuthUser,
   ChatHistory,
@@ -236,6 +243,55 @@ export const useSystemStatus = () =>
   useQuery({
     queryKey: ["system-status"],
     queryFn: () => apiGet<SystemStatus>("/api/settings/system"),
+    refetchInterval: 30_000,
+  });
+
+/** Live inference-gateway runtime profile (quantization, context, decoding). */
+export const useRuntimeProfile = () =>
+  useQuery({
+    queryKey: ["runtime-profile"],
+    queryFn: () => apiGet<RuntimeProfile>("/api/models/runtime"),
+    refetchInterval: 30_000,
+  });
+
+// --- LLMOps / Monitoring --------------------------------------------------------------
+
+export const useOpsSummary = () =>
+  useQuery({
+    queryKey: ["ops-summary"],
+    queryFn: () => apiGet<OpsSummary>("/api/ops/summary"),
+    refetchInterval: 15_000,
+  });
+
+export const useTrajectories = (limit = 50) =>
+  useQuery({
+    queryKey: ["ops-trajectories", limit],
+    queryFn: () => apiGet<{ trajectories: TrajectoryRow[] }>(`/api/ops/trajectories?limit=${limit}`),
+    refetchInterval: 15_000,
+  });
+
+export const usePrompts = () =>
+  useQuery({
+    queryKey: ["ops-prompts"],
+    queryFn: () => apiGet<{ prompts: PromptGroup[] }>("/api/ops/prompts"),
+  });
+
+export const useDatasets = () =>
+  useQuery({
+    queryKey: ["ops-datasets"],
+    queryFn: () => apiGet<{ datasets: DatasetRow[] }>("/api/ops/datasets"),
+  });
+
+export const useEvaluations = () =>
+  useQuery({
+    queryKey: ["ops-evaluations"],
+    queryFn: () => apiGet<EvaluationsIndex>("/api/ops/evaluations"),
+  });
+
+export const useOptimization = () =>
+  useQuery({
+    queryKey: ["ops-optimization"],
+    queryFn: () => apiGet<OptimizationSummary>("/api/ops/optimization"),
     refetchInterval: 30_000,
   });
 

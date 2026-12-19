@@ -666,6 +666,24 @@ export default function Benchmark() {
         {tab === "optimisations" && <OptimizationComparisons optimizations={optimizations} />}
         {tab === "quality" && <QualityPanel quality={quality} />}
       </Card>
+
+      {/* Honesty constraints shipped with the study: unmeasured metrics are
+          scoped out with a reason rather than shown as zero. */}
+      {data.limitations.length > 0 && (
+        <Card title="Study limitations" subtitle="What the benchmark did not measure, and why" icon="alert-triangle">
+          <ul className="flex flex-col gap-2.5">
+            {data.limitations.map((item, i) => (
+              <li
+                key={i}
+                className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300"
+              >
+                <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0 text-amber-500" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }

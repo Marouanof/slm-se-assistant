@@ -497,3 +497,125 @@ export interface SystemStatus {
     source: "settings" | "env" | "none";
   };
 }
+
+// --- LLMOps / Monitoring (/api/ops/*, /api/models/runtime) --------------------------
+
+export interface OpsModelRow {
+  model: string;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+}
+
+export interface OpsSummary {
+  requestsPerDay: number;
+  tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  ttftP50Ms: number;
+  ttftP95Ms: number;
+  models: OpsModelRow[];
+}
+
+export interface TrajectoryStep {
+  node: string;
+  agent?: string;
+  tool?: string;
+  args?: Record<string, unknown>;
+  ok?: boolean;
+  tokens?: number;
+  latencyMs?: number;
+  contextTokens?: number;
+  savedTokens?: number;
+  summary?: string;
+}
+
+export interface TrajectoryRow {
+  id: number;
+  threadId: string;
+  repo: string;
+  pr: number | null;
+  status: string;
+  stoppedReason: string;
+  iterations: number;
+  tokens: number;
+  costUsd: number;
+  steps: TrajectoryStep[];
+  createdAt: string;
+}
+
+export interface PromptVersionRow {
+  id: number;
+  name: string;
+  version: number;
+  hash: string;
+  label: string;
+  notes: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface PromptGroup {
+  name: string;
+  versions: PromptVersionRow[];
+  latest: PromptVersionRow | null;
+}
+
+export interface DatasetRow {
+  id: number;
+  name: string;
+  tasks: string[];
+  source: string;
+  rows: number;
+  split: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface EvaluationModelRow {
+  id: string;
+  model: string;
+  createdAt: string;
+  tasks: string[];
+  passAt1: number | null;
+}
+
+export interface EvaluationDatasetEntry {
+  dataset: string;
+  runs: EvaluationModelRow[];
+}
+
+export interface EvaluationsIndex {
+  datasets: EvaluationDatasetEntry[];
+  totalRuns: number;
+}
+
+export interface OptimizationSummary {
+  trajectories: number;
+  compressedSteps: number;
+  contextTokens: number;
+  tokensSaved: number;
+  reductionPct: number;
+}
+
+/** Live inference-gateway runtime profile (quantization / context / decoding). */
+export interface RuntimeProfile {
+  available: boolean;
+  models: string[];
+  defaultModel: string;
+  numCtx: number;
+  maxPredict: number;
+  numThread: number;
+  quantization: string;
+  decoding: string;
+  singleFlight: boolean;
+  ramGuard: boolean;
+  note?: string;
+}
+
