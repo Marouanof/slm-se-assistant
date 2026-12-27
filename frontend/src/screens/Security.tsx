@@ -9,7 +9,8 @@ import type { IconName } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { Pill } from "../components/Pill";
 import { Select } from "../components/Select";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonKpiTile, SkeletonTable, SkeletonToggleRow } from "../components/Skeleton";
+import { QueryError } from "../components/ErrorState";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
 import { ApiError, apiPost, apiPut, errorMessage, sseUrl } from "../api/client";
@@ -21,7 +22,7 @@ import {
   useSecurityCounts,
   useSecurityFindings,
 } from "../api/queries";
-import { useActiveRepo } from "../lib/useActiveRepo";
+import { useActiveRepo, useActiveRepoPending } from "../lib/useActiveRepo";
 import { useSSE } from "../lib/sse";
 import type { SecurityCounts, SecurityScanResult, ThreatEvent } from "../api/types";
 
@@ -58,14 +59,23 @@ export default function Security() {
   const qc = useQueryClient();
   const toast = useToast();
   const repo = useActiveRepo();
+  const repoPending = useActiveRepoPending();
   const repoName = repo?.fullName ?? "";
-  const { data: counts } = useSecurityCounts();
-  const { data: safeguards } = useSafeguards();
-  const { data: approvals } = useApprovals("pending");
-  const { data: audit } = useAudit(20);
-  const { data: findings, isFetching: findingsLoading, isError: findingsError, error: findingsErr } =
-    useSecurityFindings(repoName);
-  const { data: scans } = useScanRuns("security", repoName);
+  const countsQuery = useSecurityCounts();
+  const counts = countsQuery.data;
+  const safeguardsQuery = useSafeguards();
+  const safeguards = safeguardsQuery.data;
+  const approvalsQuery = useApprovals("pending");
+  const approvals = approvalsQuery.data;
+  const auditQuery = useAudit(20);
+  const audit = auditQuery.data;
+  const findingsQuery = useSecurityFindings(repoName);
+  const findings = findingsQuery.data;
+  const findingsPending = findingsQuery.isPending;
+  const findingsError = findingsQuery.isError;
+  const findingsErr = findingsQuery.error;
+  const scansQuery = useScanRuns("security", repoName);
+  const scans = scansQuery.data;
   const { events } = useSSE(sseUrl("/api/security/threats"));
   const [filter, setFilter] = useState<string | null>(null);
   const [openThreat, setOpenThreat] = useState<number | null>(null);
@@ -172,7 +182,10 @@ export default function Security() {
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-4 gap-4">
-        {KPI_TILES.map(({ key, label, icon, accent }) => {
+        {countsQuery.isPending &&
+          Array.from({ length: 4 }).map((_, i) => <SkeletonKpiTile key={i} />)}
+        {!countsQuery.isPending &&
+        KPI_TILES.map(({ key, label, icon, accent }) => {
           const category = KPI_CATEGORY[key];
           const active = filter === category;
           return (
@@ -183,7 +196,7 @@ export default function Security() {
             >
               <KpiTile
                 label={label}
-                value={counts?.[key] ?? 0}
+                value={counts ? counts[key] : "—"}
                 hint={active ? "filtering · click to clear" : "click to filter"}
                 icon={icon}
                 accent={accent}
@@ -192,6 +205,9 @@ export default function Security() {
           );
         })}
       </div>
+      {countsQuery.isError && (
+        <QueryError error={countsQuery.error} onRetry={() => void countsQuery.refetch()} title="Couldn't load security counts" />
+      )}
 
       <Card
         title="Repository security scan"
@@ -210,13 +226,16 @@ export default function Security() {
           </Button>
         }
       >
-        {!repoName && (
-          <EmptyState
-            title="No repository"
-            hint="Connect GitHub from the Dashboard to scan a live repository."
-            icon="git-branch"
-          />
-        )}
+        {!repoName &&
+          (repoPending ? (
+            <SkeletonTable rows={4} colWidths="110px 1fr 2fr" />
+          ) : (
+            <EmptyState
+              title="No repository"
+              hint="Connect GitHub from the Dashboard to scan a live repository."
+              icon="git-branch"
+            />
+          ))}
         {repoName && (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
@@ -231,9 +250,11 @@ export default function Security() {
               )}
             </div>
 
-            {findingsLoading && <SkeletonRows rows={4} />}
-            {findingsError && <p className="text-xs text-danger">{errorMessage(findingsErr)}</p>}
-            {!findingsLoading && !findingsError && (
+            {findingsPending && <SkeletonTable rows={4} colWidths="110px 1fr 2fr" />}
+            {findingsError && (
+              <QueryError error={findingsErr} onRetry={() => void findingsQuery.refetch()} title="Couldn't load findings" />
+            )}
+            {findings != null && (
               <div className="overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-950">
@@ -256,7 +277,7 @@ export default function Security() {
                         <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{f.message}</td>
                       </tr>
                     ))}
-                    {!findingsLoading && !(findings ?? []).length && (
+                    {!findings.length && (
                       <tr>
                         <td colSpan={3} className="px-3 py-8">
                           <EmptyState
@@ -277,13 +298,21 @@ export default function Security() {
 
       <Card
         title="Scan history"
-        subtitle={repoName ? `${(scans ?? []).length} runs · persisted` : "no repository"}
+        subtitle={repoName ? (scans ? `${scans.length} runs · persisted` : "…") : "no repository"}
         icon="clock"
       >
-        {!repoName && (
-          <EmptyState title="No repository" hint="Select a repository to see its security-scan history." icon="git-branch" />
+        {!repoName &&
+          (repoPending ? (
+            <SkeletonTable rows={3} colWidths="2fr 1fr 0.7fr 0.9fr 0.8fr 1.4fr" />
+          ) : (
+            <EmptyState title="No repository" hint="Select a repository to see its security-scan history." icon="git-branch" />
+          ))}
+        {repoName && scansQuery.isError && (
+          <QueryError error={scansQuery.error} onRetry={() => void scansQuery.refetch()} title="Couldn't load scan history" />
         )}
-        {repoName && scans == null && <SkeletonRows rows={3} />}
+        {repoName && scans == null && !scansQuery.isError && (
+          <SkeletonTable rows={3} colWidths="2fr 1fr 0.7fr 0.9fr 0.8fr 1.4fr" />
+        )}
         {repoName && scans != null && !scans.length && (
           <EmptyState
             title="No scans yet"
@@ -385,7 +414,17 @@ export default function Security() {
           </div>
         </Card>
 
-        <Card title="Safeguards" subtitle={`${safeguards?.active ?? 0} / ${safeguards?.total ?? 6} active`} icon="lock">
+        <Card title="Safeguards" subtitle={safeguards ? `${safeguards.active} / ${safeguards.total} active` : "…"} icon="lock">
+          {safeguardsQuery.isPending ? (
+            <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800" role="status" aria-label="Loading">
+              <span className="sr-only">Loading safeguards…</span>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <SkeletonToggleRow key={i} />
+              ))}
+            </div>
+          ) : safeguardsQuery.isError ? (
+            <QueryError error={safeguardsQuery.error} onRetry={() => void safeguardsQuery.refetch()} title="Couldn't load safeguards" />
+          ) : (
           <ul className="flex flex-col gap-3">
             {Object.entries(safeguards?.flags ?? {}).map(([name, enabled]) => (
               <li key={name} className="flex items-center justify-between text-xs">
@@ -394,6 +433,7 @@ export default function Security() {
               </li>
             ))}
           </ul>
+          )}
         </Card>
       </div>
 
@@ -415,16 +455,40 @@ export default function Security() {
           </Button>
           <span className="text-xs text-slate-500 dark:text-slate-400">
             Human-in-the-loop{" "}
-            <span className={safeguards?.flags?.human_in_loop ? "font-medium text-success" : "font-medium text-slate-400 dark:text-slate-500"}>
-              {safeguards?.flags?.human_in_loop ? "ON" : "OFF"}
-            </span>
+            {safeguardsQuery.isPending ? (
+              <Skeleton className="inline-block h-3.5 w-6 align-middle" />
+            ) : (
+              <span className={safeguards?.flags?.human_in_loop ? "font-medium text-success" : "font-medium text-slate-400 dark:text-slate-500"}>
+                {safeguards?.flags?.human_in_loop ? "ON" : "OFF"}
+              </span>
+            )}
           </span>
         </div>
       </Card>
 
       <div className="grid grid-cols-2 gap-4">
         <Card title="Pending approvals" icon="shield-check">
-          {approvals == null && <SkeletonRows rows={3} />}
+          {approvalsQuery.isError ? (
+            <QueryError error={approvalsQuery.error} onRetry={() => void approvalsQuery.refetch()} title="Couldn't load approvals" />
+          ) : (
+            approvals == null && (
+              <div className="flex flex-col gap-2" role="status" aria-label="Loading">
+                <span className="sr-only">Loading approvals…</span>
+                {Array.from({ length: 2 }).map((_, i) => (
+                  <div key={i} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <Skeleton className="h-3.5 w-36" />
+                      <Skeleton className="h-3.5 w-24" />
+                    </div>
+                    <div className="mt-2.5 flex gap-2">
+                      <Skeleton className="h-6 w-20 rounded-md" />
+                      <Skeleton className="h-6 w-16 rounded-md" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
           <ul className={`flex flex-col gap-2 ${approvals == null ? "hidden" : ""}`}>
             {(approvals ?? []).map((a) => (
               <li key={a.id} className="rounded-xl border border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40 p-3 text-xs">
@@ -453,7 +517,21 @@ export default function Security() {
         </Card>
 
         <Card title="Audit log" subtitle="latest 20" icon="clock">
-          {audit == null && <SkeletonRows rows={6} className="h-6" />}
+          {auditQuery.isError ? (
+            <QueryError error={auditQuery.error} onRetry={() => void auditQuery.refetch()} title="Couldn't load the audit log" />
+          ) : (
+            audit == null && (
+              <div className="flex flex-col gap-2.5 py-1" role="status" aria-label="Loading">
+                <span className="sr-only">Loading audit log…</span>
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="flex items-center justify-between">
+                    <Skeleton className="h-3.5 w-48" />
+                    <Skeleton className="h-3.5 w-14" />
+                  </div>
+                ))}
+              </div>
+            )
+          )}
           <ul className={`flex flex-col gap-1 text-xs ${audit == null ? "hidden" : ""}`}>
             {(audit ?? []).map((a) => (
               <li key={a.id} className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 py-1">
@@ -463,6 +541,11 @@ export default function Security() {
                 <span className="font-mono text-slate-400 dark:text-slate-500">{a.createdAt.slice(11, 19)}</span>
               </li>
             ))}
+            {audit != null && !audit.length && (
+              <li>
+                <EmptyState title="No audit entries yet" icon="clock" />
+              </li>
+            )}
           </ul>
         </Card>
       </div>

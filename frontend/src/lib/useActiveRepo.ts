@@ -8,6 +8,16 @@ import { useAppStore } from "../store/useAppStore";
  * live repository and keeps the store in sync so navigation preserves context.
  * Returns `undefined` until the live GitHub list resolves (or when it is empty).
  */
+/**
+ * True while the repo list is still loading. `useActiveRepo` returns
+ * `undefined` both during that window and when there genuinely are no repos —
+ * use this to show skeletons instead of false "no repository" empty states.
+ */
+export function useActiveRepoPending(): boolean {
+  const { isPending } = useRepos();
+  return isPending;
+}
+
 export function useActiveRepo(): Repo | undefined {
   const { activeRepo, setActiveRepo } = useAppStore();
   const { data: repos } = useRepos();

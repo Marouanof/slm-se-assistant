@@ -84,6 +84,20 @@ function Action({ label, onClick }: { label: string; onClick?: () => void }) {
   );
 }
 
+/**
+ * Generic query-failure surface for screens whose fetches aren't model calls:
+ * pairs with skeleton gates so a failed load never looks like perpetual loading.
+ */
+export function QueryError({ error, onRetry, title = "Couldn't load this section" }: { error: unknown; onRetry?: () => void; title?: string }) {
+  const message =
+    error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Please try again.";
+  return (
+    <Banner tone="danger" title={title} detail={message}>
+      {onRetry && <Action label="Retry" onClick={onRetry} />}
+    </Banner>
+  );
+}
+
 export function ErrorState({ error, onRetry, onNewThread, log }: Props) {
   const countdown = error.code === "MODEL_OVERLOADED" || error.code === "RATE_LIMITED";
   const seconds = Math.max(0, Math.ceil((error.retryAfterMs ?? 0) / 1000));

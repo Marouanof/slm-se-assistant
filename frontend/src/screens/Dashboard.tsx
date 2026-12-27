@@ -9,7 +9,8 @@ import type { IconName } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonChart, SkeletonKpiTile, SkeletonListRow, SkeletonValue } from "../components/Skeleton";
+import { QueryError } from "../components/ErrorState";
 import { useToast } from "../components/Toast";
 import {
   useAgentStatus,
@@ -54,11 +55,18 @@ export default function Dashboard() {
 
   const reposQuery = useRepos();
   const repo = useActiveRepo();
-  const { data: metrics } = useMetrics();
-  const { data: quality } = useQualitySummary(repo?.fullName);
-  const { data: statuses } = useAgentStatus();
-  const { data: runsData } = useEvalRuns();
-  const { data: pulls, isError: pullsError, error: pullsErr } = usePulls(repo?.id, 5);
+  const metricsQuery = useMetrics();
+  const metrics = metricsQuery.data;
+  const qualityQuery = useQualitySummary(repo?.fullName);
+  const quality = qualityQuery.data;
+  const statusesQuery = useAgentStatus();
+  const statuses = statusesQuery.data;
+  const runsQuery = useEvalRuns();
+  const runsData = runsQuery.data;
+  const pullsQuery = usePulls(repo?.id, 5);
+  const pulls = pullsQuery.data;
+  const pullsError = pullsQuery.isError;
+  const pullsErr = pullsQuery.error;
   const connect = useConnectRepo();
 
   const trend: TrendPoint[] = (runsData?.runs ?? [])
@@ -76,26 +84,36 @@ export default function Dashboard() {
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-4 gap-4">
-        <KpiTile label="Repositories" value={formatNumber(metrics?.repositories ?? 0)} to="/code" icon="layers" />
-        <KpiTile
-          label="PRs reviewed"
-          value={formatNumber(metrics?.prsReviewed ?? 0)}
-          hint={`${formatNumber(metrics?.prsTracked ?? 0)} tracked`}
-          to="/code"
-          icon="git-branch"
-        />
-        <KpiTile
-          label="Tests generated"
-          value={formatNumber(metrics?.testsGenerated ?? 0)}
-          to="/tests"
-          icon="flask"
-        />
-        <KpiTile
-          label="Avg latency"
-          value={metrics?.avgLatencyMs ? formatMs(metrics.avgLatencyMs) : "—"}
-          to="/benchmark"
-          icon="gauge"
-        />
+        {metricsQuery.isPending ? (
+          <>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonKpiTile key={i} />
+            ))}
+          </>
+        ) : (
+          <>
+            <KpiTile label="Repositories" value={metrics ? formatNumber(metrics.repositories) : "—"} to="/code" icon="layers" />
+            <KpiTile
+              label="PRs reviewed"
+              value={metrics ? formatNumber(metrics.prsReviewed) : "—"}
+              hint={metrics ? `${formatNumber(metrics.prsTracked)} tracked` : undefined}
+              to="/code"
+              icon="git-branch"
+            />
+            <KpiTile
+              label="Tests generated"
+              value={metrics ? formatNumber(metrics.testsGenerated) : "—"}
+              to="/tests"
+              icon="flask"
+            />
+            <KpiTile
+              label="Avg latency"
+              value={metrics?.avgLatencyMs ? formatMs(metrics.avgLatencyMs) : "—"}
+              to="/benchmark"
+              icon="gauge"
+            />
+          </>
+        )}
       </div>
 
       {reposQuery.isError && (
@@ -122,6 +140,45 @@ export default function Dashboard() {
             }
           />
         </Card>
+      ) : reposQuery.isPending ? (
+        <>
+          <div className="grid grid-cols-3 gap-4">
+            <Card title="Recent pull requests" className="col-span-2" icon="git-branch" padded={false}>
+              <div className="flex flex-col divide-y divide-slate-100 px-5 py-2 dark:divide-slate-800" role="status" aria-label="Loading">
+                <span className="sr-only">Loading…</span>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <SkeletonListRow key={i} />
+                ))}
+              </div>
+            </Card>
+            <Card title="Agents" subtitle="real runs · polls every 10s" icon="bot">
+              <div className="flex flex-col gap-2.5" role="status" aria-label="Loading">
+                <span className="sr-only">Loading…</span>
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="flex items-center justify-between">
+                    <Skeleton className="h-3.5 w-24" />
+                    <Skeleton className="h-3.5 w-12" />
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <Card title="Pass@10 trend" subtitle="latest measured runs" className="col-span-2" icon="chart">
+              <SkeletonChart />
+            </Card>
+            <Card title="Quality snapshot" icon="shield-check">
+              <div className="grid grid-cols-2 gap-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="mt-2.5 h-6 w-14" />
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+        </>
       ) : (
         reposQuery.isSuccess && (
           <>
@@ -132,12 +189,21 @@ export default function Dashboard() {
                 className="col-span-2"
                 icon="git-branch"
                 padded={false}
-                actions={<Pill label={`${pulls?.length ?? 0} shown`} />}
+                actions={<Pill label={pulls ? `${pulls.length} shown` : "…"} />}
               >
                 <div className="px-5 py-2">
-                  {pulls == null && !pullsError && <SkeletonRows rows={5} />}
+                  {pulls == null && !pullsError && (
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800" role="status" aria-label="Loading">
+                      <span className="sr-only">Loading…</span>
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <SkeletonListRow key={i} />
+                      ))}
+                    </div>
+                  )}
                   {pullsError && (
-                    <p className="py-3 text-xs text-danger">{errorMessage(pullsErr)}</p>
+                    <div className="py-3">
+                      <QueryError error={pullsErr} onRetry={() => void pullsQuery.refetch()} title="Couldn't load pull requests" />
+                    </div>
                   )}
                   <ul className={`divide-y divide-slate-100 dark:divide-slate-800 ${pulls == null ? "hidden" : ""}`}>
                     {(pulls ?? []).map((pr) => (
@@ -175,7 +241,21 @@ export default function Dashboard() {
               </Card>
 
               <Card title="Agents" subtitle="real runs · polls every 10s" icon="bot">
-                {statuses == null && <SkeletonRows rows={4} />}
+                {statusesQuery.isError ? (
+                  <QueryError error={statusesQuery.error} onRetry={() => void statusesQuery.refetch()} title="Couldn't load agent status" />
+                ) : (
+                  statuses == null && (
+                    <div className="flex flex-col gap-2.5" role="status" aria-label="Loading">
+                      <span className="sr-only">Loading…</span>
+                      {Array.from({ length: 4 }).map((_, i) => (
+                        <div key={i} className="flex items-center justify-between">
+                          <Skeleton className="h-3.5 w-24" />
+                          <Skeleton className="h-3.5 w-12" />
+                        </div>
+                      ))}
+                    </div>
+                  )
+                )}
                 <ul className={`flex flex-col gap-1 ${statuses == null ? "hidden" : ""}`}>
                   {(statuses ?? []).map((s) => (
                     <li
@@ -202,7 +282,11 @@ export default function Dashboard() {
 
             <div className="grid grid-cols-3 gap-4">
               <Card title="Pass@10 trend" subtitle="latest measured runs" className="col-span-2" icon="chart">
-                {trend.length ? (
+                {runsQuery.isError ? (
+                  <QueryError error={runsQuery.error} onRetry={() => void runsQuery.refetch()} title="Couldn't load the trend" />
+                ) : runsQuery.isPending ? (
+                  <SkeletonChart />
+                ) : trend.length ? (
                   <div className="h-48">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={trend} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
@@ -237,6 +321,11 @@ export default function Dashboard() {
               </Card>
 
               <Card title="Quality snapshot" subtitle={quality?.branch ? `branch ${quality.branch}` : repo?.defaultBranch} icon="shield-check">
+                {qualityQuery.isError && (
+                  <div className="mb-3">
+                    <QueryError error={qualityQuery.error} onRetry={() => void qualityQuery.refetch()} title="Couldn't load quality data" />
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   {QUALITY_TILES.map((t) => {
                     const raw = quality ? quality[t.key] : null;
@@ -251,6 +340,15 @@ export default function Dashboard() {
                             ? (raw ?? "—")
                             : (raw ?? 0);
                     return (
+                      qualityQuery.isPending ? (
+                        <div key={t.label} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+                          <div className="flex items-center gap-1.5">
+                            <Icon name={t.icon} size={12} className="text-slate-400 dark:text-slate-500" />
+                            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{t.label}</span>
+                          </div>
+                          <SkeletonValue className="mt-2 h-6 w-14" />
+                        </div>
+                      ) : (
                       <Link
                         key={t.label}
                         to={t.to}
@@ -264,7 +362,7 @@ export default function Dashboard() {
                           {value}
                         </div>
                       </Link>
-                    );
+                      ));
                   })}
                 </div>
               </Card>

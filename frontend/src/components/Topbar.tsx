@@ -5,6 +5,7 @@ import { useActiveRepo } from "../lib/useActiveRepo";
 import { useTheme } from "../lib/theme";
 import { Icon } from "./Icon";
 import { Select } from "./Select";
+import { Skeleton } from "./Skeleton";
 
 const TITLES: Record<string, string> = {
   "/dashboard": "Dashboard",
@@ -21,7 +22,8 @@ const TITLES: Record<string, string> = {
 export function Topbar() {
   const { pathname } = useLocation();
   const { setActiveRepo } = useAppStore();
-  const { data: repos } = useRepos();
+  const reposQuery = useRepos();
+  const repos = reposQuery.data;
   const repo = useActiveRepo();
   const { resolved, toggle } = useTheme();
 
@@ -35,14 +37,17 @@ export function Topbar() {
             <Icon name="git-branch" size={12} />
             repo
           </span>
+          {reposQuery.isPending ? (
+            <Skeleton className="h-9 w-52 rounded-md" />
+          ) : (
           <Select
             value={repo?.fullName ?? ""}
             onChange={(e) => setActiveRepo(e.target.value)}
             className="w-52"
             disabled={!repos?.length}
-            title={repos?.length ? "Active repository" : "No repositories available"}
+            title={repos?.length ? "Active repository" : reposQuery.isError ? "Couldn't load repositories" : "No repositories available"}
           >
-            {!repos?.length && <option value="">No repositories</option>}
+            {!repos?.length && <option value="">{reposQuery.isError ? "Load failed — retry" : "No repositories"}</option>}
             {(repos ?? []).map((r) => (
               <option key={r.id} value={r.fullName}>
                 {r.fullName}
@@ -50,6 +55,7 @@ export function Topbar() {
               </option>
             ))}
           </Select>
+          )}
         </label>
 
         <button

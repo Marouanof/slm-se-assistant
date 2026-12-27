@@ -6,17 +6,19 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonTable } from "../components/Skeleton";
+import { QueryError } from "../components/ErrorState";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
 import { apiPost, apiPut, errorMessage, sseUrl } from "../api/client";
 import { useCiRuns, useDeployHistory, useEnvironments, usePipeline } from "../api/queries";
-import { useActiveRepo } from "../lib/useActiveRepo";
+import { useActiveRepo, useActiveRepoPending } from "../lib/useActiveRepo";
 import { useSSE } from "../lib/sse";
 import type { CiRun } from "../api/types";
 
 export default function DevOps() {
   const repo = useActiveRepo();
+  const repoPending = useActiveRepoPending();
   const repoName = repo?.fullName ?? "";
   const [runId, setRunId] = useState<string | null>(null);
   const [step, setStep] = useState("");
@@ -24,7 +26,12 @@ export default function DevOps() {
   const toast = useToast();
   const qc = useQueryClient();
 
-  const { data: runsData, isError: runsError, error: runsErr, isFetching: runsLoading } = useCiRuns(repoName);
+  const runsQuery = useCiRuns(repoName);
+  const runsData = runsQuery.data;
+  const runsError = runsQuery.isError;
+  const runsErr = runsQuery.error;
+  // Initial-load only: refetch/poll keeps the table (this query polls every 5s).
+  const runsPending = runsQuery.isPending;
   const runs = runsData?.runs ?? [];
 
   useEffect(() => {
@@ -35,7 +42,11 @@ export default function DevOps() {
     if (!runId || !runs.some((r) => r.id === runId)) setRunId(runs[0].id);
   }, [runs, runId]);
 
-  const { data: pipeline, isError: pipelineError, error: pipelineErr } = usePipeline(repoName, runId);
+  const pipelineQuery = usePipeline(repoName, runId);
+  const pipeline = pipelineQuery.data;
+  const pipelineError = pipelineQuery.isError;
+  const pipelineErr = pipelineQuery.error;
+  const pipelinePending = pipelineQuery.isPending && !!runId;
   const steps = pipeline?.steps ?? [];
 
   useEffect(() => {
@@ -58,8 +69,10 @@ export default function DevOps() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [lines.length]);
 
-  const { data: envsData } = useEnvironments();
-  const { data: deployHistory } = useDeployHistory(repoName);
+  const envsQuery = useEnvironments();
+  const envsData = envsQuery.data;
+  const deployQuery = useDeployHistory(repoName);
+  const deployHistory = deployQuery.data;
 
   const doneCount = steps.filter((s) => s.state === "done").length;
   const activeIdx = steps.findIndex((s) => s.state === "active");
@@ -111,17 +124,49 @@ export default function DevOps() {
         subtitle={runId ? `${runId} · ${pipeline?.run.branch ?? ""}` : repoName || "no repository"}
         icon="rocket"
       >
-        {!repoName && <EmptyState title="No repository" hint="Connect GitHub from the Dashboard." icon="git-branch" />}
-        {repoName && runsLoading && !pipeline && <SkeletonRows rows={2} className="h-6" />}
-        {repoName && runsError && <p className="text-xs text-danger">{errorMessage(runsErr)}</p>}
-        {repoName && !runsLoading && !runsError && !runs.length && (
+        {!repoName &&
+          (repoPending ? (
+            <Skeleton className="h-9 w-3/4 rounded-lg" />
+          ) : (
+            <EmptyState title="No repository" hint="Connect GitHub from the Dashboard." icon="git-branch" />
+          ))}
+        {repoName && runsPending && (
+          <div role="status" aria-label="Loading">
+            <span className="sr-only">Loading pipeline…</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-8 w-24 rounded-lg" />
+              ))}
+            </div>
+            <Skeleton className="mt-3 h-1 w-full rounded-full" />
+          </div>
+        )}
+        {repoName && runsError && (
+          <QueryError error={runsErr} onRetry={() => void runsQuery.refetch()} title="Couldn't load pipeline runs" />
+        )}
+        {repoName && !runsPending && !runsError && !runs.length && (
           <EmptyState
             title="No GitHub Actions runs"
             hint={`${repoName} has no workflow runs recorded by GitHub yet.`}
             icon="rocket"
           />
         )}
-        {pipelineError && <p className="mt-2 text-xs text-danger">{errorMessage(pipelineErr)}</p>}
+        {pipelineError && (
+          <div className="mt-2">
+            <QueryError error={pipelineErr} onRetry={() => void pipelineQuery.refetch()} title="Couldn't load pipeline steps" />
+          </div>
+        )}
+        {repoName && pipelinePending && !steps.length && !pipelineError && (
+          <div className="mt-2" role="status" aria-label="Loading">
+            <span className="sr-only">Loading pipeline steps…</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-8 w-24 rounded-lg" />
+              ))}
+            </div>
+            <Skeleton className="mt-3 h-1 w-full rounded-full" />
+          </div>
+        )}
         {!!steps.length && (
           <>
             <div className="flex flex-wrap items-center gap-1">
@@ -172,6 +217,23 @@ export default function DevOps() {
         </Card>
 
         <Card title="Environments" icon="layers">
+          {envsQuery.isPending ? (
+            <div className="flex flex-col gap-2" role="status" aria-label="Loading">
+              <span className="sr-only">Loading environments…</span>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-4 w-14" />
+                  </div>
+                  <Skeleton className="mt-2 h-3.5 w-32" />
+                  <Skeleton className="mt-2 flex h-6 w-36 rounded-md" />
+                </div>
+              ))}
+            </div>
+          ) : envsQuery.isError ? (
+            <QueryError error={envsQuery.error} onRetry={() => void envsQuery.refetch()} title="Couldn't load environments" />
+          ) : (
           <ul className="flex flex-col gap-2">
             {(envsData?.environments ?? []).map((e) => (
               <li key={e.name} className="rounded-xl border border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40 p-3 text-xs">
@@ -208,7 +270,13 @@ export default function DevOps() {
                 </div>
               </li>
             ))}
+            {!envsData?.environments.length && (
+              <li>
+                <EmptyState title="No environments" icon="layers" />
+              </li>
+            )}
           </ul>
+          )}
         </Card>
       </div>
 
@@ -216,15 +284,23 @@ export default function DevOps() {
         <Card title="Automation" icon="zap">
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-700 dark:text-slate-300">Auto-trigger Debugging Agent on failure</span>
-            <Toggle checked={repo?.autoDebug ?? false} onChange={toggleAutoDebug} label="auto-debug" />
+            {repoPending ? (
+              <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+            ) : (
+              <Toggle checked={repo?.autoDebug ?? false} onChange={toggleAutoDebug} label="auto-debug" />
+            )}
           </div>
-          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">Persists per repo · {repo?.fullName ?? "no repo"}</p>
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+            {repoPending ? "Loading repository…" : <>Persists per repo · {repo?.fullName ?? "no repo"}</>}
+          </p>
         </Card>
 
         <Card title="Recent runs" className="col-span-2" icon="clock">
-          {runsLoading && <SkeletonRows rows={4} />}
-          {runsError && <p className="text-xs text-danger">{errorMessage(runsErr)}</p>}
-          <table className={`w-full text-left text-sm ${runsLoading ? "hidden" : ""}`}>
+          {runsPending && <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr" />}
+          {runsError && (
+            <QueryError error={runsErr} onRetry={() => void runsQuery.refetch()} title="Couldn't load recent runs" />
+          )}
+          <table className={`w-full text-left text-sm ${runsPending ? "hidden" : ""}`}>
             <thead>
               <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
                 <th className="py-2">Workflow</th>
@@ -257,7 +333,7 @@ export default function DevOps() {
                   </td>
                 </tr>
               ))}
-              {!runsLoading && !runs.length && (
+              {!runsPending && !runs.length && (
                 <tr>
                   <td colSpan={4} className="py-6">
                     <EmptyState title="No recent runs" hint={repoName ? `${repoName} has no workflow runs.` : undefined} icon="rocket" />
@@ -271,13 +347,21 @@ export default function DevOps() {
 
       <Card
         title="Deployment history"
-        subtitle={repoName ? `${(deployHistory ?? []).length} records · persisted` : "no repository"}
+        subtitle={repoName ? (deployHistory ? `${deployHistory.length} records · persisted` : "…") : "no repository"}
         icon="rocket"
       >
-        {!repoName && (
-          <EmptyState title="No repository" hint="Select a repository to see its promotion/rollback history." icon="git-branch" />
+        {!repoName &&
+          (repoPending ? (
+            <SkeletonTable rows={3} colWidths="2fr 0.8fr 1fr 1fr 1fr 0.9fr" />
+          ) : (
+            <EmptyState title="No repository" hint="Select a repository to see its promotion/rollback history." icon="git-branch" />
+          ))}
+        {repoName && deployQuery.isError && (
+          <QueryError error={deployQuery.error} onRetry={() => void deployQuery.refetch()} title="Couldn't load deployment history" />
         )}
-        {repoName && deployHistory == null && <SkeletonRows rows={3} />}
+        {repoName && deployHistory == null && !deployQuery.isError && (
+          <SkeletonTable rows={3} colWidths="2fr 0.8fr 1fr 1fr 1fr 0.9fr" />
+        )}
         {repoName && deployHistory != null && !deployHistory.length && (
           <EmptyState
             title="No deployments yet"

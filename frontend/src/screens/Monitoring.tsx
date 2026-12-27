@@ -5,7 +5,8 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { Pill } from "../components/Pill";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonAccordionRow, SkeletonKpiTile, SkeletonTable } from "../components/Skeleton";
+import { QueryError } from "../components/ErrorState";
 import {
   useDatasets,
   useEvaluations,
@@ -15,7 +16,6 @@ import {
   useRuntimeProfile,
   useTrajectories,
 } from "../api/queries";
-import { errorMessage } from "../api/client";
 import { formatPercent } from "../lib/format";
 import type { PromptGroup, TrajectoryRow, TrajectoryStep } from "../api/types";
 
@@ -47,12 +47,33 @@ function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: 
   );
 }
 
+function SkeletonStatTile() {
+  return (
+    <div aria-hidden="true" className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-slate-800 dark:bg-slate-900">
+      <Skeleton className="h-3 w-20" />
+      <Skeleton className="mt-2 h-6 w-16" />
+      <Skeleton className="mt-1.5 h-3 w-24" />
+    </div>
+  );
+}
+
+function StatSkeletonGrid({ count = 4 }: { count?: number }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="status" aria-label="Loading">
+      <span className="sr-only">Loading…</span>
+      {Array.from({ length: count }).map((_, i) => (
+        <SkeletonStatTile key={i} />
+      ))}
+    </div>
+  );
+}
+
 /** The live inference-gateway runtime profile (quantization, context, decoding). */
 function RuntimePanel() {
-  const { data, isLoading, isError, error } = useRuntimeProfile();
-  if (isLoading) return <SkeletonRows rows={3} />;
+  const { data, isLoading, isError, error, refetch } = useRuntimeProfile();
+  if (isLoading) return <StatSkeletonGrid count={8} />;
   if (isError || !data) {
-    return <EmptyState title="Runtime profile unavailable" hint={errorMessage(error)} icon="alert-triangle" />;
+    return <QueryError error={error} onRetry={() => void refetch()} title="Runtime profile unavailable" />;
   }
   if (!data.available) {
     return <EmptyState title="Inference gateway unreachable" hint={data.note} icon="alert-triangle" />;
@@ -196,9 +217,31 @@ export default function Monitoring() {
 
   if (summary.isLoading) {
     return (
-      <div className="flex flex-col gap-5">
-        <SkeletonRows rows={2} className="h-20" />
-        <SkeletonRows rows={6} />
+      <div className="flex flex-col gap-6" role="status" aria-label="Loading">
+        <span className="sr-only">Loading monitoring…</span>
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <SkeletonKpiTile key={i} />
+          ))}
+        </div>
+        <Card title="Inference runtime" subtitle="Live gateway profile: quantization, context window, decoding" icon="cpu">
+          <StatSkeletonGrid count={8} />
+        </Card>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card title="Model versions" icon="layers">
+            <SkeletonTable rows={4} colWidths="2fr 0.8fr 0.8fr 0.8fr 0.8fr 0.8fr 0.8fr" />
+          </Card>
+          <Card title="Token optimization" icon="zap">
+            <StatSkeletonGrid />
+          </Card>
+        </div>
+        <Card title="Agent trajectories" icon="bot">
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonAccordionRow key={i} />
+            ))}
+          </div>
+        </Card>
       </div>
     );
   }
@@ -206,7 +249,7 @@ export default function Monitoring() {
   if (summary.isError || !summary.data) {
     return (
       <Card title="Monitoring" icon="monitor">
-        <EmptyState title="LLMOps metrics unavailable" hint={errorMessage(summary.error)} icon="alert-triangle" />
+        <QueryError error={summary.error} onRetry={() => void summary.refetch()} title="LLMOps metrics unavailable" />
       </Card>
     );
   }
@@ -269,7 +312,11 @@ export default function Monitoring() {
         </Card>
 
         <Card title="Token optimization" subtitle="Measured context compression across workflow steps" icon="zap">
-          {!opt || opt.trajectories === 0 ? (
+          {optimization.isPending ? (
+            <StatSkeletonGrid />
+          ) : optimization.isError ? (
+            <QueryError error={optimization.error} onRetry={() => void optimization.refetch()} title="Couldn't load optimization stats" />
+          ) : !opt || opt.trajectories === 0 ? (
             <EmptyState title="No workflow runs yet" hint="Context-compression savings are measured per agent run." icon="zap" />
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -283,16 +330,54 @@ export default function Monitoring() {
       </div>
 
       <Card title="Agent trajectories" subtitle="Ordered node/tool steps, tokens and context savings per run" icon="bot">
-        <TrajectoryExplorer rows={trajectories.data?.trajectories ?? []} />
+        {trajectories.isPending ? (
+          <div className="flex flex-col gap-2" role="status" aria-label="Loading">
+            <span className="sr-only">Loading trajectories…</span>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonAccordionRow key={i} />
+            ))}
+          </div>
+        ) : trajectories.isError ? (
+          <QueryError error={trajectories.error} onRetry={() => void trajectories.refetch()} title="Couldn't load trajectories" />
+        ) : (
+          <TrajectoryExplorer rows={trajectories.data?.trajectories ?? []} />
+        )}
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Prompt registry" subtitle="Immutable, content-hashed prompt versions" icon="file-code">
-          <PromptRegistry prompts={prompts.data?.prompts ?? []} />
+          {prompts.isPending ? (
+            <div className="flex flex-col gap-2" role="status" aria-label="Loading">
+              <span className="sr-only">Loading prompts…</span>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <SkeletonAccordionRow key={i} />
+              ))}
+            </div>
+          ) : prompts.isError ? (
+            <QueryError error={prompts.error} onRetry={() => void prompts.refetch()} title="Couldn't load prompts" />
+          ) : (
+            <PromptRegistry prompts={prompts.data?.prompts ?? []} />
+          )}
         </Card>
 
         <Card title="Dataset registry" subtitle="Versioned evaluation corpora" icon="layers">
-          {(datasets.data?.datasets ?? []).length === 0 ? (
+          {datasets.isPending ? (
+            <div className="flex flex-col gap-2.5" role="status" aria-label="Loading">
+              <span className="sr-only">Loading datasets…</span>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="rounded-lg border border-slate-100 px-3 py-2.5 dark:border-slate-800">
+                  <div aria-hidden="true" className="flex items-center gap-2">
+                    <Skeleton className="h-3.5 w-32" />
+                    <Skeleton className="h-5 w-14 rounded-full" />
+                    <Skeleton className="ml-auto h-3.5 w-16" />
+                  </div>
+                  <Skeleton className="mt-2 h-3.5 w-2/3" />
+                </div>
+              ))}
+            </div>
+          ) : datasets.isError ? (
+            <QueryError error={datasets.error} onRetry={() => void datasets.refetch()} title="Couldn't load datasets" />
+          ) : (datasets.data?.datasets ?? []).length === 0 ? (
             <EmptyState title="No datasets registered" hint="Datasets are registered at startup." icon="layers" />
           ) : (
             <div className="flex flex-col gap-2.5">
@@ -326,7 +411,11 @@ export default function Monitoring() {
       </div>
 
       <Card title="Evaluation registry" subtitle="Runs indexed by dataset with per-model pass@1" icon="chart">
-        {(evaluations.data?.datasets ?? []).length === 0 ? (
+        {evaluations.isPending ? (
+          <SkeletonTable rows={4} colWidths="2fr 1.6fr 0.8fr 1.4fr" />
+        ) : evaluations.isError ? (
+          <QueryError error={evaluations.error} onRetry={() => void evaluations.refetch()} title="Couldn't load evaluations" />
+        ) : (evaluations.data?.datasets ?? []).length === 0 ? (
           <EmptyState title="No evaluation runs" hint="Run an evaluation to populate the registry." icon="chart" />
         ) : (
           <div className="flex flex-col gap-4">

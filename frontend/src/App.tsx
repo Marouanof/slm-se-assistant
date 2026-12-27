@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { Shell } from "./components/Shell";
+import { ShellSkeleton } from "./components/Skeleton";
 import { useMe } from "./api/queries";
 import { clearSession, getToken, getUser, setSession, useToken } from "./lib/auth";
 import Dashboard from "./screens/Dashboard";
@@ -33,6 +34,9 @@ function RequireAuth() {
   }, [token, me.isError]);
 
   if (!token) return <Navigate to="/login" replace />;
+  // Session still validating: show the shell skeleton instead of flashing
+  // authenticated content that an invalid token would immediately revoke.
+  if (me.isPending && !me.data) return <ShellSkeleton />;
   return <Outlet />;
 }
 

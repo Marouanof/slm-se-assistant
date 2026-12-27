@@ -6,12 +6,12 @@ import Editor, { DiffEditor } from "@monaco-editor/react";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
-import { ErrorState } from "../components/ErrorState";
+import { ErrorState, QueryError } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
 import { Select } from "../components/Select";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonCodeLines, SkeletonField, SkeletonTable, SkeletonTreeRows, SkeletonValue } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { ApiError, apiGet, apiPost, apiPut, devFail, errorMessage, sseUrl } from "../api/client";
 import {
@@ -24,7 +24,7 @@ import {
   useReviewRuns,
 } from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
-import { useActiveRepo } from "../lib/useActiveRepo";
+import { useActiveRepo, useActiveRepoPending } from "../lib/useActiveRepo";
 import { useTheme } from "../lib/theme";
 import { useSSE } from "../lib/sse";
 import { parseUnifiedDiff } from "../lib/diff";
@@ -142,6 +142,7 @@ export default function CodeAnalysis() {
   const qc = useQueryClient();
   const { selectedFile, setSelectedFile } = useAppStore();
   const repo = useActiveRepo();
+  const repoPending = useActiveRepoPending();
   const { resolved: theme } = useTheme();
   const repoId = repo?.id;
   const repoFullName = repo?.fullName ?? "";
@@ -157,7 +158,9 @@ export default function CodeAnalysis() {
   // a devslm/edit/<file> branch) never saw the saved content.
   const [selectedBranch, setSelectedBranch] = useState("");
   const effectiveBranch = selectedBranch || repo?.defaultBranch || "";
-  const { data: branches } = useRepoBranches(repoId);
+  const branchesQuery = useRepoBranches(repoId);
+  const branches = branchesQuery.data;
+  const branchesPending = repoId != null && branchesQuery.isPending;
   const branchOptions =
     branches && branches.length
       ? branches
@@ -165,9 +168,17 @@ export default function CodeAnalysis() {
         ? [{ name: repo.defaultBranch, sha: "", protected: false, default: true }]
         : [];
 
-  const { data: tree, error: treeError } = useRepoTree(repoId, effectiveBranch || undefined);
-  const { data: pulls, error: pullsError } = usePulls(repoId, 20);
-  const { data: diff } = usePullDiff(repoId, selectedPr);
+  const treeQuery = useRepoTree(repoId, effectiveBranch || undefined);
+  const tree = treeQuery.data;
+  const treeError = treeQuery.error;
+  const treePending = repoPending || (repoId != null && treeQuery.isPending);
+  const pullsQuery = usePulls(repoId, 20);
+  const pulls = pullsQuery.data;
+  const pullsError = pullsQuery.error;
+  const pullsPending = repoId != null && pullsQuery.isPending;
+  const diffQuery = usePullDiff(repoId, selectedPr);
+  const diff = diffQuery.data;
+  const diffPending = selectedPr != null && diffQuery.isPending;
 
   const diffFiles = useMemo(() => (diff ? parseUnifiedDiff(diff.diff) : []), [diff]);
   const pythonFiles = useMemo(() => (tree ? collectPythonFiles(tree) : []), [tree]);
@@ -262,7 +273,8 @@ export default function CodeAnalysis() {
   const persisted = useQualitySummary(repoFullName, targetPath, effectiveBranch || undefined);
   const quality = analysisQuery.data?.summary ?? persisted.data;
   const adapters = analysisQuery.data?.adapters ?? [];
-  const { data: reviewRuns } = useReviewRuns(repoFullName);
+  const reviewRunsQuery = useReviewRuns(repoFullName);
+  const reviewRuns = reviewRunsQuery.data;
 
   // AI review stream.
   const [activeReview, setActiveReview] = useState<ReviewTarget | null>(null);
@@ -442,7 +454,7 @@ export default function CodeAnalysis() {
     <div className="grid grid-cols-4 gap-4">
       <Card
         title="Files"
-        subtitle={repo?.fullName ?? "—"}
+        subtitle={repo?.fullName ?? (repoPending ? "loading…" : "—")}
         className="col-span-1 overflow-hidden"
         icon="layers"
         actions={<span className="text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">↑↓ · ⏎</span>}
@@ -452,8 +464,13 @@ export default function CodeAnalysis() {
           tabIndex={0}
           onKeyDown={onTreeKeyDown}
         >
-          {tree == null && !treeError && <SkeletonRows rows={8} className="h-6" />}
-          {treeError && <p className="px-1 py-2 text-xs text-danger">{errorMessage(treeError)}</p>}
+          {tree == null && !treeError && treePending && <SkeletonTreeRows rows={10} />}
+          {treeError && (
+            <QueryError error={treeError} onRetry={() => void treeQuery.refetch()} title="Couldn't load the file tree" />
+          )}
+          {!repoPending && repoId == null && tree == null && !treeError && (
+            <EmptyState title="No repository" hint="Connect GitHub from the Dashboard." icon="git-branch" />
+          )}
           {tree && (
             <TreeBranch
               node={tree}
@@ -472,11 +489,14 @@ export default function CodeAnalysis() {
 
       <div className="col-span-2 flex flex-col gap-4">
         <Card
-          title={diffEntry ? "Diff" : "Code"}
+          title={diffEntry || diffPending ? "Diff" : "Code"}
           subtitle={selectedFile ?? "select a file"}
           icon="code"
           actions={
             <div className="flex items-center gap-2">
+              {branchesPending ? (
+                <SkeletonField className="h-[26px] w-44" />
+              ) : (
               <Select
                 className="w-44"
                 value={effectiveBranch}
@@ -504,6 +524,10 @@ export default function CodeAnalysis() {
                   </option>
                 ))}
               </Select>
+              )}
+              {pullsPending ? (
+                <SkeletonField className="h-[26px] w-40" />
+              ) : (
               <Select
                 className="w-40"
                 value={selectedPr ?? ""}
@@ -518,6 +542,7 @@ export default function CodeAnalysis() {
                   </option>
                 ))}
               </Select>
+              )}
               <Button
                 size="xs"
                 variant={editMode ? "primary" : "secondary"}
@@ -532,11 +557,30 @@ export default function CodeAnalysis() {
             </div>
           }
         >
-          {pullsError && <p className="mb-2 text-xs text-danger">{errorMessage(pullsError)}</p>}
+          {pullsError && (
+            <div className="mb-2">
+              <QueryError error={pullsError} onRetry={() => void pullsQuery.refetch()} title="Couldn't load pull requests" />
+            </div>
+          )}
+          {diffQuery.isError && (
+            <div className="mb-2">
+              <QueryError error={diffQuery.error} onRetry={() => void diffQuery.refetch()} title="Couldn't load the pull request diff" />
+            </div>
+          )}
+          {fileContent.isError && !diffEntry && (
+            <div className="mb-2">
+              <QueryError error={fileContent.error} onRetry={() => void fileContent.refetch()} title="Couldn't load this file" />
+            </div>
+          )}
           <div className="h-[420px] overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
-            {diffEntry ? (
+            {diffPending ? (
+              <SkeletonCodeLines lines={18} className="h-full" />
+            ) : selectedFile && !diffEntry && fileContent.isPending ? (
+              <SkeletonCodeLines lines={18} className="h-full" />
+            ) : diffEntry ? (
               <DiffEditor
                 height="100%"
+                loading={<SkeletonCodeLines lines={18} className="h-full" />}
                 theme={theme === "dark" ? "vs-dark" : "vs"}
                 original={diffEntry.original}
                 modified={diffEntry.modified}
@@ -552,6 +596,7 @@ export default function CodeAnalysis() {
             ) : (
               <Editor
                 height="100%"
+                loading={<SkeletonCodeLines lines={18} className="h-full" />}
                 language={languageOf(selectedFile)}
                 theme={theme === "dark" ? "vs-dark" : "vs"}
                 value={editMode && draft != null ? draft : (fileContent.data?.content ?? "// select a file from the tree")}
@@ -608,7 +653,9 @@ export default function CodeAnalysis() {
           <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
             {analysisQuery.isFetching
               ? "Analyzing…"
-              : analysisQuery.isError
+              : !quality && !!targetPath && persisted.isPending
+                ? "Loading quality data…"
+                : analysisQuery.isError
                 ? "Analysis failed"
                 : analysisToken > 0
                   ? `Analyzed · ${targetPath ?? ""}${effectiveBranch ? ` @ ${effectiveBranch}` : ""}`
@@ -631,9 +678,13 @@ export default function CodeAnalysis() {
               className="rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-500/40"
             >
               <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">{t.label}</div>
-              <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-900 dark:text-slate-100"}`}>
-                {t.value}
-              </div>
+              {!quality && !!targetPath && persisted.isPending ? (
+                <SkeletonValue className="mt-2 h-6 w-14" />
+              ) : (
+                <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-900 dark:text-slate-100"}`}>
+                  {t.value}
+                </div>
+              )}
             </button>
           ))}
         </div>
@@ -652,7 +703,20 @@ export default function CodeAnalysis() {
             </Button>
           }
         >
-          {analysisQuery.isFetching && <SkeletonRows rows={3} />}
+          {analysisQuery.isFetching && !adapters.length && (
+            <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800" role="status" aria-label="Loading">
+              <span className="sr-only">Running analysis…</span>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} aria-hidden="true" className="flex items-center justify-between py-2">
+                  <span className="flex items-center gap-2">
+                    <Skeleton className="h-4 w-4 rounded" />
+                    <Skeleton className="h-3.5 w-28" />
+                  </span>
+                  <Skeleton className="h-3.5 w-16" />
+                </div>
+              ))}
+            </div>
+          )}
           {analysisToken === 0 && !analysisQuery.isFetching && (
             <EmptyState title="Not analyzed yet" hint="Run a scan of the selected real repository file." icon="shield" />
           )}
@@ -745,7 +809,21 @@ export default function CodeAnalysis() {
           {!findingList.length && !reviewError && (
             <li>
               {reviewRunning ? (
-                <SkeletonRows rows={4} />
+                <div className="flex flex-col gap-3" role="status" aria-label="Loading">
+                  <span className="sr-only">Review running…</span>
+                  {Array.from({ length: 2 }).map((_, i) => (
+                    <div key={i} aria-hidden="true" className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+                      <div className="flex items-center justify-between">
+                        <Skeleton className="h-3.5 w-10" />
+                        <Skeleton className="h-5 w-16 rounded-full" />
+                      </div>
+                      <Skeleton className="mt-2.5 h-3.5 w-full" />
+                      <Skeleton className="mt-1.5 h-3.5 w-3/4" />
+                      <Skeleton className="mt-2 h-3 w-1/2" />
+                      <Skeleton className="mt-2.5 h-6 w-40 rounded-md" />
+                    </div>
+                  ))}
+                </div>
               ) : (
                 <EmptyState
                   title={reviewDone ? "No findings" : "Not reviewed yet"}
@@ -766,14 +844,24 @@ export default function CodeAnalysis() {
 
       <Card
         title="Review history"
-        subtitle={repoFullName ? `${(reviewRuns ?? []).length} runs · persisted` : "no repository"}
+        subtitle={
+          repoFullName ? (reviewRuns ? `${reviewRuns.length} runs · persisted` : "…") : repoPending ? "loading…" : "no repository"
+        }
         className="col-span-4"
         icon="clock"
       >
-        {!repoFullName && (
-          <EmptyState title="No repository" hint="Select a repository to see its AI-review history." icon="git-branch" />
+        {!repoFullName &&
+          (repoPending ? (
+            <SkeletonTable rows={3} colWidths="1.6fr 1.4fr 1.4fr 0.7fr 0.7fr 0.8fr 0.9fr" />
+          ) : (
+            <EmptyState title="No repository" hint="Select a repository to see its AI-review history." icon="git-branch" />
+          ))}
+        {repoFullName && reviewRunsQuery.isError && (
+          <QueryError error={reviewRunsQuery.error} onRetry={() => void reviewRunsQuery.refetch()} title="Couldn't load review history" />
         )}
-        {repoFullName && reviewRuns == null && <SkeletonRows rows={3} />}
+        {repoFullName && reviewRuns == null && !reviewRunsQuery.isError && (
+          <SkeletonTable rows={3} colWidths="1.6fr 1.4fr 1.4fr 0.7fr 0.7fr 0.8fr 0.9fr" />
+        )}
         {repoFullName && reviewRuns != null && !reviewRuns.length && (
           <EmptyState
             title="No reviews yet"

@@ -9,7 +9,8 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { Icon } from "../components/Icon";
 import { Pill } from "../components/Pill";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton } from "../components/Skeleton";
+import { QueryError } from "../components/ErrorState";
 import { useToast } from "../components/Toast";
 import { clearSession, useAuthUser, useToken } from "../lib/auth";
 import { relativeTime } from "../lib/format";
@@ -74,7 +75,9 @@ function AccountCard() {
     }
   };
 
+  const [signingOut, setSigningOut] = useState(false);
   const signOut = async () => {
+    setSigningOut(true);
     try {
       await apiPost("/api/auth/logout", {});
     } catch {
@@ -108,7 +111,7 @@ function AccountCard() {
           </Field>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <Button type="button" variant="secondary" size="sm" icon="logout" onClick={signOut}>
+          <Button type="button" variant="secondary" size="sm" icon="logout" loading={signingOut} disabled={signingOut} onClick={signOut}>
             Sign out
           </Button>
           <Button type="submit" variant="primary" size="sm" loading={busy} disabled={busy || !current || !next || !confirm}>
@@ -211,7 +214,9 @@ function GithubConnectForm({ status }: { status: GithubStatus }) {
 function GithubCard() {
   const toast = useToast();
   const qc = useQueryClient();
-  const { data: status, isLoading } = useGithubStatus();
+  const statusQuery = useGithubStatus();
+  const status = statusQuery.data;
+  const isLoading = statusQuery.isPending;
   const connectRepo = useConnectRepo();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -243,8 +248,31 @@ function GithubCard() {
 
   return (
     <Card title="GitHub" subtitle="Repository access for code review, tests, CI and security scans" icon="git-branch">
-      {isLoading || !status ? (
-        <SkeletonRows rows={3} />
+      {statusQuery.isError ? (
+        <QueryError error={statusQuery.error} onRetry={() => void statusQuery.refetch()} title="Couldn't load GitHub status" />
+      ) : isLoading || !status ? (
+        <div role="status" aria-label="Loading">
+          <span className="sr-only">Loading GitHub status…</span>
+          <div aria-hidden="true" className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-5 w-24 rounded-full" />
+              <Skeleton className="h-4 w-28" />
+            </div>
+            <div className="flex flex-col gap-2.5">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex items-center justify-between">
+                  <Skeleton className="h-3.5 w-32" />
+                  <Skeleton className="h-3.5 w-40" />
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-1.5">
+              <Skeleton className="h-5 w-20 rounded-full" />
+              <Skeleton className="h-5 w-24 rounded-full" />
+            </div>
+            <Skeleton className="h-8 w-36 rounded-md" />
+          </div>
+        </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">

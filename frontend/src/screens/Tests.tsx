@@ -8,11 +8,12 @@ import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { Select } from "../components/Select";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonField, SkeletonKpiTile, SkeletonListRow } from "../components/Skeleton";
+import { QueryError } from "../components/ErrorState";
 import { useToast } from "../components/Toast";
 import { ApiError, apiPost, errorMessage, streamPost } from "../api/client";
 import { useCoverage, useRepoTree, useTests } from "../api/queries";
-import { useActiveRepo } from "../lib/useActiveRepo";
+import { useActiveRepo, useActiveRepoPending } from "../lib/useActiveRepo";
 import { collectPythonFiles } from "../lib/tree";
 import type { TestRunResult } from "../api/types";
 
@@ -34,8 +35,12 @@ export default function Tests() {
   const abortRef = useRef<AbortController | null>(null);
 
   const repo = useActiveRepo();
+  const repoPending = useActiveRepoPending();
   const repoName = repo?.fullName ?? "";
-  const { data: tree, error: treeError } = useRepoTree(repo?.id, repo?.defaultBranch);
+  const treeQuery = useRepoTree(repo?.id, repo?.defaultBranch);
+  const tree = treeQuery.data;
+  const treeError = treeQuery.error;
+  const treePending = repoPending || treeQuery.isPending;
   const pythonFiles = tree ? collectPythonFiles(tree) : [];
   const [path, setPath] = useState("");
 
@@ -55,7 +60,9 @@ export default function Tests() {
   }, [repo?.id, path, tab]);
 
   const { data, isError: testsError, error: testsErr, isFetching } = useTests(repoName, path, tab);
-  const { data: coverage } = useCoverage(repoName, path);
+  const coverageQuery = useCoverage(repoName, path);
+  const coverage = coverageQuery.data;
+  const coveragePending = !!path && coverageQuery.isPending && !gate;
 
   const coverageValue = gate?.coverage ?? coverage?.coverage ?? null;
   const coveragePct = coverageValue != null ? coverageValue * 100 : null;
@@ -155,6 +162,9 @@ export default function Tests() {
         subtitle={`${path || "no file selected"} · target ${Math.round((coverage?.target ?? 0.8) * 100)}%`}
         icon="gauge"
       >
+        {coveragePending ? (
+          <Skeleton className="h-3 w-full rounded-full" />
+        ) : (
         <div className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800">
           <div
             className="h-3 rounded-full bg-brand-600 dark:bg-brand-400 transition-all"
@@ -162,8 +172,11 @@ export default function Tests() {
           />
           <div className="absolute top-[-4px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
         </div>
+        )}
         <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-          {coveragePct != null ? (
+          {coveragePending ? (
+            <Skeleton className="h-3.5 w-56" />
+          ) : coveragePct != null ? (
             <>
               <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">{Math.round(coveragePct)}%</span> lines
               covered · measured by the sandbox
@@ -175,7 +188,11 @@ export default function Tests() {
       </Card>
 
       <div className="grid grid-cols-3 gap-4">
-        <KpiTile label="Coverage" value={coveragePct != null ? `${Math.round(coveragePct)}%` : "—"} icon="gauge" />
+        {coveragePending ? (
+          <SkeletonKpiTile />
+        ) : (
+          <KpiTile label="Coverage" value={coveragePct != null ? `${Math.round(coveragePct)}%` : "—"} icon="gauge" />
+        )}
         <KpiTile label="Assertions" value={gate?.assertions ?? "—"} icon="check" accent="success" />
         <KpiTile
           label="Runtime"
@@ -192,6 +209,9 @@ export default function Tests() {
         icon="flask"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {treePending ? (
+              <SkeletonField className="h-9 w-64" />
+            ) : (
             <Select className="w-64" value={path} onChange={(e) => setPath(e.target.value)} disabled={!pythonFiles.length}>
               {!pythonFiles.length && <option value="">No Python files</option>}
               {pythonFiles.map((f) => (
@@ -200,6 +220,7 @@ export default function Tests() {
                 </option>
               ))}
             </Select>
+            )}
             <Button size="sm" variant="secondary" uppercase icon="sparkles" onClick={() => generate(0.2)} disabled={generating || running || !path}>
               {generating ? "GENERATING…" : "GENERATE"}
             </Button>
@@ -215,7 +236,11 @@ export default function Tests() {
           </div>
         }
       >
-        {treeError && <p className="mb-3 text-xs text-danger">{errorMessage(treeError)}</p>}
+        {treeError && (
+          <div className="mb-3">
+            <QueryError error={treeError} onRetry={() => void treeQuery.refetch()} title="Couldn't load the file tree" />
+          </div>
+        )}
         {runError && (
           <div className="mb-3">
             <ErrorState error={runError} onRetry={onRun} log={logs.join("\n")} />
@@ -249,8 +274,25 @@ export default function Tests() {
           ))}
         </div>
 
-        {!path && <EmptyState title="Select a file" hint="Pick a Python file from this repository." icon="flask" />}
-        {path && (isFetching && !data ? <SkeletonRows rows={3} /> : (
+        {!path &&
+          (treePending ? (
+            <div className="flex flex-col gap-2" role="status" aria-label="Loading">
+              <span className="sr-only">Loading files…</span>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <SkeletonListRow key={i} pill={false} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState title="Select a file" hint="Pick a Python file from this repository." icon="flask" />
+          ))}
+        {path && (isFetching && !data ? (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800" role="status" aria-label="Loading">
+            <span className="sr-only">Loading tests…</span>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <SkeletonListRow key={i} pill={false} icon={false} />
+            ))}
+          </div>
+        ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {(data?.tests ?? []).map((t) => (
               <li key={t.id} className="py-2">

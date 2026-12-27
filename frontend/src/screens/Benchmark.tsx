@@ -6,9 +6,9 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonChart, SkeletonKpiTile, SkeletonTable } from "../components/Skeleton";
+import { QueryError } from "../components/ErrorState";
 import { useBenchmark } from "../api/queries";
-import { errorMessage } from "../api/client";
 import { formatPercent } from "../lib/format";
 import type {
   BenchmarkEfficiency,
@@ -514,15 +514,37 @@ const TABS: { id: TabId; label: string; title: string; subtitle: string; icon: I
 ];
 
 export default function Benchmark() {
-  const { data, isLoading, isError, error } = useBenchmark();
+  const { data, isLoading, isError, error, refetch } = useBenchmark();
   const [taskId, setTaskId] = useState("code_generation");
   const [tab, setTab] = useState<TabId>("performance");
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-5">
-        <SkeletonRows rows={3} />
-        <SkeletonRows rows={6} />
+      <div className="flex flex-col gap-6" role="status" aria-label="Loading">
+        <span className="sr-only">Loading benchmark…</span>
+        <div className="grid grid-cols-2 gap-4">
+          <SkeletonKpiTile />
+          <SkeletonKpiTile />
+        </div>
+        <Card title="Model benchmarking" subtitle="Primary metric per task across every compared SLM" icon="chart">
+          <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr 1fr" />
+          <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-6 w-24 rounded-lg" />
+              ))}
+            </div>
+            <SkeletonChart className="h-52" />
+          </div>
+        </Card>
+        <div className="flex flex-wrap gap-1.5">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-8 w-28 rounded-lg" />
+          ))}
+        </div>
+        <Card title="Performance" icon="chart">
+          <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr" />
+        </Card>
       </div>
     );
   }
@@ -530,7 +552,7 @@ export default function Benchmark() {
   if (isError || !data) {
     return (
       <Card title="Benchmark" icon="chart">
-        <EmptyState title="Benchmark results unavailable" hint={errorMessage(error)} icon="alert-triangle" />
+        <QueryError error={error} onRetry={() => void refetch()} title="Benchmark results unavailable" />
       </Card>
     );
   }

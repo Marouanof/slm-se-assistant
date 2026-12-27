@@ -4,9 +4,9 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
-import { ErrorState } from "../components/ErrorState";
+import { ErrorState, QueryError } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
-import { SkeletonRows } from "../components/Skeleton";
+import { Skeleton, SkeletonChatBubble, SkeletonChip, SkeletonText } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useAgentHistory, useAgents, useRepos } from "../api/queries";
 import { ApiError, apiDelete, apiPost, devFail, streamPost } from "../api/client";
@@ -63,7 +63,8 @@ function TypingDots() {
 }
 
 export default function Agents() {
-  const { data: agents } = useAgents();
+  const agentsQuery = useAgents();
+  const agents = agentsQuery.data;
   const { selectedAgent, setSelectedAgent } = useAppStore();
   const repo = useActiveRepo();
   const repoName = repo?.fullName ?? "";
@@ -93,6 +94,9 @@ export default function Agents() {
   // Persisted server-side history for this thread. Seeded into local state
   // exactly once per thread (never overwriting live messages).
   const historyQuery = useAgentHistory(active, threadKey);
+  // True while history is loading or thread identity hasn't settled yet
+  // (repo/agent lists pending) — suppresses the false "No messages yet" flash.
+  const showHistorySkeleton = !messages.length && (!threadKey || historyQuery.isPending);
   const seededThreads = useRef<Set<string>>(new Set());
   useEffect(() => {
     const data = historyQuery.data;
@@ -294,7 +298,22 @@ export default function Agents() {
           icon="bot"
           actions={<span className="text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">↑↓ · ⏎</span>}
         >
-          {agents == null && <SkeletonRows rows={4} />}
+          {agentsQuery.isError ? (
+            <QueryError error={agentsQuery.error} onRetry={() => void agentsQuery.refetch()} title="Couldn't load agents" />
+          ) : (
+            agents == null && (
+              <div className="flex flex-col gap-1" role="status" aria-label="Loading">
+                <span className="sr-only">Loading…</span>
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-2.5 px-3 py-2">
+                    <Skeleton className="h-5 w-5 shrink-0 rounded" />
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="ml-auto h-3 w-12" />
+                  </div>
+                ))}
+              </div>
+            )
+          )}
           <div
             className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-500/40"
             tabIndex={0}
@@ -332,6 +351,8 @@ export default function Agents() {
         </Card>
         <Card title="MCP tools" subtitle={agent?.name} icon="layers">
           <div className="flex flex-wrap gap-1.5">
+            {agents == null &&
+              Array.from({ length: 4 }).map((_, i) => <SkeletonChip key={i} className="h-6 w-24" />)}
             {agent?.tools.map((t) => (
               <span
                 key={t}
@@ -343,6 +364,9 @@ export default function Agents() {
           </div>
         </Card>
         <Card title="Repository context" icon="git-branch">
+          {!repoSettled ? (
+            <SkeletonText lines={2} />
+          ) : (
           <p className="text-xs text-slate-600 dark:text-slate-300">
             {repoName ? (
               <>
@@ -353,6 +377,7 @@ export default function Agents() {
               "No repository connected yet — connect GitHub from the Dashboard to ground chat in real files."
             )}
           </p>
+          )}
         </Card>
       </div>
 
@@ -370,15 +395,25 @@ export default function Agents() {
         icon="terminal"
       >
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-          {messages.length === 0 && (
-            <div className="flex flex-1 items-center justify-center">
-              <EmptyState
-                title="No messages yet"
-                hint={repoName ? `Ask the agent about ${repoName}.` : "Connect a repository to review real code."}
-                icon="bot"
-              />
-            </div>
-          )}
+          {messages.length === 0 &&
+            (historyQuery.isError && threadKey ? (
+              <QueryError error={historyQuery.error} onRetry={() => void historyQuery.refetch()} title="Couldn't load chat history" />
+            ) : showHistorySkeleton ? (
+              <div className="flex flex-col gap-3" role="status" aria-label="Loading">
+                <span className="sr-only">Loading conversation…</span>
+                <SkeletonChatBubble side="right" />
+                <SkeletonChatBubble side="left" />
+                <SkeletonChatBubble side="left" />
+              </div>
+            ) : (
+              <div className="flex flex-1 items-center justify-center">
+                <EmptyState
+                  title="No messages yet"
+                  hint={repoName ? `Ask the agent about ${repoName}.` : "Connect a repository to review real code."}
+                  icon="bot"
+                />
+              </div>
+            ))}
           {messages.map((m, i) =>
             m.role === "user" ? (
               <div
