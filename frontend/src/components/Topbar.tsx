@@ -2,7 +2,6 @@ import { Link, useLocation } from "react-router-dom";
 import { useRepos } from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
 import { useActiveRepo } from "../lib/useActiveRepo";
-import { useTheme } from "../lib/theme";
 import { Icon } from "./Icon";
 import { Select } from "./Select";
 import { Skeleton } from "./Skeleton";
@@ -25,20 +24,19 @@ export function Topbar() {
   const reposQuery = useRepos();
   const repos = reposQuery.data;
   const repo = useActiveRepo();
-  const { resolved, toggle } = useTheme();
 
   return (
-    <header className="flex h-[60px] shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-slate-100/80 px-7 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/80">
-      <h1 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">{TITLES[pathname] ?? "DevSLM"}</h1>
+    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-black/85 px-6 backdrop-blur-md">
+      <h1 className="text-base font-semibold tracking-[-0.014em] text-fg">{TITLES[pathname] ?? "DevSLM"}</h1>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <label className="flex items-center gap-2">
-          <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400">
             <Icon name="git-branch" size={12} />
             repo
           </span>
           {reposQuery.isPending ? (
-            <Skeleton className="h-9 w-52 rounded-md" />
+            <Skeleton className="h-9 w-52 rounded-[10px]" />
           ) : (
           <Select
             value={repo?.fullName ?? ""}
@@ -58,21 +56,11 @@ export function Topbar() {
           )}
         </label>
 
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          title="Toggle theme"
-          className="flex h-[34px] w-[34px] items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-100"
-        >
-          <Icon name={resolved === "dark" ? "sun" : "moon"} size={16} />
-        </button>
-
         <Link
           to="/settings"
           aria-label="Settings"
           title="Settings"
-          className="flex h-[34px] w-[34px] items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-100"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-line bg-surface text-slate-400 shadow-card transition-colors hover:bg-hover hover:text-fg active:bg-press"
         >
           <Icon name="settings" size={16} />
         </Link>

@@ -62,19 +62,19 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`flex shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 ease-out dark:border-slate-800 dark:bg-slate-900 ${
-        collapsed ? "w-16" : "w-[244px]"
+      className={`flex shrink-0 flex-col border-r border-line bg-side transition-[width] duration-200 ease-out ${
+        collapsed ? "w-16" : "w-[232px]"
       }`}
     >
       <div
-        className={`flex h-[60px] items-center border-b border-slate-200 dark:border-slate-800 ${
+        className={`flex h-14 items-center border-b border-line ${
           collapsed ? "justify-center px-0" : "gap-2.5 px-4"
         }`}
       >
         <LogoMark size={30} />
         {!collapsed && (
-          <div className="min-w-0 text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-            Dev<span className="text-slate-400 dark:text-slate-500">SLM</span>
+          <div className="min-w-0 text-base font-bold tracking-[-0.014em] text-fg">
+            Dev<span className="text-slate-500">SLM</span>
           </div>
         )}
       </div>
@@ -86,9 +86,9 @@ export function Sidebar() {
         {GROUPS.map((group, gi) => (
           <div key={group.title} className="flex flex-col gap-0.5">
             {collapsed ? (
-              gi > 0 && <div className="mx-1.5 mb-2 border-t border-slate-200 dark:border-slate-800" aria-hidden="true" />
+              gi > 0 && <div className="mx-1.5 mb-2 border-t border-line" aria-hidden="true" />
             ) : (
-              <div className="px-2.5 pb-1.5 text-xs font-medium text-slate-400 dark:text-slate-500">
+              <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500">
                 {group.title}
               </div>
             )}
@@ -99,12 +99,12 @@ export function Sidebar() {
                 title={collapsed ? item.label : undefined}
                 aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
-                  `group relative flex items-center rounded-lg text-[13.5px] ${
-                    collapsed ? "h-10 justify-center px-0" : "h-[34px] gap-3 px-2.5"
+                  `group relative flex items-center rounded-[10px] text-[13px] ${
+                    collapsed ? "h-10 justify-center px-0" : "h-9 gap-2.5 px-2.5"
                   } ${
                     isActive
-                      ? "bg-slate-100 font-medium text-slate-900 dark:bg-slate-800 dark:text-slate-100"
-                      : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      ? "border border-line bg-hover font-semibold text-fg shadow-card"
+                      : "border border-transparent text-slate-400 hover:bg-hover hover:text-fg"
                   }`
                 }
               >
@@ -112,7 +112,7 @@ export function Sidebar() {
                   <>
                     {isActive && (
                       <span
-                        className="absolute -left-2.5 top-2 bottom-2 w-[3px] rounded-r-[3px] bg-brand-600 dark:bg-brand-400"
+                        className="absolute right-2.5 h-1.5 w-1.5 rounded-full bg-alav"
                         aria-hidden="true"
                       />
                     )}
@@ -121,8 +121,8 @@ export function Sidebar() {
                       size={18}
                       className={
                         isActive
-                          ? "text-brand-600 dark:text-brand-400"
-                          : "text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300"
+                          ? "text-alav"
+                          : "text-slate-500 group-hover:text-slate-300"
                       }
                     />
                     {collapsed ? (
@@ -138,15 +138,15 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="border-t border-slate-200 p-2.5 dark:border-slate-800">
+      <div className="border-t border-line">
         <button
           type="button"
           onClick={toggle}
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className={`flex h-[34px] items-center rounded-lg text-[13px] font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${
-            collapsed ? "w-full justify-center px-0" : "w-full gap-2.5 px-2.5"
+          className={`flex h-12 w-full items-center text-[13px] font-medium text-slate-400 transition-colors hover:bg-hover hover:text-fg ${
+            collapsed ? "justify-center px-0" : "gap-2.5 px-[22px]"
           }`}
         >
           <Icon name={collapsed ? "panel-left-open" : "panel-left-close"} size={17} />

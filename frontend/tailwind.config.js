@@ -1,12 +1,11 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       fontFamily: {
         sans: [
-          "Geist",
+          "Inter",
           "ui-sans-serif",
           "system-ui",
           "-apple-system",
@@ -17,7 +16,7 @@ export default {
           "sans-serif",
         ],
         mono: [
-          "Geist Mono",
+          "JetBrains Mono",
           "ui-monospace",
           "SFMono-Regular",
           "Menlo",
@@ -26,54 +25,73 @@ export default {
         ],
       },
       colors: {
-        // Accent — a mint-teal used sparingly for active nav, charts, focus
-        // and selection. `brand-600` (#0e9f7e) is the light-theme accent and
-        // `brand-400` (#34d3a8) the dark-theme accent. Primary actions and the
-        // logo stay monochrome (`slate`), matching the reference design.
+        // Dark-only design tokens (wireframe palette). Surfaces layer from
+        // pure black up through hairline-raised charcoal; the pastel accents
+        // are used sparingly for charts, KPI rings and status, never as
+        // large fills (except the logomark gradient and primary actions).
+        bg: "#000000",
+        side: "#070708",
+        surface: "#0d0d0f",
+        raised: "#151518",
+        hover: "#1a1a1e",
+        press: "#232328",
+        line: "rgba(255, 255, 255, 0.09)",
+        fg: "#f5f5f4",
+        muted: "#9d9da6",
+        ink: "#1a1a1a",
+        ayellow: "#f1f0a0",
+        amint: "#cfddcc",
+        alav: "#c9d0ec",
+        apink: "#eccce1",
+        // Accent — lavender, the wireframe's primary accent (active states,
+        // focus-adjacent highlights, the trend line). `brand-400` is the
+        // default accent on dark; darker steps are for tinted backgrounds.
         brand: {
-          50: "#e9faf4",
-          100: "#cdf3e6",
-          200: "#a5e9d3",
-          300: "#6fdcc0",
-          400: "#34d3a8",
-          500: "#15b189",
-          600: "#0e9f7e",
-          700: "#0b7f66",
-          800: "#0a6653",
-          900: "#0a5345",
-          950: "#03302a",
+          50: "rgba(201, 208, 236, 0.08)",
+          100: "rgba(201, 208, 236, 0.14)",
+          200: "#d8def3",
+          300: "#c9d0ec",
+          400: "#c9d0ec",
+          500: "#aebadd",
+          600: "#8fa0d8",
+          700: "#7288c8",
+          800: "#5a6cb0",
+          900: "#46548e",
+          950: "#2c3560",
         },
-        // True neutral grays (no blue tint) mapped onto the existing `slate-*`
-        // utilities used across screens: 50 secondary surface, 100 secondary
-        // background, 200 primary border, 400 muted text, 500 secondary text,
-        // 800/900/950 charcoal surfaces in dark mode.
+        // Neutral scale remapped onto the dark surface ladder so the many
+        // `slate-*` utilities read as layered charcoal + wireframe text
+        // tones: 950 page bg, 900 surface, 800 raised/hover, 700 pressed,
+        // 600 faint, 500 muted-dim, 400 muted, 300 secondary text,
+        // 200 prominent secondary text, 100 primary text.
         slate: {
-          50: "#fafafa",
-          100: "#f5f5f5",
-          200: "#eaeaea",
-          300: "#d9d9d9",
-          400: "#999999",
-          500: "#666666",
-          600: "#525252",
-          700: "#404040",
-          800: "#262626",
-          900: "#171717",
-          950: "#0a0a0a",
+          50: "#f5f5f4",
+          100: "#f5f5f4",
+          200: "#dcdce0",
+          300: "#b9b9c1",
+          400: "#9d9da6",
+          500: "#85858f",
+          600: "#6f6f79",
+          700: "#232328",
+          800: "#1a1a1e",
+          900: "#0d0d0f",
+          950: "#000000",
         },
-        // Semantic colors only — small badges/indicators, never surfaces.
-        warn: "#b57a12",
-        danger: "#d6403d",
-        dangerSoft: "#fef2f2",
-        success: "#0e9f7e",
-        ink: "#0a0a0a",
+        // Semantic colors (wireframe): small badges/indicators only.
+        warn: "#ffa23a",
+        danger: "#ff6b6b",
+        dangerSoft: "rgba(255, 107, 107, 0.10)",
+        success: "#3ddc84",
+        info: "#57a8ff",
       },
       boxShadow: {
-        // Borders carry separation; shadows are kept to a barely-there lift
-        // for cards and floating layers (modal/toast).
-        card: "0 1px 2px rgba(16,24,24,0.04)",
-        "card-hover": "0 1px 2px rgba(16,24,24,0.06)",
-        pop: "0 8px 28px -10px rgb(17 17 17 / 0.22), 0 2px 8px -4px rgb(17 17 17 / 0.10)",
-        inset: "inset 0 1px 0 0 rgb(255 255 255 / 0.04)",
+        // Borders carry separation; the "sheen" inset top-light replaces
+        // drop shadows on dark surfaces.
+        card: "inset 0 1px 0 0 rgba(255, 255, 255, 0.05)",
+        "card-hover": "inset 0 1px 0 0 rgba(255, 255, 255, 0.05)",
+        pop: "0 18px 48px -12px rgba(0, 0, 0, 0.72), 0 4px 16px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 0 rgba(255, 255, 255, 0.06)",
+        inset: "inset 0 1px 0 0 rgba(255, 255, 255, 0.05)",
+        glow: "0 0 18px rgba(201, 208, 236, 0.25)",
       },
       keyframes: {
         shimmer: {

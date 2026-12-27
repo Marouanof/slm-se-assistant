@@ -5,8 +5,8 @@ import { Icon } from "./Icon";
 export function CodeBlock({ code, language = "python" }: { code: string; language?: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="my-2 overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-      <div className="flex items-center justify-between border-b border-white/5 bg-white/[0.03] px-3 py-1.5">
+    <div className="my-2 overflow-hidden rounded-[12px] border border-line bg-raised">
+      <div className="flex items-center justify-between border-b border-line bg-white/[0.03] px-3 py-1.5">
         <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-slate-400">
           <Icon name="file-code" size={12} />
           {language}
@@ -31,5 +31,5 @@ export function CodeBlock({ code, language = "python" }: { code: string; languag
 }
 
 export function Prose({ children }: { children: ReactNode }) {
-  return <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800 dark:text-slate-200">{children}</div>;
+  return <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-200">{children}</div>;
 }

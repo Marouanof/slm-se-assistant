@@ -22,18 +22,18 @@ export function Card({
   padded?: boolean;
 }) {
   return (
-    <section className={`rounded-[10px] border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900 ${className}`}>
+    <section className={`rounded-[14px] border border-line bg-surface shadow-card ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {icon && (
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] border border-alav/25 bg-alav/10 text-alav">
                 <Icon name={icon} size={15} />
               </span>
             )}
             <div className="min-w-0">
-              {title && <h2 className="truncate text-sm font-semibold tracking-tight text-slate-900 dark:text-slate-100">{title}</h2>}
-              {subtitle && <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+              {title && <h2 className="truncate text-sm font-semibold tracking-[-0.014em] text-fg">{title}</h2>}
+              {subtitle && <p className="mt-0.5 truncate text-xs text-slate-400">{subtitle}</p>}
             </div>
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

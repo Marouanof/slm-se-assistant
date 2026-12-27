@@ -22,7 +22,7 @@ export function Skeleton({ className = "" }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={`skeleton-shimmer rounded-lg bg-slate-100 dark:bg-slate-800 ${className}`}
+      className={`skeleton-shimmer rounded-lg bg-slate-800 ${className}`}
     />
   );
 }
@@ -60,7 +60,7 @@ export function SkeletonKpiTile({ className = "" }: { className?: string }) {
   return (
     <div
       aria-hidden="true"
-      className={`flex h-full flex-col rounded-[10px] border border-slate-200 bg-white px-5 py-[18px] dark:border-slate-800 dark:bg-slate-900 ${className}`}
+      className={`flex h-full min-h-[140px] flex-col rounded-[14px] border border-line bg-surface px-5 py-5 ${className}`}
     >
       <div className="flex items-start justify-between gap-2">
         <Skeleton className="h-3.5 w-24" />
@@ -107,12 +107,12 @@ export function SkeletonTable({
   return (
     <Status>
       <div aria-hidden="true" className={className}>
-        <div className="grid gap-3 border-b border-slate-200 pb-2 dark:border-slate-800" style={{ gridTemplateColumns: colWidths }}>
+        <div className="grid gap-3 border-b pb-2 border-slate-800" style={{ gridTemplateColumns: colWidths }}>
           {Array.from({ length: cols }).map((_, i) => (
             <Skeleton key={i} className="h-3.5 w-16" />
           ))}
         </div>
-        <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="flex flex-col divide-y divide-slate-800">
           {Array.from({ length: rows }).map((_, r) => (
             <div key={r} className="grid items-center gap-3 py-3" style={{ gridTemplateColumns: colWidths }}>
               {Array.from({ length: cols }).map((_, c) => (
@@ -156,7 +156,7 @@ export function SkeletonToggleRow() {
 /** Chevron + mono id + meta + pill — accordion list rows (trajectories, prompts). */
 export function SkeletonAccordionRow() {
   return (
-    <div aria-hidden="true" className="flex items-center gap-3 rounded-lg border border-slate-200 px-3.5 py-3 dark:border-slate-800">
+    <div aria-hidden="true" className="flex items-center gap-3 rounded-lg border border-line px-3.5 py-3">
       <Skeleton className="h-4 w-4 shrink-0 rounded" />
       <Skeleton className="h-3.5 w-28" />
       <Skeleton className="h-3.5 w-40" />
@@ -172,7 +172,7 @@ export function SkeletonAccordionRow() {
 export function SkeletonChatBubble({ side = "left" }: { side?: "left" | "right" }) {
   return (
     <div aria-hidden="true" className={`flex ${side === "right" ? "justify-end" : "justify-start"}`}>
-      <div className={`flex flex-col gap-2 rounded-2xl border px-4 py-3 ${side === "right" ? "w-full max-w-[80%] border-transparent" : "w-full max-w-[85%] border-slate-200 dark:border-slate-800"}`}>
+      <div className={`flex flex-col gap-2 rounded-2xl border px-4 py-3 ${side === "right" ? "w-full max-w-[80%] border-transparent" : "w-full max-w-[85%] border-slate-800"}`}>
         <Skeleton className="h-3.5 w-4/5" />
         <Skeleton className="h-3.5 w-3/5" />
         <Skeleton className="h-3.5 w-2/5" />
@@ -217,9 +217,9 @@ export function SkeletonCodeLines({ lines = 12, className = "" }: { lines?: numb
 export function ShellSkeleton() {
   return (
     <Status>
-      <div aria-hidden="true" className="flex h-screen w-full overflow-hidden bg-slate-100 dark:bg-slate-950">
-        <aside className="flex w-[244px] shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex h-[60px] items-center gap-2.5 border-b border-slate-200 px-4 dark:border-slate-800">
+      <div aria-hidden="true" className="flex h-screen w-full overflow-hidden bg-black">
+        <aside className="flex w-[232px] shrink-0 flex-col border-r border-line bg-side">
+          <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
             <Skeleton className="h-[30px] w-[30px] rounded-md" />
             <Skeleton className="h-4 w-20" />
           </div>
@@ -230,7 +230,7 @@ export function ShellSkeleton() {
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-[60px] items-center justify-between border-b border-slate-200 px-7 dark:border-slate-800">
+          <div className="flex h-[60px] items-center justify-between border-b px-7 border-slate-800">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-9 w-52 rounded-md" />
           </div>

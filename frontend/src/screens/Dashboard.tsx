@@ -33,10 +33,10 @@ function TrendTooltip({ active, payload }: { active?: boolean; payload?: Array<{
   if (!active || !payload?.length) return null;
   const point = payload[0].payload;
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] shadow-pop dark:border-slate-800 dark:bg-slate-900">
-      <div className="text-slate-400 dark:text-slate-500">{point.date}</div>
-      <div className="font-semibold text-slate-900 dark:text-slate-100">pass@10 {formatPercent(point.passAt10, 1)}</div>
-      <div className="text-slate-400 dark:text-slate-500">{point.model}</div>
+    <div className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[10px] shadow-pop">
+      <div className="text-slate-500">{point.date}</div>
+      <div className="font-semibold text-slate-100">pass@10 {formatPercent(point.passAt10, 1)}</div>
+      <div className="text-slate-500">{point.model}</div>
     </div>
   );
 }
@@ -92,25 +92,28 @@ export default function Dashboard() {
           </>
         ) : (
           <>
-            <KpiTile label="Repositories" value={metrics ? formatNumber(metrics.repositories) : "—"} to="/code" icon="layers" />
+            <KpiTile label="Repositories" value={metrics ? formatNumber(metrics.repositories) : "—"} to="/code" icon="layers" accent="mint" />
             <KpiTile
               label="PRs reviewed"
               value={metrics ? formatNumber(metrics.prsReviewed) : "—"}
               hint={metrics ? `${formatNumber(metrics.prsTracked)} tracked` : undefined}
               to="/code"
               icon="git-branch"
+              accent="lav"
             />
             <KpiTile
               label="Tests generated"
               value={metrics ? formatNumber(metrics.testsGenerated) : "—"}
               to="/tests"
               icon="flask"
+              accent="yellow"
             />
             <KpiTile
               label="Avg latency"
               value={metrics?.avgLatencyMs ? formatMs(metrics.avgLatencyMs) : "—"}
               to="/benchmark"
               icon="gauge"
+              accent="pink"
             />
           </>
         )}
@@ -118,7 +121,7 @@ export default function Dashboard() {
 
       {reposQuery.isError && (
         <Card title="GitHub repositories" icon="git-branch">
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-danger dark:border-red-500/30 dark:bg-red-500/10">
+          <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs text-danger border-red-500/30 bg-red-500/10">
             <span>{errorMessage(reposQuery.error)}</span>
             <Button size="xs" variant="secondary" uppercase onClick={() => reposQuery.refetch()}>
               Retry
@@ -144,7 +147,7 @@ export default function Dashboard() {
         <>
           <div className="grid grid-cols-3 gap-4">
             <Card title="Recent pull requests" className="col-span-2" icon="git-branch" padded={false}>
-              <div className="flex flex-col divide-y divide-slate-100 px-5 py-2 dark:divide-slate-800" role="status" aria-label="Loading">
+              <div className="flex flex-col divide-y px-5 py-2 divide-slate-800" role="status" aria-label="Loading">
                 <span className="sr-only">Loading…</span>
                 {Array.from({ length: 5 }).map((_, i) => (
                   <SkeletonListRow key={i} />
@@ -170,7 +173,7 @@ export default function Dashboard() {
             <Card title="Quality snapshot" icon="shield-check">
               <div className="grid grid-cols-2 gap-3">
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+                  <div key={i} className="rounded-xl border p-3 border-slate-800 bg-slate-900/40">
                     <Skeleton className="h-3 w-16" />
                     <Skeleton className="mt-2.5 h-6 w-14" />
                   </div>
@@ -193,7 +196,7 @@ export default function Dashboard() {
               >
                 <div className="px-5 py-2">
                   {pulls == null && !pullsError && (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800" role="status" aria-label="Loading">
+                    <div className="divide-y divide-slate-800" role="status" aria-label="Loading">
                       <span className="sr-only">Loading…</span>
                       {Array.from({ length: 5 }).map((_, i) => (
                         <SkeletonListRow key={i} />
@@ -205,21 +208,21 @@ export default function Dashboard() {
                       <QueryError error={pullsErr} onRetry={() => void pullsQuery.refetch()} title="Couldn't load pull requests" />
                     </div>
                   )}
-                  <ul className={`divide-y divide-slate-100 dark:divide-slate-800 ${pulls == null ? "hidden" : ""}`}>
+                  <ul className={`divide-y divide-slate-800 ${pulls == null ? "hidden" : ""}`}>
                     {(pulls ?? []).map((pr) => (
                       <li key={pr.id} className="flex items-center justify-between gap-3">
                         <button
                           className="group flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
                           onClick={() => navigate("/code", { state: { pr: pr.number } })}
                         >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 group-hover:bg-slate-50 group-hover:text-slate-900 dark:bg-slate-800 dark:text-slate-400 dark:group-hover:bg-slate-500/10 dark:group-hover:text-slate-400">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-400 group-hover:bg-slate-500/10 group-hover:text-slate-400">
                             <Icon name="git-branch" size={15} />
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-slate-800 group-hover:text-slate-700 dark:text-slate-200 dark:group-hover:text-slate-300">
+                            <span className="block truncate text-sm font-medium text-slate-200 group-hover:text-slate-300">
                               {pr.title}
                             </span>
-                            <span className="block truncate text-xs text-slate-400 dark:text-slate-500">
+                            <span className="block truncate text-xs text-slate-500">
                               {repo?.fullName} · #{pr.number} · {pr.author} · +{pr.additions}/-{pr.deletions}
                             </span>
                           </span>
@@ -260,18 +263,18 @@ export default function Dashboard() {
                   {(statuses ?? []).map((s) => (
                     <li
                       key={s.id}
-                      className="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      className="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-800/60"
                       title={s.lastSeen ? `last seen ${relativeTime(s.lastSeen)}` : "no activity yet"}
                     >
-                      <span className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300">
+                      <span className="flex items-center gap-2 font-medium text-slate-300">
                         <span
                           className={`h-2 w-2 rounded-full ${
-                            s.status === "running" ? "bg-success" : "bg-slate-300"
+                            s.status === "running" ? "bg-success" : "bg-press"
                           }`}
                         />
                         {s.id}
                       </span>
-                      <span className={s.status === "running" ? "text-success" : "text-slate-400 dark:text-slate-500"}>
+                      <span className={s.status === "running" ? "text-success" : "text-slate-500"}>
                         {s.status === "running" ? "running" : relativeTime(s.lastSeen)}
                       </span>
                     </li>
@@ -341,10 +344,10 @@ export default function Dashboard() {
                             : (raw ?? 0);
                     return (
                       qualityQuery.isPending ? (
-                        <div key={t.label} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+                        <div key={t.label} className="rounded-xl border p-3 border-slate-800 bg-slate-900/40">
                           <div className="flex items-center gap-1.5">
-                            <Icon name={t.icon} size={12} className="text-slate-400 dark:text-slate-500" />
-                            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">{t.label}</span>
+                            <Icon name={t.icon} size={12} className="text-slate-500" />
+                            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400">{t.label}</span>
                           </div>
                           <SkeletonValue className="mt-2 h-6 w-14" />
                         </div>
@@ -352,13 +355,13 @@ export default function Dashboard() {
                       <Link
                         key={t.label}
                         to={t.to}
-                        className="group rounded-xl border border-slate-200 bg-slate-50/60 p-3 hover:border-slate-300 hover:bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:border-slate-500/40 dark:hover:bg-slate-500/10"
+                        className="group rounded-xl border p-3 border-slate-800 bg-slate-900/40 hover:border-slate-500/40 hover:bg-slate-500/10"
                       >
-                        <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-                          <Icon name={t.icon} size={12} className="text-slate-400 group-hover:text-slate-500 dark:text-slate-500" />
+                        <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400">
+                          <Icon name={t.icon} size={12} className="group-hover:text-slate-500 text-slate-500" />
                           {t.label}
                         </div>
-                        <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-900 dark:text-slate-100"}`}>
+                        <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-100"}`}>
                           {value}
                         </div>
                       </Link>
@@ -400,7 +403,7 @@ export default function Dashboard() {
           </>
         }
       >
-        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+        <p className="text-xs leading-relaxed text-slate-300">
           DevSLM imports the repositories your configured GitHub token can access. No sample
           repositories or pull requests are created. A repository the token cannot read will
           surface GitHub&apos;s real error on the relevant screen.

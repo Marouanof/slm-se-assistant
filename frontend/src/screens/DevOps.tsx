@@ -175,7 +175,7 @@ export default function DevOps() {
                   <button
                     onClick={() => setStep(s.name)}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                      step === s.name ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900" : "border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+                      step === s.name ? "border-alav/40 bg-alav font-semibold text-ink" : "hover:text-fg border-slate-800 text-slate-300 hover:bg-slate-800/60"
                     }`}
                   >
                     <span
@@ -184,7 +184,7 @@ export default function DevOps() {
                           ? "bg-success"
                           : s.state === "active"
                             ? "bg-warn animate-pulse"
-                            : "bg-slate-300"
+                            : "bg-press"
                       }`}
                     >
                       {s.state === "done" ? (
@@ -195,11 +195,11 @@ export default function DevOps() {
                     </span>
                     {s.name}
                   </button>
-                  {i < steps.length - 1 && <Icon name="chevron-right" size={13} className="text-slate-300 dark:text-slate-600" />}
+                  {i < steps.length - 1 && <Icon name="chevron-right" size={13} className="text-slate-600" />}
                 </div>
               ))}
             </div>
-            <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-slate-800">
               <div className={`h-1 rounded-full ${activeIdx >= 0 ? "bg-warn" : "bg-success"}`} style={{ width: `${progressPct}%` }} />
             </div>
           </>
@@ -221,7 +221,7 @@ export default function DevOps() {
             <div className="flex flex-col gap-2" role="status" aria-label="Loading">
               <span className="sr-only">Loading environments…</span>
               {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                <div key={i} className="rounded-xl border p-3 border-slate-800">
                   <div className="flex items-center justify-between">
                     <Skeleton className="h-4 w-24" />
                     <Skeleton className="h-4 w-14" />
@@ -236,27 +236,27 @@ export default function DevOps() {
           ) : (
           <ul className="flex flex-col gap-2">
             {(envsData?.environments ?? []).map((e) => (
-              <li key={e.name} className="rounded-xl border border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40 p-3 text-xs">
+              <li key={e.name} className="rounded-xl border border-slate-800 bg-slate-900/40 p-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">{e.name}</span>
+                  <span className="font-semibold text-slate-200">{e.name}</span>
                   <span className={e.health === "healthy" ? "text-success" : e.health === "degraded" ? "text-warn" : "text-slate-400"}>
                     {e.health}
                   </span>
                 </div>
-                <div className="mt-1 font-mono text-slate-500 dark:text-slate-400">{e.version || "—"}</div>
+                <div className="mt-1 font-mono text-slate-400">{e.version || "—"}</div>
                 {e.url ? (
                   <a
                     href={e.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="mt-1.5 inline-flex max-w-full items-center gap-1 font-medium text-brand-700 hover:text-brand-800 dark:text-brand-300 dark:hover:text-brand-200"
+                    className="mt-1.5 inline-flex max-w-full items-center gap-1 font-medium text-brand-300 hover:text-brand-200"
                     title={`Open deployed ${e.name} app`}
                   >
                     <Icon name="arrow-up-right" size={12} className="shrink-0" />
                     <span className="break-all">{e.url}</span>
                   </a>
                 ) : (
-                  <div className="mt-1.5 text-slate-400 dark:text-slate-500">No deployed URL configured</div>
+                  <div className="mt-1.5 text-slate-500">No deployed URL configured</div>
                 )}
                 <div className="mt-2 flex gap-2">
                   <Button size="xs" variant="secondary" disabled={!repo} onClick={() => rollback(e.name)}>
@@ -283,14 +283,14 @@ export default function DevOps() {
       <div className="grid grid-cols-3 gap-4">
         <Card title="Automation" icon="zap">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-700 dark:text-slate-300">Auto-trigger Debugging Agent on failure</span>
+            <span className="text-slate-300">Auto-trigger Debugging Agent on failure</span>
             {repoPending ? (
               <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
             ) : (
               <Toggle checked={repo?.autoDebug ?? false} onChange={toggleAutoDebug} label="auto-debug" />
             )}
           </div>
-          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+          <p className="mt-2 text-xs text-slate-500">
             {repoPending ? "Loading repository…" : <>Persists per repo · {repo?.fullName ?? "no repo"}</>}
           </p>
         </Card>
@@ -302,7 +302,7 @@ export default function DevOps() {
           )}
           <table className={`w-full text-left text-sm ${runsPending ? "hidden" : ""}`}>
             <thead>
-              <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+              <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
                 <th className="py-2">Workflow</th>
                 <th>Branch</th>
                 <th>SHA</th>
@@ -313,20 +313,20 @@ export default function DevOps() {
               {runs.map((r) => (
                 <tr
                   key={r.id}
-                  className={`cursor-pointer border-t border-slate-100 text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60 ${
-                    r.id === runId ? "bg-slate-50/50 dark:bg-slate-500/10" : ""
+                  className={`cursor-pointer border-t border-slate-800 text-slate-300 hover:bg-slate-800/60 ${
+                    r.id === runId ? "bg-slate-500/10" : ""
                   }`}
                   onClick={() => {
                     setRunId(r.id);
                     setDetail(r);
                   }}
                 >
-                  <td className="py-2 font-medium text-slate-900 dark:text-slate-100">{r.name}</td>
+                  <td className="py-2 font-medium text-slate-100">{r.name}</td>
                   <td>{r.branch}</td>
-                  <td className="font-mono text-xs text-slate-500 dark:text-slate-400">{r.sha}</td>
+                  <td className="font-mono text-xs text-slate-400">{r.sha}</td>
                   <td
                     className={`font-medium ${
-                      r.conclusion === "success" ? "text-success" : r.conclusion === "failure" ? "text-danger" : "text-slate-500 dark:text-slate-400"
+                      r.conclusion === "success" ? "text-success" : r.conclusion === "failure" ? "text-danger" : "text-slate-400"
                     }`}
                   >
                     {r.conclusion ?? r.status}
@@ -370,10 +370,10 @@ export default function DevOps() {
           />
         )}
         {repoName && !!deployHistory?.length && (
-          <div className="overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <div className="overflow-auto rounded-xl border border-slate-800">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-950">
-                <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+              <thead className="bg-slate-950">
+                <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
                   <th className="px-3 py-2">When</th>
                   <th className="px-3 py-2">Env</th>
                   <th className="px-3 py-2">Action</th>
@@ -384,12 +384,12 @@ export default function DevOps() {
               </thead>
               <tbody>
                 {deployHistory.map((d) => (
-                  <tr key={d.id} className="border-t border-slate-100 dark:border-slate-800">
-                    <td className="px-3 py-2 font-mono text-slate-400 dark:text-slate-500">{d.createdAt.slice(0, 19).replace("T", " ")}</td>
-                    <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{d.env}</td>
-                    <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{d.action}</td>
-                    <td className="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">{d.version || "—"}</td>
-                    <td className="px-3 py-2 font-mono text-slate-500 dark:text-slate-400">{d.ref || "—"}</td>
+                  <tr key={d.id} className="border-t border-slate-800">
+                    <td className="px-3 py-2 font-mono text-slate-500">{d.createdAt.slice(0, 19).replace("T", " ")}</td>
+                    <td className="px-3 py-2 text-slate-300">{d.env}</td>
+                    <td className="px-3 py-2 text-slate-300">{d.action}</td>
+                    <td className="px-3 py-2 font-mono text-slate-400">{d.version || "—"}</td>
+                    <td className="px-3 py-2 font-mono text-slate-400">{d.ref || "—"}</td>
                     <td className="px-3 py-2">
                       <Pill label={d.status} tone={d.status === "deployed" ? "success" : "danger"} />
                     </td>
@@ -418,7 +418,7 @@ export default function DevOps() {
               href={detail.url}
               target="_blank"
               rel="noreferrer"
-              className="mt-2 inline-flex items-center gap-1 text-brand-700 hover:text-brand-800 dark:text-brand-300"
+              className="mt-2 inline-flex items-center gap-1 hover:text-brand-300 text-brand-300"
             >
               Open on GitHub <Icon name="arrow-up-right" size={12} />
             </a>
@@ -431,9 +431,9 @@ export default function DevOps() {
 
 function DetailRow({ k, v }: { k: string; v?: string }) {
   return (
-    <div className="flex items-center justify-between border-b border-slate-100 py-1.5 dark:border-slate-800">
-      <span className="uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">{k}</span>
-      <span className="text-slate-700 dark:text-slate-300">{v ?? "—"}</span>
+    <div className="flex items-center justify-between border-b border-line py-1.5">
+      <span className="uppercase tracking-[0.14em] text-slate-500">{k}</span>
+      <span className="text-slate-300">{v ?? "—"}</span>
     </div>
   );
 }

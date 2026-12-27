@@ -1,11 +1,11 @@
 /**
- * DevSLM logomark: a terminal prompt (`>_`) with a circuit node, set in a
- * monochrome (near-black / near-white) rounded tile.
+ * DevSLM logomark: a terminal prompt (`>_`) with a circuit node, set in the
+ * pastel aurora-gradient tile (yellow -> mint -> lavender).
  */
 export function LogoMark({ size = 36 }: { size?: number }) {
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+      className="logo-gradient flex shrink-0 items-center justify-center rounded-[9px] text-ink"
       style={{ width: size, height: size }}
       aria-hidden="true"
     >

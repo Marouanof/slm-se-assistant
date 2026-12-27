@@ -7,23 +7,20 @@ import { useConnectRepo, useGithubStatus, useMe } from "../api/queries";
 import type { GithubStatus } from "../api/types";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
-import { Icon } from "../components/Icon";
 import { Pill } from "../components/Pill";
 import { Skeleton } from "../components/Skeleton";
 import { QueryError } from "../components/ErrorState";
 import { useToast } from "../components/Toast";
 import { clearSession, useAuthUser, useToken } from "../lib/auth";
 import { relativeTime } from "../lib/format";
-import { useTheme } from "../lib/theme";
-import type { ThemePref } from "../lib/theme";
 
 const inputCls =
-  "h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none disabled:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-brand-400";
+  "h-9 w-full rounded-lg border px-3 text-sm focus:outline-none disabled:bg-raised border-slate-800 bg-slate-900 text-slate-100 placeholder:text-slate-500 focus:border-brand-400";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">{label}</label>
+      <label className="mb-1.5 block text-xs font-medium text-slate-300">{label}</label>
       {children}
     </div>
   );
@@ -32,8 +29,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function MetaRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-4 py-2 text-sm">
-      <span className="text-slate-500 dark:text-slate-400">{label}</span>
-      <span className="min-w-0 truncate font-medium text-slate-800 dark:text-slate-200">{value}</span>
+      <span className="text-slate-400">{label}</span>
+      <span className="min-w-0 truncate font-medium text-slate-200">{value}</span>
     </div>
   );
 }
@@ -89,15 +86,15 @@ function AccountCard() {
 
   return (
     <Card title="Account" subtitle="The single admin account for this DevSLM instance" icon="lock">
-      <div className="flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="flex flex-col divide-y divide-slate-800">
         <MetaRow label="Name" value={user?.name ?? "—"} />
         <MetaRow label="Email" value={user?.email ?? "—"} />
       </div>
 
-      <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">Change password</p>
+      <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t pt-4 border-slate-800">
+        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Change password</p>
         {error && (
-          <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-danger dark:text-red-400">{error}</p>
+          <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-red-400">{error}</p>
         )}
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Current password">
@@ -159,16 +156,16 @@ function GithubConnectForm({ status }: { status: GithubStatus }) {
   };
 
   return (
-    <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
+    <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t pt-4 border-slate-800">
+      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
         {status.source === "env" ? "Save a token in DevSLM (overrides the server env token)" : "Connect GitHub"}
       </p>
-      <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+      <p className="text-xs leading-relaxed text-slate-400">
         DevSLM validates the token against GitHub, encrypts it at rest, and uses it immediately — no
         server restart or env edit needed. It needs access to your repositories (and Actions/workflows
         for CI features).{" "}
         <a
-          className="font-medium text-brand-700 hover:text-brand-800 dark:text-brand-300"
+          className="font-medium hover:text-brand-300 text-brand-300"
           href="https://github.com/settings/tokens/new?scopes=repo,workflow"
           target="_blank"
           rel="noreferrer"
@@ -178,7 +175,7 @@ function GithubConnectForm({ status }: { status: GithubStatus }) {
         .
       </p>
       {error && (
-        <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-danger dark:text-red-400">{error}</p>
+        <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-red-400">{error}</p>
       )}
       <Field label="Personal access token">
         <input
@@ -277,9 +274,9 @@ function GithubCard() {
         <>
           <div className="flex flex-wrap items-center gap-2">
             <Pill label={status.connected ? "Connected" : "Not connected"} tone={status.connected ? "success" : "danger"} />
-            {status.login && <span className="text-sm text-slate-600 dark:text-slate-300">@{status.login}</span>}
+            {status.login && <span className="text-sm text-slate-300">@{status.login}</span>}
           </div>
-          <div className="mt-2 flex flex-col divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="mt-2 flex flex-col divide-y divide-slate-800">
             <MetaRow label="Token source" value={status.source === "settings" ? "Saved in DevSLM (encrypted)" : status.source === "env" ? "Server environment (GITHUB_TOKEN)" : "None"} />
             {status.maskedToken && <MetaRow label="Token" value={<span className="font-mono text-xs">{status.maskedToken}</span>} />}
             {status.connectedAt && <MetaRow label="Connected" value={relativeTime(status.connectedAt)} />}
@@ -298,14 +295,14 @@ function GithubCard() {
           )}
 
           {status.connected ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 border-slate-800">
               <Button variant="secondary" size="sm" icon="refresh" loading={connectRepo.isPending} disabled={connectRepo.isPending} onClick={sync}>
                 Sync repositories
               </Button>
               {status.source === "settings" &&
                 (confirming ? (
                   <>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">Remove the saved token?</span>
+                    <span className="text-xs text-slate-400">Remove the saved token?</span>
                     <Button variant="danger" size="sm" loading={busy} disabled={busy} onClick={disconnect}>
                       Confirm disconnect
                     </Button>
@@ -320,7 +317,7 @@ function GithubCard() {
                 ))}
             </div>
           ) : (
-            <p className="mt-3 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="mt-3 text-xs leading-relaxed text-slate-400">
               No GitHub token is configured, so repository features are unavailable. Connect one below —
               it takes effect immediately.
             </p>
@@ -333,38 +330,6 @@ function GithubCard() {
   );
 }
 
-const THEME_OPTIONS: { value: ThemePref; label: string; icon: "sun" | "moon" | "monitor" }[] = [
-  { value: "light", label: "Light", icon: "sun" },
-  { value: "dark", label: "Dark", icon: "moon" },
-  { value: "system", label: "System", icon: "monitor" },
-];
-
-function AppearanceCard() {
-  const { pref, setPref } = useTheme();
-  return (
-    <Card title="Appearance" subtitle="Theme applies instantly and follows your saved preference" icon="monitor">
-      <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-slate-800 dark:bg-slate-950">
-        {THEME_OPTIONS.map((opt) => (
-          <button
-            key={opt.value}
-            type="button"
-            onClick={() => setPref(opt.value)}
-            aria-pressed={pref === opt.value}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              pref === opt.value
-                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-            }`}
-          >
-            <Icon name={opt.icon} size={14} />
-            {opt.label}
-          </button>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
 export default function Settings() {
   const token = useToken();
   useMe(!!token); // refreshes the stored profile via App-level session handling
@@ -372,7 +337,6 @@ export default function Settings() {
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <AccountCard />
       <GithubCard />
-      <AppearanceCard />
     </div>
   );
 }

@@ -7,12 +7,12 @@ type Size = "xs" | "sm" | "md";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    "bg-slate-900 text-white hover:bg-slate-700 active:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white dark:active:bg-slate-200",
+    "bg-alav text-ink shadow-card hover:bg-brand-200 active:bg-brand-500",
   secondary:
-    "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 active:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-800 dark:hover:bg-slate-800/60 dark:hover:text-slate-100 dark:hover:border-slate-700",
-  ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
-  danger: "bg-danger text-white hover:brightness-95 active:brightness-90",
-  subtle: "bg-slate-100 text-slate-700 hover:bg-slate-200 hover:text-slate-900 active:bg-slate-300/70 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100",
+    "bg-raised text-slate-200 border border-line shadow-card hover:bg-hover hover:text-fg hover:border-white/20 active:bg-press",
+  ghost: "text-slate-300 hover:bg-hover hover:text-fg active:bg-press",
+  danger: "bg-danger text-ink hover:brightness-110 active:brightness-95",
+  subtle: "bg-hover text-slate-200 hover:bg-press hover:text-fg active:bg-slate-700",
 };
 
 const SIZES: Record<Size, string> = {

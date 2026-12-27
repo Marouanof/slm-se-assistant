@@ -18,14 +18,14 @@ export function severityClasses(severity: string): string {
   switch (severity) {
     case "critical":
     case "danger":
-      return "text-danger bg-danger/10 dark:text-red-400";
+      return "border-danger/30 bg-danger/10 text-danger";
     case "warning":
     case "warn":
-      return "text-amber-700 bg-warn/10 dark:text-amber-400";
+      return "border-warn/30 bg-warn/10 text-warn";
     case "success":
-      return "text-brand-700 bg-brand-50 dark:text-brand-300 dark:bg-brand-500/10";
+      return "border-success/30 bg-success/10 text-success";
     default:
-      return "text-slate-500 bg-slate-100 dark:text-slate-400 dark:bg-slate-800";
+      return "border-line bg-raised text-slate-400";
   }
 }
 

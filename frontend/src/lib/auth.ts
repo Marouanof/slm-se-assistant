@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
  * Single-admin JWT session. The token and user profile persist in
  * `localStorage`; `client.ts` attaches the token to every API call and
  * clears the session on any 401. A tiny external store (same pattern as
- * lib/theme.ts) keeps the Topbar avatar and route guard in sync.
+ * keeps the Topbar avatar and route guard in sync.
  */
 export interface AuthUser {
   id: number;

@@ -24,11 +24,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (this.state.error) {
       return (
         <div className="flex flex-col items-center gap-3 py-20 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-danger dark:border-red-500/30 dark:bg-red-500/10">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl border text-danger border-red-500/30 bg-red-500/10">
             <Icon name="alert-octagon" size={22} />
           </span>
-          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Something went wrong</p>
-          <p className="max-w-md text-xs text-slate-500 dark:text-slate-400">{this.state.error.message}</p>
+          <p className="text-sm font-semibold text-slate-200">Something went wrong</p>
+          <p className="max-w-md text-xs text-slate-400">{this.state.error.message}</p>
           <Button variant="primary" size="sm" uppercase onClick={this.reset}>
             Retry
           </Button>

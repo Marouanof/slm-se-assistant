@@ -19,19 +19,19 @@ import {
 import { formatPercent } from "../lib/format";
 import type { PromptGroup, TrajectoryRow, TrajectoryStep } from "../api/types";
 
-const TH = "py-2 pr-3 text-left text-[10px] font-normal uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400";
-const TD = "py-2 pr-3 tabular-nums text-slate-700 dark:text-slate-300";
+const TH = "py-2 pr-3 text-left text-[10px] font-normal uppercase tracking-[0.16em] text-slate-400";
+const TD = "py-2 pr-3 tabular-nums text-slate-300";
 
 const num = (value: number | null | undefined, digits = 0): string =>
   value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: digits });
 
 function Row({ children }: { children: ReactNode }) {
-  return <tr className="border-t border-slate-100 dark:border-slate-800">{children}</tr>;
+  return <tr className="border-t border-slate-800">{children}</tr>;
 }
 
 function SubHead({ children }: { children: ReactNode }) {
   return (
-    <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+    <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
       {children}
     </h3>
   );
@@ -39,17 +39,17 @@ function SubHead({ children }: { children: ReactNode }) {
 
 function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-slate-800 dark:bg-slate-900">
-      <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">{label}</div>
-      <div className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">{value}</div>
-      {hint && <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{hint}</div>}
+    <div className="rounded-lg border border-line bg-surface px-3.5 py-3">
+      <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">{label}</div>
+      <div className="mt-1 text-lg font-semibold tabular-nums text-slate-100">{value}</div>
+      {hint && <div className="mt-0.5 text-[11px] text-slate-500">{hint}</div>}
     </div>
   );
 }
 
 function SkeletonStatTile() {
   return (
-    <div aria-hidden="true" className="rounded-lg border border-slate-200 bg-white px-3.5 py-3 dark:border-slate-800 dark:bg-slate-900">
+    <div aria-hidden="true" className="rounded-lg border border-line bg-surface px-3.5 py-3">
       <Skeleton className="h-3 w-20" />
       <Skeleton className="mt-2 h-6 w-16" />
       <Skeleton className="mt-1.5 h-3 w-24" />
@@ -98,24 +98,24 @@ function RuntimePanel() {
 }
 
 function StepList({ steps }: { steps: TrajectoryStep[] }) {
-  if (!steps.length) return <p className="text-[11px] text-slate-400 dark:text-slate-500">No steps recorded.</p>;
+  if (!steps.length) return <p className="text-[11px] text-slate-500">No steps recorded.</p>;
   return (
     <ol className="flex flex-col gap-1.5">
       {steps.map((s, i) => (
         <li
           key={`${s.node}-${s.tool ?? ""}-${i}`}
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] dark:border-slate-800 dark:bg-slate-900/40"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-line bg-raised px-2.5 py-1.5 text-[11px]"
         >
-          <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{s.tool ?? s.node}</span>
+          <span className="font-mono font-semibold text-slate-200">{s.tool ?? s.node}</span>
           {s.tool && s.node !== "tool" && <Pill label={s.node} tone="slate" />}
           {s.ok === false && <Pill label="failed" tone="danger" />}
-          {s.tokens != null && <span className="text-slate-500 dark:text-slate-400">{num(s.tokens)} tok</span>}
+          {s.tokens != null && <span className="text-slate-400">{num(s.tokens)} tok</span>}
           {s.savedTokens ? (
-            <span className="text-emerald-600 dark:text-emerald-400">−{num(s.savedTokens)} tok saved</span>
+            <span className="text-emerald-400">−{num(s.savedTokens)} tok saved</span>
           ) : null}
-          {s.latencyMs != null && <span className="text-slate-400 dark:text-slate-500">{num(s.latencyMs)} ms</span>}
+          {s.latencyMs != null && <span className="text-slate-500">{num(s.latencyMs)} ms</span>}
           {s.summary && (
-            <span className="w-full truncate text-slate-400 dark:text-slate-500" title={s.summary}>
+            <span className="w-full truncate text-slate-500" title={s.summary}>
               {s.summary}
             </span>
           )}
@@ -135,7 +135,7 @@ function TrajectoryExplorer({ rows }: { rows: TrajectoryRow[] }) {
       {rows.map((t) => {
         const isOpen = open === t.id;
         return (
-          <div key={t.id} className="rounded-lg border border-slate-100 dark:border-slate-800">
+          <div key={t.id} className="rounded-lg border border-slate-800">
             <button
               type="button"
               aria-expanded={isOpen}
@@ -143,8 +143,8 @@ function TrajectoryExplorer({ rows }: { rows: TrajectoryRow[] }) {
               className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
             >
               <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} className="shrink-0 text-slate-400" />
-              <span className="font-mono text-xs text-slate-700 dark:text-slate-200">{t.threadId.slice(0, 18)}</span>
-              <span className="truncate text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-mono text-xs text-slate-200">{t.threadId.slice(0, 18)}</span>
+              <span className="truncate text-xs text-slate-400">
                 {t.repo || "—"}
                 {t.pr ? ` #${t.pr}` : ""}
               </span>
@@ -153,14 +153,14 @@ function TrajectoryExplorer({ rows }: { rows: TrajectoryRow[] }) {
                   label={t.status}
                   tone={t.status === "error" || t.status === "stopped" ? "danger" : t.status === "done" ? "success" : "slate"}
                 />
-                <span className="text-[11px] text-slate-400 dark:text-slate-500">{num(t.tokens)} tok</span>
+                <span className="text-[11px] text-slate-500">{num(t.tokens)} tok</span>
               </span>
             </button>
             {isOpen && (
-              <div className="border-t border-slate-100 px-3 py-2.5 dark:border-slate-800">
+              <div className="border-t border-line px-3 py-2.5">
                 <StepList steps={t.steps} />
                 {t.stoppedReason && (
-                  <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-400">stopped: {t.stoppedReason}</p>
+                  <p className="mt-2 text-[11px] text-amber-400">stopped: {t.stoppedReason}</p>
                 )}
               </div>
             )}
@@ -182,7 +182,7 @@ function PromptRegistry({ prompts }: { prompts: PromptGroup[] }) {
         const latest = p.latest;
         const isOpen = open === p.name;
         return (
-          <div key={p.name} className="rounded-lg border border-slate-100 dark:border-slate-800">
+          <div key={p.name} className="rounded-lg border border-slate-800">
             <button
               type="button"
               aria-expanded={isOpen}
@@ -190,13 +190,13 @@ function PromptRegistry({ prompts }: { prompts: PromptGroup[] }) {
               className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
             >
               <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} className="shrink-0 text-slate-400" />
-              <span className="font-mono text-xs text-slate-700 dark:text-slate-200">{p.name}</span>
+              <span className="font-mono text-xs text-slate-200">{p.name}</span>
               {latest && <Pill label={`v${latest.version}`} tone="success" />}
               {latest?.label && <Pill label={latest.label} tone="slate" />}
-              <span className="ml-auto font-mono text-[10px] text-slate-400 dark:text-slate-500">{latest?.hash}</span>
+              <span className="ml-auto font-mono text-[10px] text-slate-500">{latest?.hash}</span>
             </button>
             {isOpen && latest && (
-              <pre className="max-h-60 overflow-auto border-t border-slate-100 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
+              <pre className="max-h-60 overflow-auto border-t border-line px-3 py-2.5 text-[11px] leading-relaxed text-slate-300">
                 {latest.content}
               </pre>
             )}
@@ -365,7 +365,7 @@ export default function Monitoring() {
             <div className="flex flex-col gap-2.5" role="status" aria-label="Loading">
               <span className="sr-only">Loading datasets…</span>
               {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="rounded-lg border border-slate-100 px-3 py-2.5 dark:border-slate-800">
+                <div key={i} className="rounded-lg border border-line px-3 py-2.5">
                   <div aria-hidden="true" className="flex items-center gap-2">
                     <Skeleton className="h-3.5 w-32" />
                     <Skeleton className="h-5 w-14 rounded-full" />
@@ -382,11 +382,11 @@ export default function Monitoring() {
           ) : (
             <div className="flex flex-col gap-2.5">
               {(datasets.data?.datasets ?? []).map((d) => (
-                <div key={d.name} className="rounded-lg border border-slate-100 px-3 py-2.5 dark:border-slate-800">
+                <div key={d.name} className="rounded-lg border border-line px-3 py-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">{d.name}</span>
+                    <span className="font-mono text-xs font-semibold text-slate-200">{d.name}</span>
                     <Pill label={d.split} tone="slate" />
-                    <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">
+                    <span className="ml-auto text-[11px] text-slate-500">
                       {d.rows ? `${d.rows} rows` : "rows n/a"}
                     </span>
                   </div>
@@ -395,14 +395,14 @@ export default function Monitoring() {
                       {d.tasks.map((t) => (
                         <span
                           key={t}
-                          className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                          className="rounded bg-raised px-1.5 py-0.5 font-mono text-[10px] text-slate-400"
                         >
                           {t}
                         </span>
                       ))}
                     </div>
                   )}
-                  {d.description && <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">{d.description}</p>}
+                  {d.description && <p className="mt-1.5 text-[11px] text-slate-500">{d.description}</p>}
                 </div>
               ))}
             </div>
@@ -438,7 +438,7 @@ export default function Monitoring() {
                           <td className={`${TD} font-mono text-xs`}>{r.model}</td>
                           <td className={`${TD} text-xs`}>{r.tasks.length ? r.tasks.join(", ") : "—"}</td>
                           <td className={TD}>{r.passAt1 == null ? "—" : formatPercent(r.passAt1, 1)}</td>
-                          <td className={`${TD} text-xs text-slate-400 dark:text-slate-500`}>
+                          <td className={`${TD} text-xs text-slate-500`}>
                             {new Date(r.createdAt).toLocaleString()}
                           </td>
                         </Row>

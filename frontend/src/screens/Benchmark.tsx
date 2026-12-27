@@ -32,15 +32,15 @@ const deltaPp = (delta: number): string =>
   `${delta > 0 ? "+" : ""}${(delta * 100).toFixed(1)}pp`;
 
 function deltaTone(delta: number): string {
-  if (delta === 0) return "text-slate-400 dark:text-slate-500";
-  return delta > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-500 dark:text-red-400";
+  if (delta === 0) return "text-slate-500";
+  return delta > 0 ? "text-emerald-400" : "text-red-400";
 }
 
 /** Dashed callout used wherever a required metric was never measured. */
 function Unavailable({ children }: { children?: ReactNode }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
-      <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0 text-amber-500" />
+    <div className="flex items-start gap-2 rounded-lg border border-dashed px-3 py-2 text-[11px] leading-relaxed border-slate-700 bg-slate-900/40 text-slate-400">
+      <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0 text-warn" />
       <span>{children ?? "Not measured in this study — unavailable, not zero."}</span>
     </div>
   );
@@ -48,17 +48,17 @@ function Unavailable({ children }: { children?: ReactNode }) {
 
 function SubHead({ children }: { children: ReactNode }) {
   return (
-    <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+    <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
       {children}
     </h3>
   );
 }
 
-const TH = "py-2 pr-3 text-left text-[10px] font-normal uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400";
-const TD = "py-2 pr-3 tabular-nums text-slate-700 dark:text-slate-300";
+const TH = "py-2 pr-3 text-left text-[10px] font-normal uppercase tracking-[0.16em] text-slate-400";
+const TD = "py-2 pr-3 tabular-nums text-slate-300";
 
 function Row({ children }: { children: ReactNode }) {
-  return <tr className="border-t border-slate-100 dark:border-slate-800">{children}</tr>;
+  return <tr className="border-t border-slate-800">{children}</tr>;
 }
 
 function ChartTip({
@@ -71,9 +71,9 @@ function ChartTip({
   if (!active || !payload?.length) return null;
   const point = payload[0].payload;
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] shadow-pop dark:border-slate-800 dark:bg-slate-900">
-      <div className="font-semibold text-slate-900 dark:text-slate-100">{point.label}</div>
-      <div className="text-slate-400 dark:text-slate-500">{formatPercent(point.value, 1)}</div>
+    <div className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[10px] shadow-pop">
+      <div className="font-semibold text-slate-100">{point.label}</div>
+      <div className="text-slate-500">{formatPercent(point.value, 1)}</div>
     </div>
   );
 }
@@ -131,9 +131,9 @@ function OptimizationComparisons({ optimizations }: { optimizations: BenchmarkOp
       {optimizations.map((opt) => (
         <div key={opt.kind}>
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">{opt.label}</span>
+            <span className="text-xs font-semibold text-slate-100">{opt.label}</span>
             {!opt.available && (
-              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-400">
                 not run
               </span>
             )}
@@ -162,8 +162,8 @@ function OptimizationComparisons({ optimizations }: { optimizations: BenchmarkOp
                           <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
                           <td className={`py-2 pr-3 text-xs ${
                             r.decision === "candidate_pilot"
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-slate-500 dark:text-slate-400"
+                              ? "text-emerald-400"
+                              : "text-slate-400"
                           }`}>
                             {r.decision}
                           </td>
@@ -216,10 +216,10 @@ function OptimizationComparisons({ optimizations }: { optimizations: BenchmarkOp
                 )}
               </div>
               {opt.note && (
-                <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{opt.note}</p>
+                <p className="mt-2 text-[11px] text-slate-500">{opt.note}</p>
               )}
               {opt.unavailable && opt.unavailable.length > 0 && (
-                <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                <p className="mt-1 text-[11px] text-amber-400">
                   Not evaluated: {opt.unavailable.join(", ")}.
                 </p>
               )}
@@ -267,13 +267,13 @@ function PerformancePanel({
                 <td className={`${TD} text-xs`}>{r.model}</td>
                 <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
                 <td className={TD}>{pct(r.passAt1Sampled)}</td>
-                <td className={`${TD} font-semibold text-emerald-600 dark:text-emerald-400`}>{pct(r.passAt5)}</td>
+                <td className={`${TD} font-semibold text-emerald-400`}>{pct(r.passAt5)}</td>
                 <td className={`${TD} text-xs`}>{r.solved}/{r.n}</td>
               </Row>
             ))}
           </tbody>
         </table>
-        {passK.note && <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{passK.note}</p>}
+        {passK.note && <p className="mt-2 text-[11px] text-slate-500">{passK.note}</p>}
       </div>
 
       <div>
@@ -292,7 +292,7 @@ function PerformancePanel({
               return (
                 <Row key={b.label}>
                   <td className={`${TD} text-xs`}>{b.label}</td>
-                  <td className={`py-2 pr-3 tabular-nums ${isBest ? "font-bold text-emerald-600 dark:text-emerald-400" : "text-slate-700 dark:text-slate-300"}`}>
+                  <td className={`py-2 pr-3 tabular-nums ${isBest ? "font-bold text-emerald-400" : "text-slate-300"}`}>
                     {pct(b.f1)}
                   </td>
                   <td className={TD}>{pct(b.accuracy)}</td>
@@ -353,7 +353,7 @@ function PerformancePanel({
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-2 text-[11px] text-slate-500">
           Branch coverage: {quality.branchCoverage.branchCoverageAggregate}% (
           {quality.branchCoverage.branchesCovered}/{quality.branchCoverage.branchesTotal} branches)
         </p>
@@ -378,7 +378,7 @@ function EfficiencyPanel({ efficiency }: { efficiency: BenchmarkEfficiency }) {
         return (
           <div key={group.id}>
             <SubHead>{group.label}</SubHead>
-            <p className="mb-2 text-[11px] text-slate-400 dark:text-slate-500">{group.environment}</p>
+            <p className="mb-2 text-[11px] text-slate-500">{group.environment}</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -415,7 +415,7 @@ function EfficiencyPanel({ efficiency }: { efficiency: BenchmarkEfficiency }) {
                 </tbody>
               </table>
             </div>
-            {group.note && <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{group.note}</p>}
+            {group.note && <p className="mt-2 text-[11px] text-slate-500">{group.note}</p>}
           </div>
         );
       })}
@@ -528,7 +528,7 @@ export default function Benchmark() {
         </div>
         <Card title="Model benchmarking" subtitle="Primary metric per task across every compared SLM" icon="chart">
           <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr 1fr" />
-          <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <div className="mt-5 border-t pt-4 border-slate-800">
             <div className="mb-3 flex flex-wrap gap-1.5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-6 w-24 rounded-lg" />
@@ -601,7 +601,7 @@ export default function Benchmark() {
               {models.map((m) => (
                 <Row key={m.id}>
                   <td className="py-2 pr-3">
-                    <span className="text-xs font-medium text-slate-800 dark:text-slate-100">{m.label}</span>
+                    <span className="text-xs font-medium text-slate-100">{m.label}</span>
                     <span className="ml-1.5 font-mono text-[10px] text-slate-400">{m.kind}</span>
                   </td>
                   {tasks.map((t) => {
@@ -617,7 +617,7 @@ export default function Benchmark() {
                       <td
                         key={t.task}
                         className={`py-2 pr-3 text-right tabular-nums ${
-                          isBest ? "font-bold text-emerald-600 dark:text-emerald-400" : "text-slate-700 dark:text-slate-300"
+                          isBest ? "font-bold text-emerald-400" : "text-slate-300"
                         }`}
                       >
                         {pct(value)}
@@ -630,7 +630,7 @@ export default function Benchmark() {
           </table>
         </div>
 
-        <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
+        <div className="mt-5 border-t pt-4 border-slate-800">
           <div className="mb-3 flex flex-wrap gap-1.5">
             {tasks.map((t) => {
               const isActive = t.task === selected.task;
@@ -641,8 +641,8 @@ export default function Benchmark() {
                   onClick={() => setTaskId(t.task)}
                   className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold ${
                     isActive
-                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                      ? "bg-alav font-semibold text-ink"
+                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                   }`}
                 >
                   {t.label}
@@ -650,8 +650,8 @@ export default function Benchmark() {
               );
             })}
           </div>
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
-            <span className="font-mono text-slate-600 dark:text-slate-300">{selected.benchmark}</span>
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+            <span className="font-mono text-slate-300">{selected.benchmark}</span>
             <span>· n={selected.n}</span>
             <span>· {selected.metric}</span>
             <span className="ml-auto font-mono">{primary}</span>
@@ -671,8 +671,8 @@ export default function Benchmark() {
               onClick={() => setTab(t.id)}
               className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
                 isActive
-                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                  ? "bg-alav font-semibold text-ink"
+                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
               }`}
             >
               <Icon name={t.icon} size={13} />
@@ -697,9 +697,9 @@ export default function Benchmark() {
             {data.limitations.map((item, i) => (
               <li
                 key={i}
-                className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300"
+                className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-300"
               >
-                <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0 text-amber-500" />
+                <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0 text-warn" />
                 <span>{item}</span>
               </li>
             ))}

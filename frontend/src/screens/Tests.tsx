@@ -165,20 +165,20 @@ export default function Tests() {
         {coveragePending ? (
           <Skeleton className="h-3 w-full rounded-full" />
         ) : (
-        <div className="relative h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800">
+        <div className="relative h-3 w-full rounded-full bg-slate-800">
           <div
-            className="h-3 rounded-full bg-brand-600 dark:bg-brand-400 transition-all"
+            className="h-3 rounded-full bg-brand-400 transition-all"
             style={{ width: `${Math.min(100, coveragePct ?? 0)}%` }}
           />
           <div className="absolute top-[-4px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
         </div>
         )}
-        <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <div className="mt-1.5 text-xs text-slate-400">
           {coveragePending ? (
             <Skeleton className="h-3.5 w-56" />
           ) : coveragePct != null ? (
             <>
-              <span className="font-semibold tabular-nums text-slate-700 dark:text-slate-300">{Math.round(coveragePct)}%</span> lines
+              <span className="font-semibold tabular-nums text-slate-300">{Math.round(coveragePct)}%</span> lines
               covered · measured by the sandbox
             </>
           ) : (
@@ -248,13 +248,13 @@ export default function Tests() {
         )}
         {running && (
           <div className="mb-3">
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
               <div
-                className="h-1.5 rounded-full bg-brand-600 dark:bg-brand-400 transition-all"
+                className="h-1.5 rounded-full bg-brand-400 transition-all"
                 style={{ width: `${progress}%` }}
               />
             </div>
-            <div className="mt-1 text-[10px] uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+            <div className="mt-1 text-[10px] uppercase tracking-[0.12em] text-slate-500">
               {step || "starting"} · {progress}%
             </div>
           </div>
@@ -266,7 +266,7 @@ export default function Tests() {
               key={t}
               onClick={() => setTab(t)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
-                tab === t ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60"
+                tab === t ? "bg-alav font-semibold text-ink" : "border border-slate-800 text-slate-300 hover:bg-slate-800/60"
               }`}
             >
               {t}
@@ -286,14 +286,14 @@ export default function Tests() {
             <EmptyState title="Select a file" hint="Pick a Python file from this repository." icon="flask" />
           ))}
         {path && (isFetching && !data ? (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800" role="status" aria-label="Loading">
+          <div className="divide-y divide-slate-800" role="status" aria-label="Loading">
             <span className="sr-only">Loading tests…</span>
             {Array.from({ length: 4 }).map((_, i) => (
               <SkeletonListRow key={i} pill={false} icon={false} />
             ))}
           </div>
         ) : (
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-800">
             {(data?.tests ?? []).map((t) => (
               <li key={t.id} className="py-2">
                 <button
@@ -301,10 +301,10 @@ export default function Tests() {
                   onClick={() => setExpanded(expanded === t.id ? null : t.id)}
                 >
                   <span className="flex items-center gap-2">
-                    <Icon name="flask" size={14} className="text-slate-300 dark:text-slate-600" />
-                    <span className="font-medium text-slate-700 dark:text-slate-300">{t.name}</span>
+                    <Icon name="flask" size={14} className="text-slate-600" />
+                    <span className="font-medium text-slate-300">{t.name}</span>
                   </span>
-                  <span className="flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
+                  <span className="flex items-center gap-1 text-xs text-slate-500">
                     {expanded === t.id ? "hide" : "code"}
                     <Icon name={expanded === t.id ? "chevron-down" : "chevron-right"} size={13} />
                   </span>
@@ -326,10 +326,10 @@ export default function Tests() {
 
         {gate && (
           <div
-            className={`mt-4 rounded-xl border p-3 text-xs dark:border-slate-800 dark:bg-slate-900/40 ${
+            className={`mt-4 rounded-xl border p-3 text-xs border-slate-800 bg-slate-900/40 ${
               gate.collectionError
-                ? "border-red-200 bg-red-50/70 dark:border-red-500/30 dark:bg-red-500/10"
-                : "border-slate-200 bg-slate-50/60"
+                ? "border-red-500/30 bg-red-500/10"
+                : "border-line bg-raised/60"
             }`}
           >
             <div className="flex flex-wrap items-center gap-3">
