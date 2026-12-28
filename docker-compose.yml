@@ -62,8 +62,6 @@ services:
       DATABASE_URL: postgresql+psycopg://devslm:devslm@postgres:5432/devslm
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@devslm.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       DEPLOY_STAGING_URL: ${DEPLOY_STAGING_URL:-}

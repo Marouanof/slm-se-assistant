@@ -24,11 +24,9 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite:///./devslm.db"
 
-    # Auth
+    # Auth (local password/PIN configured on first launch; no seeded admin)
     jwt_secret: str = "dev-only-change-me"
     jwt_expire_minutes: int = 1440
-    admin_email: str = "admin@devslm.local"
-    admin_password: str = "change-me"
 
     # GitHub (a real token is required in production)
     github_token: str = ""

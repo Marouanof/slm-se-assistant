@@ -14,7 +14,7 @@ this process.
 
 Configuration (environment):
   ``DEVSLM_API_URL``   backend base URL (default ``http://localhost:8000``)
-  ``DEVSLM_API_TOKEN`` bearer JWT obtained from ``POST /api/auth/login``
+  ``DEVSLM_API_TOKEN`` bearer JWT obtained from ``POST /api/auth/unlock``
 """
 
 from __future__ import annotations

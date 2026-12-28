@@ -15,10 +15,10 @@ _TMP_DIR = tempfile.mkdtemp(prefix="devslm-tests-")
 os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_TMP_DIR, 'test.db')}"
 os.environ["GITHUB_TOKEN"] = "test-token"
 os.environ["GITHUB_WEBHOOK_SECRET"] = "test-webhook-secret"
-os.environ["ADMIN_EMAIL"] = "admin@test.local"
-os.environ["ADMIN_PASSWORD"] = "test-password"
 os.environ.setdefault("JWT_SECRET", "test-secret")
 os.environ.setdefault("LLM_BASE_URL", "http://localhost:8002")
+
+TEST_LOCAL_SECRET = "test-local-password"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -218,15 +218,20 @@ def client():
     from main import app
 
     with TestClient(app) as test_client:
-        # All API routes now require the admin JWT; authenticate the shared
-        # client once so individual tests don't repeat the login call.
-        from config import settings
-
+        # Complete first-launch local security setup once for the shared test
+        # client so individual API tests start authenticated.
         resp = test_client.post(
-            "/api/auth/login",
-            json={"email": settings.admin_email, "password": settings.admin_password},
+            "/api/auth/setup",
+            json={
+                "mode": "password",
+                "secret": TEST_LOCAL_SECRET,
+                "confirmSecret": TEST_LOCAL_SECRET,
+            },
         )
+        assert resp.status_code == 200
         test_client.headers["Authorization"] = f"Bearer {resp.json()['token']}"
+        test_client.post("/api/auth/complete-onboarding")
+        test_client.app_recovery_key = resp.json()["recoveryKey"]
         yield test_client
 
 
@@ -249,10 +254,8 @@ def repo(client):
 
 @pytest.fixture
 def auth_headers(client):
-    from config import settings
-
     resp = client.post(
-        "/api/auth/login",
-        json={"email": settings.admin_email, "password": settings.admin_password},
+        "/api/auth/unlock",
+        json={"secret": TEST_LOCAL_SECRET},
     )
     return {"Authorization": f"Bearer {resp.json()['token']}"}

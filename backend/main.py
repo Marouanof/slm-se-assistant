@@ -75,7 +75,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 
-# Everything below requires a valid JWT (single seeded admin). The GitHub CI
+# Everything below requires a valid local-session JWT. The GitHub CI
 # webhook is the exception: it is authenticated by its HMAC signature instead.
 _protected = [Depends(auth.current_user)]
 app.include_router(repos.router, dependencies=_protected)

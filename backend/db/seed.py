@@ -1,9 +1,12 @@
 """Idempotent startup seed for production.
 
 Only platform configuration is seeded:
-  * the admin login user (from ADMIN_EMAIL / ADMIN_PASSWORD),
   * the six runtime safeguard flags,
-  * the deployment environment rows (real health URLs from env).
+  * the deployment environment rows (real health URLs from env),
+  * fine-tune adapter, prompt registry, and dataset registry metadata.
+
+Local authentication credentials are never seeded — users configure a mandatory
+local password or PIN during first-launch onboarding.
 
 Repository, pull-request, threat, trace, test, CI and evaluation data are never
 seeded — they are created by real integrations at runtime.
@@ -16,27 +19,9 @@ import json
 from sqlmodel import Session, select
 
 from config import settings
-from db.models import Environment, FineTuneAdapter, User
+from db.models import Environment, FineTuneAdapter
 from db.session import engine
 from security.flags import seed_flags
-
-
-def _seed_admin() -> None:
-    with Session(engine) as session:
-        existing = session.exec(select(User).where(User.email == settings.admin_email)).first()
-        if existing is not None:
-            return
-        # Lazy import keeps this module free of auth/password dependencies at import time.
-        from api.auth import hash_password
-
-        session.add(
-            User(
-                email=settings.admin_email,
-                name="Administrator",
-                password_hash=hash_password(settings.admin_password),
-            )
-        )
-        session.commit()
 
 
 def _seed_environments() -> None:
@@ -58,7 +43,6 @@ def _seed_environments() -> None:
 
 def seed_all() -> None:
     seed_flags()
-    _seed_admin()
     _seed_environments()
     _seed_adapters()
     _seed_prompt_registry()
