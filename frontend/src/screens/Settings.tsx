@@ -3,19 +3,18 @@ import type { FormEvent, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiPost, errorMessage } from "../api/client";
-import { useConnectRepo, useGithubStatus, useMe } from "../api/queries";
-import type { GithubStatus } from "../api/types";
+import { useAuthStatus, useConnectRepo, useGithubStatus, useMe } from "../api/queries";
+import type { AuthMode, ChangeCredentialResponse, GithubStatus } from "../api/types";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { Pill } from "../components/Pill";
 import { Skeleton } from "../components/Skeleton";
 import { QueryError } from "../components/ErrorState";
 import { useToast } from "../components/Toast";
-import { clearSession, useAuthUser, useToken } from "../lib/auth";
+import { RecoveryKeyPanel } from "../components/onboarding/RecoveryKeyPanel";
+import { SecretInput } from "../components/onboarding/SecretInput";
+import { clearSession, setSession, useAuthUser, useToken } from "../lib/auth";
 import { relativeTime } from "../lib/format";
-
-const inputCls =
-  "h-9 w-full rounded-lg border px-3 text-sm focus:outline-none disabled:bg-raised border-slate-800 bg-slate-900 text-slate-100 placeholder:text-slate-500 focus:border-brand-400";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -35,87 +34,273 @@ function MetaRow({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function AccountCard() {
+function LocalSecurityCard() {
   const toast = useToast();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const user = useAuthUser();
+  const statusQuery = useAuthStatus();
+  const activeMode: AuthMode = user?.authMode ?? statusQuery.data?.authMode ?? "password";
+
+  const [newMode, setNewMode] = useState<AuthMode>(activeMode);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = async (e: FormEvent) => {
+  const [recoveryPassword, setRecoveryPassword] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const [newRecoveryKey, setNewRecoveryKey] = useState<string | null>(null);
+
+  const [locking, setLocking] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+
+  const submitChange = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     if (next !== confirm) {
-      setError("New password and confirmation do not match.");
+      setError("New value and confirmation do not match.");
       return;
     }
     setBusy(true);
     try {
-      await apiPost("/api/auth/change-password", { currentPassword: current, newPassword: next });
+      const res = await apiPost<ChangeCredentialResponse>("/api/auth/change-password", {
+        currentPassword: current,
+        newPassword: next,
+        mode: newMode,
+      });
+      setSession(res.token, res.user);
+      qc.setQueryData(["me"], res.user);
+      await qc.invalidateQueries({ queryKey: ["auth-status"] });
       setCurrent("");
       setNext("");
       setConfirm("");
-      toast("Password changed", "success");
+      toast(`Local ${res.authMode === "pin" ? "PIN" : "password"} updated`, "success");
     } catch (err) {
       setError(
         err instanceof ApiError && err.code === "CURRENT_PASSWORD_INCORRECT"
-          ? "Current password is incorrect."
-          : err instanceof ApiError && err.code === "PASSWORD_TOO_SHORT"
-            ? "New password must be at least 8 characters."
-            : errorMessage(err),
+          ? `Current ${activeMode === "pin" ? "PIN" : "password"} is incorrect.`
+          : errorMessage(err),
       );
     } finally {
       setBusy(false);
     }
   };
 
-  const [signingOut, setSigningOut] = useState(false);
-  const signOut = async () => {
-    setSigningOut(true);
+  const regenerateKey = async (e: FormEvent) => {
+    e.preventDefault();
+    setRecoveryError(null);
+    setRecoveryBusy(true);
+    try {
+      const res = await apiPost<{ recoveryKey: string }>("/api/auth/regenerate-recovery-key", {
+        currentPassword: recoveryPassword,
+      });
+      setRecoveryPassword("");
+      setNewRecoveryKey(res.recoveryKey);
+      await qc.invalidateQueries({ queryKey: ["auth-status"] });
+      toast("New recovery key generated", "success");
+    } catch (err) {
+      setRecoveryError(errorMessage(err));
+    } finally {
+      setRecoveryBusy(false);
+    }
+  };
+
+  const lockNow = async () => {
+    setLocking(true);
     try {
       await apiPost("/api/auth/logout", {});
     } catch {
       /* session is cleared client-side regardless */
     }
     clearSession();
-    navigate("/login", { replace: true });
+    navigate("/unlock", { replace: true });
+  };
+
+  const restartOnboarding = async () => {
+    setRestarting(true);
+    try {
+      await apiPost("/api/auth/restart-onboarding", {});
+      await qc.invalidateQueries({ queryKey: ["auth-status"] });
+      navigate("/onboarding");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+      setRestarting(false);
+    }
   };
 
   return (
-    <Card title="Account" subtitle="The single admin account for this DevSLM instance" icon="lock">
+    <Card
+      title="Local Security"
+      subtitle="Protect access to this DevSLM workspace with a local password or PIN"
+      icon="lock"
+    >
       <div className="flex flex-col divide-y divide-slate-800">
-        <MetaRow label="Name" value={user?.name ?? "—"} />
-        <MetaRow label="Email" value={user?.email ?? "—"} />
+        <MetaRow
+          label="Protection mode"
+          value={
+            <Pill
+              label={activeMode === "pin" ? "Local PIN" : "Local password"}
+              tone="success"
+            />
+          }
+        />
+        <MetaRow label="Storage" value="Salted bcrypt hash (local database)" />
+        <MetaRow
+          label="Recovery key"
+          value={
+            user?.recoveryKeyConfigured ?? statusQuery.data?.recoveryKeyConfigured
+              ? "Configured"
+              : "Not configured"
+          }
+        />
       </div>
 
-      <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t pt-4 border-slate-800">
-        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">Change password</p>
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          icon="lock"
+          loading={locking}
+          disabled={locking}
+          onClick={lockNow}
+        >
+          Lock DevSLM
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          icon="rotate-ccw"
+          loading={restarting}
+          disabled={restarting}
+          onClick={restartOnboarding}
+        >
+          Restart setup wizard
+        </Button>
+      </div>
+
+      <form onSubmit={submitChange} className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+            Change password or PIN
+          </p>
+          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5">
+            {(["password", "pin"] as AuthMode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setNewMode(m);
+                  setNext("");
+                  setConfirm("");
+                  setError(null);
+                }}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  newMode === m ? "bg-slate-700 text-fg" : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {m === "pin" ? "PIN" : "Password"}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {error && (
-          <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-red-400">{error}</p>
+          <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-red-400">
+            {error}
+          </p>
         )}
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Current password">
-            <input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} className={inputCls} disabled={busy} />
-          </Field>
-          <Field label="New password">
-            <input type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} className={inputCls} disabled={busy} placeholder="8+ characters" />
-          </Field>
-          <Field label="Confirm new password">
-            <input type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputCls} disabled={busy} />
-          </Field>
+          <SecretInput
+            id="settings-current-secret"
+            label={`Current ${activeMode === "pin" ? "PIN" : "password"}`}
+            mode={activeMode}
+            size="md"
+            autoComplete="current-password"
+            value={current}
+            onChange={setCurrent}
+            disabled={busy}
+          />
+          <SecretInput
+            id="settings-new-secret"
+            label={`New ${newMode === "pin" ? "PIN" : "password"}`}
+            mode={newMode}
+            size="md"
+            autoComplete="new-password"
+            placeholder={newMode === "pin" ? "4–12 digits" : "8+ characters"}
+            value={next}
+            onChange={setNext}
+            disabled={busy}
+          />
+          <SecretInput
+            id="settings-confirm-secret"
+            label={`Confirm new ${newMode === "pin" ? "PIN" : "password"}`}
+            mode={newMode}
+            size="md"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={setConfirm}
+            disabled={busy}
+          />
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <Button type="button" variant="secondary" size="sm" icon="logout" loading={signingOut} disabled={signingOut} onClick={signOut}>
-            Sign out
-          </Button>
-          <Button type="submit" variant="primary" size="sm" loading={busy} disabled={busy || !current || !next || !confirm}>
-            Change password
+        <div className="flex justify-end">
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            loading={busy}
+            disabled={busy || !current || !next || !confirm}
+          >
+            Update {newMode === "pin" ? "PIN" : "password"}
           </Button>
         </div>
       </form>
+
+      <div className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+          Recovery key
+        </p>
+        {newRecoveryKey ? (
+          <div className="flex flex-col gap-2">
+            <RecoveryKeyPanel recoveryKey={newRecoveryKey} requireAck={false} compact />
+            <div className="flex justify-end">
+              <Button variant="ghost" size="xs" onClick={() => setNewRecoveryKey(null)}>
+                Hide key
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={regenerateKey} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <SecretInput
+                id="settings-recovery-password"
+                label={`Verify current ${activeMode === "pin" ? "PIN" : "password"} to issue a new recovery key`}
+                mode={activeMode}
+                size="md"
+                autoComplete="current-password"
+                value={recoveryPassword}
+                onChange={setRecoveryPassword}
+                disabled={recoveryBusy}
+                error={recoveryError}
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="md"
+              icon="key"
+              loading={recoveryBusy}
+              disabled={recoveryBusy || !recoveryPassword}
+            >
+              Regenerate key
+            </Button>
+          </form>
+        )}
+      </div>
     </Card>
   );
 }
@@ -156,16 +341,18 @@ function GithubConnectForm({ status }: { status: GithubStatus }) {
   };
 
   return (
-    <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t pt-4 border-slate-800">
+    <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4">
       <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
-        {status.source === "env" ? "Save a token in DevSLM (overrides the server env token)" : "Connect GitHub"}
+        {status.source === "env"
+          ? "Save a token in DevSLM (overrides the server env token)"
+          : "Connect GitHub"}
       </p>
       <p className="text-xs leading-relaxed text-slate-400">
         DevSLM validates the token against GitHub, encrypts it at rest, and uses it immediately — no
-        server restart or env edit needed. It needs access to your repositories (and Actions/workflows
-        for CI features).{" "}
+        server restart or env edit needed. GitHub stays completely optional and independent of your
+        local lock.{" "}
         <a
-          className="font-medium hover:text-brand-300 text-brand-300"
+          className="font-medium text-brand-300 hover:text-brand-200"
           href="https://github.com/settings/tokens/new?scopes=repo,workflow"
           target="_blank"
           rel="noreferrer"
@@ -175,32 +362,47 @@ function GithubConnectForm({ status }: { status: GithubStatus }) {
         .
       </p>
       {error && (
-        <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-red-400">{error}</p>
+        <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-red-400">
+          {error}
+        </p>
       )}
       <Field label="Personal access token">
-        <input
-          type="password"
+        <SecretInput
+          id="settings-github-token"
+          mode="token"
+          size="md"
           autoComplete="off"
           value={token}
-          onChange={(e) => setToken(e.target.value)}
-          className={`${inputCls} font-mono text-xs`}
+          onChange={setToken}
           placeholder="ghp_… or github_pat_…"
           disabled={busy}
         />
       </Field>
       <Field label="Webhook secret (optional)">
-        <input
-          type="password"
+        <SecretInput
+          id="settings-github-webhook"
+          mode="token"
+          size="md"
           autoComplete="off"
           value={webhookSecret}
-          onChange={(e) => setWebhookSecret(e.target.value)}
-          className={`${inputCls} font-mono text-xs`}
-          placeholder={status.webhookSecretConfigured ? "Leave blank to keep the current secret" : "Used to verify incoming GitHub webhooks"}
+          onChange={setWebhookSecret}
+          placeholder={
+            status.webhookSecretConfigured
+              ? "Leave blank to keep the current secret"
+              : "Used to verify incoming GitHub webhooks"
+          }
           disabled={busy}
         />
       </Field>
       <div>
-        <Button type="submit" variant="primary" size="sm" icon="link" loading={busy} disabled={busy || !token.trim()}>
+        <Button
+          type="submit"
+          variant="primary"
+          size="sm"
+          icon="link"
+          loading={busy}
+          disabled={busy || !token.trim()}
+        >
           Connect GitHub
         </Button>
       </div>
@@ -244,9 +446,17 @@ function GithubCard() {
   };
 
   return (
-    <Card title="GitHub" subtitle="Repository access for code review, tests, CI and security scans" icon="git-branch">
+    <Card
+      title="GitHub"
+      subtitle="Optional repository access for code review, tests, CI and security scans"
+      icon="git-branch"
+    >
       {statusQuery.isError ? (
-        <QueryError error={statusQuery.error} onRetry={() => void statusQuery.refetch()} title="Couldn't load GitHub status" />
+        <QueryError
+          error={statusQuery.error}
+          onRetry={() => void statusQuery.refetch()}
+          title="Couldn't load GitHub status"
+        />
       ) : isLoading || !status ? (
         <div role="status" aria-label="Loading">
           <span className="sr-only">Loading GitHub status…</span>
@@ -273,17 +483,42 @@ function GithubCard() {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Pill label={status.connected ? "Connected" : "Not connected"} tone={status.connected ? "success" : "danger"} />
+            <Pill
+              label={status.connected ? "Connected" : "Not connected"}
+              tone={status.connected ? "success" : "neutral"}
+            />
             {status.login && <span className="text-sm text-slate-300">@{status.login}</span>}
           </div>
           <div className="mt-2 flex flex-col divide-y divide-slate-800">
-            <MetaRow label="Token source" value={status.source === "settings" ? "Saved in DevSLM (encrypted)" : status.source === "env" ? "Server environment (GITHUB_TOKEN)" : "None"} />
-            {status.maskedToken && <MetaRow label="Token" value={<span className="font-mono text-xs">{status.maskedToken}</span>} />}
-            {status.connectedAt && <MetaRow label="Connected" value={relativeTime(status.connectedAt)} />}
-            {status.lastSyncAt && <MetaRow label="Last repository sync" value={relativeTime(status.lastSyncAt)} />}
+            <MetaRow
+              label="Token source"
+              value={
+                status.source === "settings"
+                  ? "Saved in DevSLM (encrypted)"
+                  : status.source === "env"
+                    ? "Server environment (GITHUB_TOKEN)"
+                    : "None"
+              }
+            />
+            {status.maskedToken && (
+              <MetaRow
+                label="Token"
+                value={<span className="font-mono text-xs">{status.maskedToken}</span>}
+              />
+            )}
+            {status.connectedAt && (
+              <MetaRow label="Connected" value={relativeTime(status.connectedAt)} />
+            )}
+            {status.lastSyncAt && (
+              <MetaRow label="Last repository sync" value={relativeTime(status.lastSyncAt)} />
+            )}
             <MetaRow
               label="Webhook secret"
-              value={status.webhookSecretConfigured ? `Configured (${status.webhookSecretSource})` : "Not configured"}
+              value={
+                status.webhookSecretConfigured
+                  ? `Configured (${status.webhookSecretSource})`
+                  : "Not configured"
+              }
             />
           </div>
           {status.scopes.length > 0 && (
@@ -295,31 +530,54 @@ function GithubCard() {
           )}
 
           {status.connected ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4 border-slate-800">
-              <Button variant="secondary" size="sm" icon="refresh" loading={connectRepo.isPending} disabled={connectRepo.isPending} onClick={sync}>
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="refresh"
+                loading={connectRepo.isPending}
+                disabled={connectRepo.isPending}
+                onClick={sync}
+              >
                 Sync repositories
               </Button>
               {status.source === "settings" &&
                 (confirming ? (
                   <>
                     <span className="text-xs text-slate-400">Remove the saved token?</span>
-                    <Button variant="danger" size="sm" loading={busy} disabled={busy} onClick={disconnect}>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      loading={busy}
+                      disabled={busy}
+                      onClick={disconnect}
+                    >
                       Confirm disconnect
                     </Button>
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(false)}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setConfirming(false)}
+                    >
                       Cancel
                     </Button>
                   </>
                 ) : (
-                  <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setConfirming(true)}
+                  >
                     Disconnect
                   </Button>
                 ))}
             </div>
           ) : (
             <p className="mt-3 text-xs leading-relaxed text-slate-400">
-              No GitHub token is configured, so repository features are unavailable. Connect one below —
-              it takes effect immediately.
+              No GitHub token is configured. DevSLM remains usable offline — connect a token below
+              anytime to enable repository features.
             </p>
           )}
 
@@ -332,10 +590,10 @@ function GithubCard() {
 
 export default function Settings() {
   const token = useToken();
-  useMe(!!token); // refreshes the stored profile via App-level session handling
+  useMe(!!token);
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <AccountCard />
+      <LocalSecurityCard />
       <GithubCard />
     </div>
   );

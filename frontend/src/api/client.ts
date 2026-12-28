@@ -16,14 +16,22 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/** An expired/invalid session ends the app session immediately (except the
-    login call itself, whose 401 means bad credentials, not expiry). */
+/** An expired/invalid session locks the app immediately (except auth endpoints
+    whose 401 means wrong password, PIN, or recovery key — not expiry). */
+const PUBLIC_AUTH_PATHS = [
+  "/api/auth/status",
+  "/api/auth/setup",
+  "/api/auth/unlock",
+  "/api/auth/reset-with-recovery",
+  "/api/auth/reset-local",
+];
+
 function handleUnauthorized(path: string): void {
-  if (path.startsWith("/api/auth/login")) return;
+  if (PUBLIC_AUTH_PATHS.some((p) => path.startsWith(p))) return;
   if (!getToken()) return;
   clearSession();
-  if (window.location.pathname !== "/login") {
-    window.location.assign("/login");
+  if (window.location.pathname !== "/unlock" && window.location.pathname !== "/onboarding") {
+    window.location.assign("/unlock");
   }
 }
 

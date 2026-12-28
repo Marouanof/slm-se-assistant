@@ -128,3 +128,159 @@ input,
 textarea {
   color-scheme: dark;
 }
+
+/* --- Raycast-inspired onboarding & unlock visual system ----------------- */
+.onboarding-canvas {
+  background-color: #030305;
+  background-image:
+    radial-gradient(64% 48% at 50% -6%, rgba(201, 208, 236, 0.14), transparent 68%),
+    radial-gradient(42% 38% at 82% 18%, rgba(241, 240, 160, 0.075), transparent 72%),
+    radial-gradient(46% 42% at 18% 22%, rgba(207, 221, 204, 0.07), transparent 70%),
+    radial-gradient(90% 60% at 50% 108%, rgba(201, 208, 236, 0.05), transparent 65%);
+}
+
+.onboarding-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(60% 55% at 50% 34%, black 0%, transparent 100%);
+  -webkit-mask-image: radial-gradient(60% 55% at 50% 34%, black 0%, transparent 100%);
+}
+
+.onboarding-orb {
+  animation: aurora-breathe 9s ease-in-out infinite;
+}
+
+@keyframes aurora-breathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translate(-50%, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, 8px) scale(1.06);
+  }
+}
+
+.onboarding-logo-glow {
+  position: relative;
+}
+.onboarding-logo-glow::before {
+  content: "";
+  position: absolute;
+  inset: -26px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(241, 240, 160, 0.22) 0%,
+    rgba(207, 221, 204, 0.16) 38%,
+    rgba(201, 208, 236, 0.14) 60%,
+    transparent 76%
+  );
+  filter: blur(18px);
+  animation: logo-pulse 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes logo-pulse {
+  0%, 100% {
+    opacity: 0.75;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.step-enter {
+  animation: step-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.99);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.stagger-1 {
+  animation: fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+.stagger-2 {
+  animation: fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+}
+.stagger-3 {
+  animation: fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+.stagger-4 {
+  animation: fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-shake {
+  animation: shake-x 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes shake-x {
+  10%, 90% {
+    transform: translateX(-2px);
+  }
+  20%, 80% {
+    transform: translateX(4px);
+  }
+  30%, 50%, 70% {
+    transform: translateX(-6px);
+  }
+  40%, 60% {
+    transform: translateX(6px);
+  }
+}
+
+.animate-pop-in {
+  animation: pop-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-orb,
+  .onboarding-logo-glow::before,
+  .step-enter,
+  .stagger-1,
+  .stagger-2,
+  .stagger-3,
+  .stagger-4,
+  .animate-shake,
+  .animate-pop-in {
+    animation: none !important;
+  }
+}

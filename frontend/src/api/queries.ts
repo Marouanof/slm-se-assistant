@@ -33,6 +33,7 @@ import type {
   TestCase,
   TrajectoryRow,
   TreeNode,
+  AuthStatus,
   AuthUser,
   ChatHistory,
   GithubStatus,
@@ -253,11 +254,20 @@ export const usePipeline = (repo?: string, runId?: string | null) =>
     refetchInterval: PIPELINE_POLL_MS,
   });
 
+export const useAuthStatus = () =>
+  useQuery({
+    queryKey: ["auth-status"],
+    queryFn: () => apiGet<AuthStatus>("/api/auth/status"),
+    staleTime: 0,
+    retry: 1,
+  });
+
 export const useMe = (enabled: boolean) =>
   useQuery({
     queryKey: ["me"],
     queryFn: () => apiGet<AuthUser>("/api/auth/me"),
     enabled,
+    retry: false,
   });
 
 export const useGithubStatus = () =>

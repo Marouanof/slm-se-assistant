@@ -526,10 +526,44 @@ export interface CiStep {
   state: string;
 }
 
+export type AuthMode = "password" | "pin";
+
 export interface AuthUser {
   id: number;
   email: string;
   name: string;
+  authMode?: AuthMode | null;
+  onboardingCompleted?: boolean;
+  recoveryKeyConfigured?: boolean;
+}
+
+export interface AuthStatus {
+  setupRequired: boolean;
+  onboardingCompleted: boolean;
+  authMode: AuthMode | null;
+  recoveryKeyConfigured: boolean;
+}
+
+export interface AuthSetupResponse {
+  token: string;
+  user: AuthUser;
+  authMode: AuthMode;
+  recoveryKey: string;
+  onboardingCompleted: boolean;
+}
+
+export interface UnlockResponse {
+  token: string;
+  user: AuthUser;
+  authMode: AuthMode | null;
+  onboardingCompleted: boolean;
+}
+
+export interface ChangeCredentialResponse {
+  ok: boolean;
+  authMode: AuthMode;
+  token: string;
+  user: AuthUser;
 }
 
 export interface GithubStatus {

@@ -1,16 +1,12 @@
 import { useSyncExternalStore } from "react";
+import type { AuthUser } from "../api/types";
 
 /**
- * Single-admin JWT session. The token and user profile persist in
+ * Local-first JWT session. The token and local profile persist in
  * `localStorage`; `client.ts` attaches the token to every API call and
- * clears the session on any 401. A tiny external store (same pattern as
- * keeps the Topbar avatar and route guard in sync.
+ * clears the session on any 401.
  */
-export interface AuthUser {
-  id: number;
-  email: string;
-  name: string;
-}
+export type { AuthUser };
 
 const TOKEN_KEY = "devslm-token";
 const USER_KEY = "devslm-user";
