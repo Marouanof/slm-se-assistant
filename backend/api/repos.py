@@ -75,11 +75,16 @@ def get_repo_row(session: Session, full_name: str) -> Repository | None:
     ).first()
 
 
-async def _sync_live_repos(session: Session, *, tolerate_outage: bool = False) -> list[tuple[Repository, bool]]:
+async def _sync_live_repos(
+    session: Session,
+    *,
+    tolerate_outage: bool = False,
+    force: bool = False,
+) -> list[tuple[Repository, bool]]:
     if not github_app.has_token():
         raise _unavailable(github_app.GitHubNotConfigured("GITHUB_TOKEN is not configured"))
     try:
-        live = await github_app.list_repos()
+        live = await github_app.list_repos(force=True) if force else await github_app.list_repos()
     except github_app.GitHubNotConfigured as exc:
         raise _unavailable(exc) from exc
     except httpx.TransportError as exc:
@@ -93,27 +98,39 @@ async def _sync_live_repos(session: Session, *, tolerate_outage: bool = False) -
     except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
 
+    existing_map = {
+        (r.owner, r.name): r for r in session.exec(select(Repository)).all()
+    }
     rows: list[tuple[Repository, bool]] = []
-    seen: set[int] = set()
+    dirty = False
     for item in live:
         full_name = item.get("full_name", "")
         if "/" not in full_name:
             continue
         owner, name = full_name.split("/", 1)
-        row = session.exec(
-            select(Repository).where(Repository.owner == owner, Repository.name == name)
-        ).first()
+        default_branch = item.get("default_branch") or "main"
+        row = existing_map.get((owner, name))
         if row is None:
-            row = Repository(owner=owner, name=name, default_branch=item.get("default_branch") or "main")
+            row = Repository(owner=owner, name=name, default_branch=default_branch)
             session.add(row)
-            session.flush()
-        else:
-            row.default_branch = item.get("default_branch") or row.default_branch
+            existing_map[(owner, name)] = row
+            dirty = True
+        elif row.default_branch != default_branch:
+            row.default_branch = default_branch
+            session.add(row)
+            dirty = True
         rows.append((row, bool(item.get("private"))))
-        seen.add(row.id)
-    session.commit()
-    for row, _ in rows:
-        session.refresh(row)
+    if dirty:
+        session.flush()
+        ids_and_flags = [(row.id, private) for row, private in rows if row.id is not None]
+        session.commit()
+        id_map = {
+            r.id: r
+            for r in session.exec(
+                select(Repository).where(Repository.id.in_([i for i, _ in ids_and_flags]))
+            ).all()
+        } if ids_and_flags else {}
+        rows = [(id_map[rid], priv) for rid, priv in ids_and_flags if rid in id_map]
     return sorted(rows, key=lambda pair: pair[1])
 
 
@@ -155,7 +172,7 @@ async def branches(repo_id: int, session: Session = Depends(get_session)):
 @router.post("/connect")
 async def connect(session: Session = Depends(get_session)):
     """Import the authenticated user's repositories from GitHub (no seeding)."""
-    rows = await _sync_live_repos(session)
+    rows = await _sync_live_repos(session, force=True)
     try:
         from integrations import github_secrets
 
@@ -269,17 +286,19 @@ async def _sync_live_pulls(session: Session, repo: Repository, limit: int) -> li
     except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
 
+    existing_map = {
+        p.number: p for p in session.exec(select(PullRequest).where(PullRequest.repo_id == repo.id)).all()
+    }
     rows: list[PullRequest] = []
     for item in live:
         number = item.get("number")
         if number is None:
             continue
-        row = session.exec(
-            select(PullRequest).where(PullRequest.repo_id == repo.id, PullRequest.number == number)
-        ).first()
+        row = existing_map.get(number)
         if row is None:
             row = PullRequest(repo_id=repo.id, number=number, title="", author="")
             session.add(row)
+            existing_map[number] = row
         row.title = item.get("title", "")
         row.author = (item.get("user") or {}).get("login", "")
         row.state = item.get("state", "open")
@@ -291,10 +310,13 @@ async def _sync_live_pulls(session: Session, repo: Repository, limit: int) -> li
         if created_at:
             row.created_at = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
         rows.append(row)
+    session.flush()
+    payload_rows = sorted(rows, key=lambda r: r.created_at, reverse=True)[:limit]
+    # Read attributes before commit expires ORM instances.
+    result_ids = [r.id for r in payload_rows]
     session.commit()
-    for row in rows:
-        session.refresh(row)
-    return sorted(rows, key=lambda r: r.created_at, reverse=True)[:limit]
+    id_map = {r.id: r for r in session.exec(select(PullRequest).where(PullRequest.id.in_(result_ids))).all()} if result_ids else {}
+    return [id_map[rid] for rid in result_ids if rid in id_map]
 
 
 @router.get("/{repo_id}/pulls")

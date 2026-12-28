@@ -12,13 +12,66 @@ import base64
 import hashlib
 import hmac
 import json
+import time
+import weakref
 
 import httpx
 
 from config import settings
 
 GITHUB_API = "https://api.github.com"
-DEFAULT_TIMEOUT = httpx.Timeout(connect=5.0, read=30.0, write=30.0, pool=5.0)
+DEFAULT_TIMEOUT = httpx.Timeout(connect=4.0, read=15.0, write=20.0, pool=5.0)
+_POOL_LIMITS = httpx.Limits(max_keepalive_connections=16, max_connections=32, keepalive_expiry=60.0)
+
+# Short-TTL in-memory cache keyed by (token_fingerprint, cache_key). Prevents
+# redundant round-trips to api.github.com when navigating across screens or
+# switching back to recently viewed files; invalidated on writes & token changes.
+_CACHE: dict[tuple[str, str], tuple[float, object]] = {}
+_CACHE_MAX_ENTRIES = 512
+
+# One persistent pooled AsyncClient per running event loop so consecutive
+# GitHub calls reuse warm TLS connections instead of handshaking every time.
+_LOOP_CLIENTS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _RetryClient]" = weakref.WeakKeyDictionary()
+
+
+def clear_cache(repo: str | None = None) -> None:
+    """Clear all cached GitHub responses, or only entries matching ``repo``."""
+    if repo is None:
+        _CACHE.clear()
+        return
+    needle = f":{repo}"
+    for key in [k for k in _CACHE if needle in k[1]]:
+        _CACHE.pop(key, None)
+
+
+def _token_fingerprint() -> str:
+    token = resolved_github_token()
+    if not token:
+        return "none"
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:12]
+
+
+def _cache_get(key: str):
+    entry = _CACHE.get((_token_fingerprint(), key))
+    if entry is None:
+        return None, False
+    expires_at, value = entry
+    if time.monotonic() >= expires_at:
+        _CACHE.pop((_token_fingerprint(), key), None)
+        return None, False
+    return value, True
+
+
+def _cache_set(key: str, value: object, ttl: float) -> None:
+    if len(_CACHE) >= _CACHE_MAX_ENTRIES:
+        now = time.monotonic()
+        expired = [k for k, (exp, _) in _CACHE.items() if now >= exp]
+        for k in expired:
+            _CACHE.pop(k, None)
+        if len(_CACHE) >= _CACHE_MAX_ENTRIES:
+            oldest_key = min(_CACHE, key=lambda k: _CACHE[k][0])
+            _CACHE.pop(oldest_key, None)
+    _CACHE[(_token_fingerprint(), key)] = (time.monotonic() + ttl, value)
 
 
 class GitHubNotConfigured(RuntimeError):
@@ -39,6 +92,7 @@ _RUNTIME_WEBHOOK_SECRET: str | None = None
 def set_runtime_github_token(value: str | None) -> None:
     global _RUNTIME_TOKEN
     _RUNTIME_TOKEN = value or None
+    clear_cache()
 
 
 def set_runtime_webhook_secret(value: str | None) -> None:
@@ -79,19 +133,27 @@ class _RetryClient(httpx.AsyncClient):
 
     async def send(self, request, **kwargs):  # type: ignore[override]
         last_exc: Exception | None = None
-        for attempt in range(4):
+        for attempt in range(2):
             try:
                 return await super().send(request, **kwargs)
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                 last_exc = exc
-                if attempt < 3:
-                    await asyncio.sleep(0.5 * (2**attempt))
+                if attempt < 1:
+                    await asyncio.sleep(0.35)
         assert last_exc is not None
         raise last_exc
 
 
 def _client() -> httpx.AsyncClient:
-    return _RetryClient(timeout=DEFAULT_TIMEOUT, follow_redirects=True)
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return _RetryClient(timeout=DEFAULT_TIMEOUT, limits=_POOL_LIMITS, follow_redirects=True)
+    client = _LOOP_CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        client = _RetryClient(timeout=DEFAULT_TIMEOUT, limits=_POOL_LIMITS, follow_redirects=True)
+        _LOOP_CLIENTS[loop] = client
+    return client
 
 
 def verify_webhook_signature(body: bytes, signature: str) -> bool:
@@ -115,8 +177,8 @@ async def validate_token(token: str) -> dict:
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    async with _client() as client:
-        resp = await client.get(f"{GITHUB_API}/user", headers=headers)
+    client = _client()
+    resp = await client.get(f"{GITHUB_API}/user", headers=headers)
     if resp.status_code == 401:
         raise GitHubTokenInvalid("GitHub rejected this token (401)")
     resp.raise_for_status()
@@ -144,35 +206,53 @@ def parse_workflow_run(payload: dict) -> dict:
 # --------------------------------------------------------------------------------------
 
 
-async def list_repos() -> list[dict]:
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/user/repos",
-            headers=_headers(),
-            params={"per_page": 100, "sort": "updated", "affiliation": "owner,collaborator,organization_member"},
-        )
-        resp.raise_for_status()
-        return resp.json()
+async def list_repos(*, force: bool = False) -> list[dict]:
+    cache_key = "list_repos"
+    if not force:
+        cached, hit = _cache_get(cache_key)
+        if hit:
+            return cached  # type: ignore[return-value]
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/user/repos",
+        headers=_headers(),
+        params={"per_page": 100, "sort": "updated", "affiliation": "owner,collaborator,organization_member"},
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    _cache_set(cache_key, data, ttl=60.0)
+    return data
 
 
 async def get_repo(repo: str) -> dict:
-    async with _client() as client:
-        resp = await client.get(f"{GITHUB_API}/repos/{repo}", headers=_headers())
-        resp.raise_for_status()
-        return resp.json()
+    cache_key = f"get_repo:{repo}"
+    cached, hit = _cache_get(cache_key)
+    if hit:
+        return cached  # type: ignore[return-value]
+    client = _client()
+    resp = await client.get(f"{GITHUB_API}/repos/{repo}", headers=_headers())
+    resp.raise_for_status()
+    data = resp.json()
+    _cache_set(cache_key, data, ttl=120.0)
+    return data
 
 
-async def list_branches(repo: str) -> list[dict]:
+async def list_branches(repo: str, *, force: bool = False) -> list[dict]:
     """Branch names for the branch selector, normalised to {name, sha, protected}."""
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/branches",
-            headers=_headers(),
-            params={"per_page": 100},
-        )
-        resp.raise_for_status()
-        items = resp.json()
-    return [
+    cache_key = f"list_branches:{repo}"
+    if not force:
+        cached, hit = _cache_get(cache_key)
+        if hit:
+            return cached  # type: ignore[return-value]
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/branches",
+        headers=_headers(),
+        params={"per_page": 100},
+    )
+    resp.raise_for_status()
+    items = resp.json()
+    result = [
         {
             "name": item.get("name", ""),
             "sha": (item.get("commit") or {}).get("sha", "")[:12],
@@ -181,29 +261,43 @@ async def list_branches(repo: str) -> list[dict]:
         for item in items
         if item.get("name")
     ]
+    _cache_set(cache_key, result, ttl=60.0)
+    return result
 
 
-async def list_pulls(repo: str, limit: int = 10, state: str = "all") -> list[dict]:
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/pulls",
-            headers=_headers(),
-            params={"state": state, "per_page": limit, "sort": "updated", "direction": "desc"},
-        )
-        resp.raise_for_status()
-        return resp.json()
+async def list_pulls(repo: str, limit: int = 10, state: str = "all", *, force: bool = False) -> list[dict]:
+    cache_key = f"list_pulls:{repo}:{state}:{limit}"
+    if not force:
+        cached, hit = _cache_get(cache_key)
+        if hit:
+            return cached  # type: ignore[return-value]
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/pulls",
+        headers=_headers(),
+        params={"state": state, "per_page": limit, "sort": "updated", "direction": "desc"},
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    _cache_set(cache_key, data, ttl=30.0)
+    return data
 
 
-async def get_tree(repo: str, ref: str = "main", name: str = "") -> dict:
+async def get_tree(repo: str, ref: str = "main", name: str = "", *, force: bool = False) -> dict:
     """Repository tree in the nested shape the UI expects."""
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/git/trees/{ref}",
-            headers=_headers(),
-            params={"recursive": "1"},
-        )
-        resp.raise_for_status()
-        data = resp.json()
+    cache_key = f"get_tree:{repo}:{ref}:{name}"
+    if not force:
+        cached, hit = _cache_get(cache_key)
+        if hit:
+            return cached  # type: ignore[return-value]
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/git/trees/{ref}",
+        headers=_headers(),
+        params={"recursive": "1"},
+    )
+    resp.raise_for_status()
+    data = resp.json()
 
     root = {"name": name or repo.split("/")[-1], "type": "dir", "children": []}
     dirs = {"": root}
@@ -222,34 +316,49 @@ async def get_tree(repo: str, ref: str = "main", name: str = "") -> dict:
                 dirs[prefix] = child
             parent = dirs[prefix]
         parent["children"].append({"name": parts[-1], "type": "file", "path": path})
+    _cache_set(cache_key, root, ttl=120.0)
     return root
 
 
-async def get_file(repo: str, path: str, ref: str | None = None) -> str | None:
+async def get_file(repo: str, path: str, ref: str | None = None, *, force: bool = False) -> str | None:
     """Decoded file contents, or None when the path does not exist."""
+    cache_key = f"get_file:{repo}:{ref or ''}:{path}"
+    if not force:
+        cached, hit = _cache_get(cache_key)
+        if hit:
+            return cached  # type: ignore[return-value]
     params = {"ref": ref} if ref else None
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), params=params
-        )
-        if resp.status_code == 404:
-            return None
-        resp.raise_for_status()
-        payload = resp.json()
-        if isinstance(payload, list):
-            return None
-        content = payload.get("content", "")
-        return base64.b64decode(content).decode(errors="replace")
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), params=params
+    )
+    if resp.status_code == 404:
+        return None
+    resp.raise_for_status()
+    payload = resp.json()
+    if isinstance(payload, list):
+        return None
+    content = payload.get("content", "")
+    decoded = base64.b64decode(content).decode(errors="replace")
+    _cache_set(cache_key, decoded, ttl=120.0)
+    return decoded
 
 
-async def get_pull_diff(repo: str, pr: int) -> str:
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/pulls/{pr}",
-            headers=_headers("application/vnd.github.v3.diff"),
-        )
-        resp.raise_for_status()
-        return resp.text
+async def get_pull_diff(repo: str, pr: int, *, force: bool = False) -> str:
+    cache_key = f"get_pull_diff:{repo}:{pr}"
+    if not force:
+        cached, hit = _cache_get(cache_key)
+        if hit:
+            return cached  # type: ignore[return-value]
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/pulls/{pr}",
+        headers=_headers("application/vnd.github.v3.diff"),
+    )
+    resp.raise_for_status()
+    text = resp.text
+    _cache_set(cache_key, text, ttl=60.0)
+    return text
 
 
 # --------------------------------------------------------------------------------------
@@ -369,28 +478,29 @@ async def commit_file(
 ) -> dict:
     """Create/update a file on a branch (creating the branch if needed)."""
     base = base_branch or await _get_default_branch(repo)
-    async with _client() as client:
-        await _ensure_branch(client, repo, branch, base)
+    client = _client()
+    await _ensure_branch(client, repo, branch, base)
 
-        existing = await client.get(
-            f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), params={"ref": branch}
-        )
-        payload: dict = {
-            "message": message,
-            "content": base64.b64encode(content.encode()).decode(),
-            "branch": branch,
-        }
-        if existing.status_code == 200:
-            payload["sha"] = existing.json().get("sha")
-        resp = await client.put(f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), json=payload)
-        resp.raise_for_status()
-        data = resp.json()
-        return {
-            "sha": (data.get("commit") or {}).get("sha", "")[:12],
-            "branch": branch,
-            "path": path,
-            "url": (data.get("commit") or {}).get("html_url", ""),
-        }
+    existing = await client.get(
+        f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), params={"ref": branch}
+    )
+    payload: dict = {
+        "message": message,
+        "content": base64.b64encode(content.encode()).decode(),
+        "branch": branch,
+    }
+    if existing.status_code == 200:
+        payload["sha"] = existing.json().get("sha")
+    resp = await client.put(f"{GITHUB_API}/repos/{repo}/contents/{path}", headers=_headers(), json=payload)
+    resp.raise_for_status()
+    clear_cache(repo)
+    data = resp.json()
+    return {
+        "sha": (data.get("commit") or {}).get("sha", "")[:12],
+        "branch": branch,
+        "path": path,
+        "url": (data.get("commit") or {}).get("html_url", ""),
+    }
 
 
 # --------------------------------------------------------------------------------------
