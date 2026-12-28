@@ -175,7 +175,7 @@ export default function DevOps() {
                   <button
                     onClick={() => setStep(s.name)}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                      step === s.name ? "border-alav/40 bg-alav font-semibold text-ink" : "hover:text-fg border-slate-800 text-slate-300 hover:bg-slate-800/60"
+                      step === s.name ? "border-alav/40 bg-alav font-semibold text-ink" : "border-line bg-raised/40 text-slate-300 hover:bg-hover hover:text-fg"
                     }`}
                   >
                     <span
@@ -199,7 +199,7 @@ export default function DevOps() {
                 </div>
               ))}
             </div>
-            <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
               <div className={`h-1 rounded-full ${activeIdx >= 0 ? "bg-warn" : "bg-success"}`} style={{ width: `${progressPct}%` }} />
             </div>
           </>
@@ -210,7 +210,7 @@ export default function DevOps() {
         <Card title="Step output" subtitle={step || "no step"} className="col-span-2" icon="terminal">
           <pre
             ref={logRef}
-            className="h-48 overflow-auto rounded-xl border border-slate-800 bg-slate-900 p-3 font-mono text-xs leading-relaxed text-slate-100"
+            className="h-48 overflow-auto rounded-xl border border-line bg-raised/60 p-3 font-mono text-xs leading-relaxed text-slate-100"
           >
             {lines.length ? lines.join("\n") : step ? "streaming…" : "No GitHub Actions job selected."}
           </pre>
@@ -221,7 +221,7 @@ export default function DevOps() {
             <div className="flex flex-col gap-2" role="status" aria-label="Loading">
               <span className="sr-only">Loading environments…</span>
               {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="rounded-xl border p-3 border-slate-800">
+                <div key={i} className="rounded-xl border border-line bg-raised/40 p-3">
                   <div className="flex items-center justify-between">
                     <Skeleton className="h-4 w-24" />
                     <Skeleton className="h-4 w-14" />
@@ -236,7 +236,7 @@ export default function DevOps() {
           ) : (
           <ul className="flex flex-col gap-2">
             {(envsData?.environments ?? []).map((e) => (
-              <li key={e.name} className="rounded-xl border border-slate-800 bg-slate-900/40 p-3 text-xs">
+              <li key={e.name} className="rounded-xl border border-line bg-raised/50 p-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-200">{e.name}</span>
                   <span className={e.health === "healthy" ? "text-success" : e.health === "degraded" ? "text-warn" : "text-slate-400"}>
@@ -313,7 +313,7 @@ export default function DevOps() {
               {runs.map((r) => (
                 <tr
                   key={r.id}
-                  className={`cursor-pointer border-t border-slate-800 text-slate-300 hover:bg-slate-800/60 ${
+                  className={`cursor-pointer border-t border-line text-slate-300 hover:bg-hover/60 ${
                     r.id === runId ? "bg-slate-500/10" : ""
                   }`}
                   onClick={() => {
@@ -370,9 +370,9 @@ export default function DevOps() {
           />
         )}
         {repoName && !!deployHistory?.length && (
-          <div className="overflow-auto rounded-xl border border-slate-800">
+          <div className="overflow-auto rounded-xl border border-line">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950">
+              <thead className="bg-raised/60">
                 <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
                   <th className="px-3 py-2">When</th>
                   <th className="px-3 py-2">Env</th>
@@ -384,7 +384,7 @@ export default function DevOps() {
               </thead>
               <tbody>
                 {deployHistory.map((d) => (
-                  <tr key={d.id} className="border-t border-slate-800">
+                  <tr key={d.id} className="border-t border-line">
                     <td className="px-3 py-2 font-mono text-slate-500">{d.createdAt.slice(0, 19).replace("T", " ")}</td>
                     <td className="px-3 py-2 text-slate-300">{d.env}</td>
                     <td className="px-3 py-2 text-slate-300">{d.action}</td>

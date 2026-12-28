@@ -31,25 +31,60 @@ import { parseUnifiedDiff } from "../lib/diff";
 import { collectDirKeys, collectPythonFiles, flattenFiles, languageOf } from "../lib/tree";
 import type { Finding, QualityAdapter, QualitySummary, TreeNode } from "../api/types";
 
-/** Monaco theme matching the dark wireframe surfaces (registered once). */
+let monacoThemeRegistered = false;
+
+/** Monaco theme matching the dark wireframe surfaces (registered once).
+ *  NOTE: Monaco only accepts #RRGGBB / #RRGGBBAA hex values — rgba(...)
+ *  strings are rejected and fall back to bright red on scrollbars/borders. */
 function defineDevslmTheme(monaco: Monaco) {
+  if (monacoThemeRegistered) return;
+  monacoThemeRegistered = true;
   monaco.editor.defineTheme("devslm-dark", {
     base: "vs-dark",
     inherit: true,
     rules: [],
     colors: {
       "editor.background": "#0d0d0f",
+      "editor.foreground": "#dcdce0",
       "editor.lineHighlightBackground": "#151518",
+      "editor.selectionBackground": "#c9d0ec30",
+      "editor.inactiveSelectionBackground": "#c9d0ec18",
       "editorLineNumber.foreground": "#6f6f79",
       "editorLineNumber.activeForeground": "#9d9da6",
       "editorIndentGuide.background1": "#1a1a1e",
-      "editorIndentGuide.activeBackground1": "#232328",
+      "editorIndentGuide.activeBackground1": "#2d2d34",
       "editorWidget.background": "#151518",
-      "editorWidget.border": "rgba(255,255,255,0.09)",
+      "editorWidget.border": "#ffffff17",
       "editorSuggestWidget.selectedBackground": "#1a1a1e",
-      "scrollbarSlider.background": "rgba(255,255,255,0.12)",
-      "scrollbarSlider.hoverBackground": "rgba(255,255,255,0.2)",
+      "scrollbar.shadow": "#00000000",
+      "scrollbarSlider.background": "#ffffff1f",
+      "scrollbarSlider.hoverBackground": "#ffffff33",
+      "scrollbarSlider.activeBackground": "#ffffff44",
+      "diffEditor.insertedTextBackground": "#3ddc841c",
+      "diffEditor.removedTextBackground": "#ff6b6b1c",
+      "diffEditor.insertedLineBackground": "#3ddc8412",
+      "diffEditor.removedLineBackground": "#ff6b6b12",
+      "diffEditor.diagonalFill": "#ffffff0d",
+      "editorGutter.addedBackground": "#3ddc8480",
+      "editorGutter.deletedBackground": "#ff6b6b70",
+      "editorGutter.modifiedBackground": "#c9d0ec80",
+      "editorOverviewRuler.border": "#00000000",
+      "editorOverviewRuler.addedForeground": "#3ddc8466",
+      "editorOverviewRuler.deletedForeground": "#ff6b6b55",
+      "editorOverviewRuler.modifiedForeground": "#c9d0ec55",
+      "editorOverviewRuler.errorForeground": "#ff6b6b88",
+      "editorOverviewRuler.warningForeground": "#ffa23a88",
     },
+  });
+  // Disable noisy semantic error squiggles when previewing single remote files
+  // without their project's node_modules / tsconfig.
+  monaco.languages.typescript?.typescriptDefaults?.setDiagnosticsOptions({
+    noSemanticValidation: true,
+    noSyntaxValidation: false,
+  });
+  monaco.languages.typescript?.javascriptDefaults?.setDiagnosticsOptions({
+    noSemanticValidation: true,
+    noSyntaxValidation: false,
   });
 }
 
@@ -116,7 +151,7 @@ function TreeBranch({
         style={{ paddingLeft: pad }}
         onClick={() => onSelect(path)}
       >
-        <Icon name="file-code" size={12} className={active ? "text-white/80" : "text-slate-500"} />
+        <Icon name="file-code" size={12} className={active ? "text-ink/75" : "text-slate-500"} />
         <span className="truncate">{node.name}</span>
       </button>
     );
@@ -465,7 +500,7 @@ export default function CodeAnalysis() {
     { label: "Coverage", value: quality?.measured && quality.coverage != null ? `${Math.round(quality.coverage * 100)}%` : "—" },
     { label: "Complexity", value: quality?.complexity != null ? `${quality.complexity}` : "—" },
     { label: "Maintainability", value: quality?.maintainability ?? "—" },
-    { label: "Vulns", value: quality ? `${quality.vulnCount}` : "—", danger: true },
+    { label: "Vulns", value: quality ? `${quality.vulnCount}` : "—", danger: (quality?.vulnCount ?? 0) > 0 },
   ];
 
   const canReview = !!repoFullName && (selectedPr != null || !!selectedFile);
@@ -593,7 +628,7 @@ export default function CodeAnalysis() {
               <QueryError error={fileContent.error} onRetry={() => void fileContent.refetch()} title="Couldn't load this file" />
             </div>
           )}
-          <div className="h-[420px] overflow-hidden rounded-xl border border-slate-800">
+          <div className="h-[420px] overflow-hidden rounded-xl border border-line bg-surface">
             {diffPending ? (
               <SkeletonCodeLines lines={18} className="h-full" />
             ) : selectedFile && !diffEntry && fileContent.isPending ? (
@@ -684,7 +719,7 @@ export default function CodeAnalysis() {
           </span>
         </div>
         {analysisQuery.isError && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs text-danger border-red-500/30 bg-red-500/10">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
             <span>{errorMessage(analysisQuery.error)}</span>
             <Button size="xs" variant="secondary" uppercase onClick={() => setAnalysisToken((t) => t + 1)}>
               Retry
@@ -696,7 +731,7 @@ export default function CodeAnalysis() {
             <button
               key={t.label}
               onClick={() => setReportOpen(true)}
-              className="rounded-xl border p-3 text-left border-slate-800 bg-slate-900 hover:border-slate-500/40"
+              className="rounded-xl border border-line bg-raised/50 p-3 text-left transition-colors hover:border-white/20 hover:bg-hover"
             >
               <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">{t.label}</div>
               {!quality && !!targetPath && persisted.isPending ? (
@@ -725,7 +760,7 @@ export default function CodeAnalysis() {
           }
         >
           {analysisQuery.isFetching && !adapters.length && (
-            <div className="flex flex-col divide-y divide-slate-800" role="status" aria-label="Loading">
+            <div className="flex flex-col divide-y divide-line" role="status" aria-label="Loading">
               <span className="sr-only">Running analysis…</span>
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} aria-hidden="true" className="flex items-center justify-between py-2">
@@ -745,7 +780,7 @@ export default function CodeAnalysis() {
             <EmptyState title="No adapters" hint="No static analysis adapters are available." icon="shield" />
           )}
           {!!adapters.length && (
-            <ul className="divide-y divide-slate-800">
+            <ul className="divide-y divide-line">
               {adapters.map((a) => (
                 <li key={a.tool}>
                   <button
@@ -802,7 +837,7 @@ export default function CodeAnalysis() {
           {findingList.map((f) => {
             const isApplied = applied.has(f.id) || f.status === "applied";
             return (
-              <li key={f.id} className="rounded-xl border p-3 border-slate-800 bg-slate-900">
+              <li key={f.id} className="rounded-xl border border-line bg-raised/50 p-3">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-semibold text-slate-300">F-{f.id}</span>
                   <Pill label={f.severity} tone={f.severity} />
@@ -833,7 +868,7 @@ export default function CodeAnalysis() {
                 <div className="flex flex-col gap-3" role="status" aria-label="Loading">
                   <span className="sr-only">Review running…</span>
                   {Array.from({ length: 2 }).map((_, i) => (
-                    <div key={i} aria-hidden="true" className="rounded-xl border p-3 border-slate-800 bg-slate-900">
+                    <div key={i} aria-hidden="true" className="rounded-xl border border-line bg-raised/50 p-3">
                       <div className="flex items-center justify-between">
                         <Skeleton className="h-3.5 w-10" />
                         <Skeleton className="h-5 w-16 rounded-full" />
@@ -891,9 +926,9 @@ export default function CodeAnalysis() {
           />
         )}
         {repoFullName && !!reviewRuns?.length && (
-          <div className="overflow-auto rounded-xl border border-slate-800">
+          <div className="overflow-auto rounded-xl border border-line">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950">
+              <thead className="bg-raised/60">
                 <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
                   <th className="px-3 py-2">When</th>
                   <th className="px-3 py-2">Target</th>
@@ -906,7 +941,7 @@ export default function CodeAnalysis() {
               </thead>
               <tbody>
                 {reviewRuns.map((r) => (
-                  <tr key={r.id} className="border-t border-slate-800">
+                  <tr key={r.id} className="border-t border-line">
                     <td className="px-3 py-2 font-mono text-slate-500">{r.createdAt.slice(0, 19).replace("T", " ")}</td>
                     <td className="px-3 py-2 font-mono text-slate-400">
                       {r.pr != null ? `PR #${r.pr}` : r.path || "(repo)"}
@@ -970,7 +1005,7 @@ export default function CodeAnalysis() {
           Posts a review comment (with the suggested change, when provided) to PR #{activeReview?.pr ?? "—"} on GitHub.
           Nothing is written to a branch.
         </p>
-        <pre className="overflow-auto rounded-xl border p-3 font-mono text-xs leading-relaxed border-slate-800 bg-slate-950 text-slate-300">
+        <pre className="overflow-auto rounded-xl border border-line bg-raised/70 p-3 font-mono text-xs leading-relaxed text-slate-300">
           {patchFinding?.suggested_patch || "(no suggested patch provided)"}
         </pre>
       </Modal>
@@ -978,7 +1013,7 @@ export default function CodeAnalysis() {
       <Modal open={reportOpen} title="Static analysis report" onClose={() => setReportOpen(false)} wide>
         <div className="grid grid-cols-4 gap-3">
           {tiles.map((t) => (
-            <div key={t.label} className="rounded-xl border p-3 border-slate-800 bg-slate-900/40">
+            <div key={t.label} className="rounded-xl border border-line bg-raised/50 p-3">
               <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">{t.label}</div>
               <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-100"}`}>
                 {t.value}
@@ -1003,7 +1038,7 @@ export default function CodeAnalysis() {
               </thead>
               <tbody>
                 {(a.issues ?? []).map((issue, i) => (
-                  <tr key={i} className="border-t border-slate-800">
+                  <tr key={i} className="border-t border-line">
                     <td className="py-1 tabular-nums">{issue.line}</td>
                     <td className="py-1 text-slate-400">{issue.rule}</td>
                     <td className="py-1">{issue.message}</td>

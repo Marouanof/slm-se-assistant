@@ -41,10 +41,10 @@ body {
 
 /* Subtle dot-grid backdrop matching the onboarding canvas. */
 .app-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(88% 82% at 50% 18%, black 25%, rgba(0, 0, 0, 0.25) 75%, transparent 100%);
-  -webkit-mask-image: radial-gradient(88% 82% at 50% 18%, black 25%, rgba(0, 0, 0, 0.25) 75%, transparent 100%);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.115) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(96% 92% at 50% 24%, black 42%, rgba(0, 0, 0, 0.48) 82%, transparent 100%);
+  -webkit-mask-image: radial-gradient(96% 92% at 50% 24%, black 42%, rgba(0, 0, 0, 0.48) 82%, transparent 100%);
 }
 
 /* Logomark gradient tile (pale yellow -> mint -> lavender). */
@@ -95,8 +95,15 @@ body {
   }
 }
 
-/* Subtle, consistent transition across the app. */
-* {
+/* Smooth transitions on interactive controls only (avoiding `*` prevents
+   compositing/diff overhead across Monaco, Recharts, and route switches). */
+a,
+button,
+input,
+select,
+textarea,
+[role="button"],
+[role="switch"] {
   transition-property: color, background-color, border-color, box-shadow, opacity, transform;
   transition-duration: 130ms;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
@@ -104,6 +111,26 @@ body {
 
 button:active {
   transition-duration: 80ms;
+}
+
+/* Crisp GPU-composited route transition (no layout/paint thrashing). */
+.page-enter {
+  animation: page-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-enter {
+    animation: none;
+  }
 }
 
 /* Visible focus ring for keyboard users only (wireframe focus = pale yellow). */
@@ -149,10 +176,10 @@ textarea {
 }
 
 .onboarding-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(60% 55% at 50% 34%, black 0%, transparent 100%);
-  -webkit-mask-image: radial-gradient(60% 55% at 50% 34%, black 0%, transparent 100%);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(72% 65% at 50% 34%, black 20%, rgba(0, 0, 0, 0.35) 75%, transparent 100%);
+  -webkit-mask-image: radial-gradient(72% 65% at 50% 34%, black 20%, rgba(0, 0, 0, 0.35) 75%, transparent 100%);
 }
 
 .onboarding-orb {

@@ -45,9 +45,9 @@ function useCountdown(seconds: number, onZero?: () => void) {
 }
 
 const TONES: Record<"warn" | "danger" | "info", { border: string; icon: IconName; iconCls: string }> = {
-  danger: { border: "border-red-500/30 bg-red-500/10", icon: "alert-octagon", iconCls: "text-danger" },
-  warn: { border: "border-amber-500/30 bg-amber-500/10", icon: "alert-triangle", iconCls: "text-warn" },
-  info: { border: "border-slate-800 bg-slate-950", icon: "info", iconCls: "text-slate-300" },
+  danger: { border: "border-danger/25 bg-danger/[0.08]", icon: "alert-octagon", iconCls: "text-danger" },
+  warn: { border: "border-warn/25 bg-warn/[0.08]", icon: "alert-triangle", iconCls: "text-warn" },
+  info: { border: "border-line bg-raised/70", icon: "info", iconCls: "text-slate-300" },
 };
 
 function Banner({

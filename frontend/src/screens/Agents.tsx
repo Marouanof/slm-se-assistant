@@ -461,7 +461,7 @@ export default function Agents() {
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
             />
             <input
-              className="w-full rounded-lg border py-2 pl-9 pr-3 text-sm border-slate-800 bg-slate-900 text-slate-200 placeholder:text-slate-500 disabled:bg-slate-800 focus:border-alav/60"
+              className="w-full rounded-[10px] border border-line bg-white/[0.035] py-2 pl-9 pr-3 text-sm text-slate-200 backdrop-blur-md placeholder:text-slate-500 focus:border-alav/60 focus:bg-white/[0.05] focus:outline-none disabled:opacity-50"
               placeholder="Message the agent… (/review, /fix, /test)"
               value={input}
               disabled={streaming || !repoSettled}

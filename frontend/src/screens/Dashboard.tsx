@@ -121,7 +121,7 @@ export default function Dashboard() {
 
       {reposQuery.isError && (
         <Card title="GitHub repositories" icon="git-branch">
-          <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs text-danger border-red-500/30 bg-red-500/10">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
             <span>{errorMessage(reposQuery.error)}</span>
             <Button size="xs" variant="secondary" uppercase onClick={() => reposQuery.refetch()}>
               Retry
@@ -147,7 +147,7 @@ export default function Dashboard() {
         <>
           <div className="grid grid-cols-3 gap-4">
             <Card title="Recent pull requests" className="col-span-2" icon="git-branch" padded={false}>
-              <div className="flex flex-col divide-y px-5 py-2 divide-slate-800" role="status" aria-label="Loading">
+              <div className="flex flex-col divide-y divide-line px-5 py-2" role="status" aria-label="Loading">
                 <span className="sr-only">Loading…</span>
                 {Array.from({ length: 5 }).map((_, i) => (
                   <SkeletonListRow key={i} />
@@ -173,7 +173,7 @@ export default function Dashboard() {
             <Card title="Quality snapshot" icon="shield-check">
               <div className="grid grid-cols-2 gap-3">
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="rounded-xl border p-3 border-slate-800 bg-slate-900/40">
+                  <div key={i} className="rounded-xl border border-line bg-raised/50 p-3">
                     <Skeleton className="h-3 w-16" />
                     <Skeleton className="mt-2.5 h-6 w-14" />
                   </div>
@@ -196,7 +196,7 @@ export default function Dashboard() {
               >
                 <div className="px-5 py-2">
                   {pulls == null && !pullsError && (
-                    <div className="divide-y divide-slate-800" role="status" aria-label="Loading">
+                    <div className="divide-y divide-line" role="status" aria-label="Loading">
                       <span className="sr-only">Loading…</span>
                       {Array.from({ length: 5 }).map((_, i) => (
                         <SkeletonListRow key={i} />
@@ -208,7 +208,7 @@ export default function Dashboard() {
                       <QueryError error={pullsErr} onRetry={() => void pullsQuery.refetch()} title="Couldn't load pull requests" />
                     </div>
                   )}
-                  <ul className={`divide-y divide-slate-800 ${pulls == null ? "hidden" : ""}`}>
+                  <ul className={`divide-y divide-line ${pulls == null ? "hidden" : ""}`}>
                     {(pulls ?? []).map((pr) => (
                       <li key={pr.id} className="flex items-center justify-between gap-3">
                         <button
@@ -344,7 +344,7 @@ export default function Dashboard() {
                             : (raw ?? 0);
                     return (
                       qualityQuery.isPending ? (
-                        <div key={t.label} className="rounded-xl border p-3 border-slate-800 bg-slate-900/40">
+                        <div key={t.label} className="rounded-xl border border-line bg-raised/50 p-3">
                           <div className="flex items-center gap-1.5">
                             <Icon name={t.icon} size={12} className="text-slate-500" />
                             <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400">{t.label}</span>
@@ -355,13 +355,13 @@ export default function Dashboard() {
                       <Link
                         key={t.label}
                         to={t.to}
-                        className="group rounded-xl border p-3 border-slate-800 bg-slate-900/40 hover:border-slate-500/40 hover:bg-slate-500/10"
+                        className="group rounded-xl border border-line bg-raised/50 p-3 transition-colors hover:border-white/20 hover:bg-hover"
                       >
                         <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400">
                           <Icon name={t.icon} size={12} className="group-hover:text-slate-500 text-slate-500" />
                           {t.label}
                         </div>
-                        <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-100"}`}>
+                        <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger && Number(value) > 0 ? "text-danger" : "text-slate-100"}`}>
                           {value}
                         </div>
                       </Link>

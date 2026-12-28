@@ -58,13 +58,18 @@ export const useMetrics = () =>
   useQuery({ queryKey: ["metrics"], queryFn: () => apiGet<KpiSummary>("/api/metrics/summary") });
 
 export const useRepos = () =>
-  useQuery({ queryKey: ["repos"], queryFn: () => apiGet<Repo[]>("/api/repos") });
+  useQuery({
+    queryKey: ["repos"],
+    queryFn: () => apiGet<Repo[]>("/api/repos"),
+    staleTime: 60_000,
+  });
 
 export const useRepoBranches = (repoId?: number) =>
   useQuery({
     queryKey: ["branches", repoId],
     queryFn: () => apiGet<RepoBranch[]>(`/api/repos/${repoId}/branches`),
     enabled: repoId != null,
+    staleTime: 60_000,
   });
 
 export const usePulls = (repoId?: number, limit = 5) =>
@@ -72,10 +77,15 @@ export const usePulls = (repoId?: number, limit = 5) =>
     queryKey: ["pulls", repoId, limit],
     queryFn: () => apiGet<PullRequest[]>(`/api/repos/${repoId}/pulls?limit=${limit}`),
     enabled: repoId != null,
+    staleTime: 30_000,
   });
 
 export const useAgents = () =>
-  useQuery({ queryKey: ["agents"], queryFn: () => apiGet<Agent[]>("/api/agents") });
+  useQuery({
+    queryKey: ["agents"],
+    queryFn: () => apiGet<Agent[]>("/api/agents"),
+    staleTime: 60_000,
+  });
 
 export const useAgentHistory = (agentId: string | null, threadId: string) =>
   useQuery({
@@ -147,6 +157,7 @@ export const useReviewRuns = (repo?: string, limit = 30) =>
   useQuery({
     queryKey: ["review-runs", repo, limit],
     queryFn: () => apiGet<ReviewRunRow[]>(`/api/reviews?repo=${enc(repo ?? "")}&limit=${limit}`),
+    staleTime: 30_000,
   });
 
 /** Persisted quality/security scan history. */
@@ -170,6 +181,7 @@ export const useRepoTree = (repoId?: number, ref?: string) =>
     queryFn: () =>
       apiGet<TreeNode>(`/api/repos/${repoId}/tree${ref ? `?ref=${enc(ref)}` : ""}`),
     enabled: repoId != null,
+    staleTime: 120_000,
   });
 
 const encPath = (path: string) => path.split("/").map(enc).join("/");
@@ -182,6 +194,7 @@ export const useFileContent = (repoId?: number, path?: string | null, ref?: stri
         `/api/repos/${repoId}/files/${path ? encPath(path) : ""}${ref ? `?ref=${enc(ref)}` : ""}`,
       ),
     enabled: repoId != null && !!path,
+    staleTime: 120_000,
   });
 
 export const usePullDiff = (repoId?: number, pr?: number | null) =>
@@ -189,6 +202,7 @@ export const usePullDiff = (repoId?: number, pr?: number | null) =>
     queryKey: ["diff", repoId, pr],
     queryFn: () => apiGet<PullDiff>(`/api/repos/${repoId}/pulls/${pr}/diff`),
     enabled: repoId != null && pr != null,
+    staleTime: 60_000,
   });
 
 export const useQualitySummary = (repo?: string, path?: string | null, ref?: string) =>
@@ -201,6 +215,7 @@ export const useQualitySummary = (repo?: string, path?: string | null, ref?: str
         }`,
       ),
     enabled: !!repo,
+    staleTime: 30_000,
   });
 
 export const useQualityAdapters = (repo?: string, path?: string | null, ref?: string, token = 0) =>

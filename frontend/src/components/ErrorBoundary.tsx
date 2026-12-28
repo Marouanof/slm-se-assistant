@@ -24,7 +24,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (this.state.error) {
       return (
         <div className="flex flex-col items-center gap-3 py-20 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-xl border text-danger border-red-500/30 bg-red-500/10">
+          <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-danger/25 bg-danger/[0.08] text-danger">
             <Icon name="alert-octagon" size={22} />
           </span>
           <p className="text-sm font-semibold text-slate-200">Something went wrong</p>

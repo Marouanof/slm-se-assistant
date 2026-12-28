@@ -192,7 +192,7 @@ export default function Security() {
             <button
               key={key}
               onClick={() => setFilter(active ? null : category)}
-              className={`rounded-xl text-left transition-shadow ${active ? "ring-2 ring-alav ring-offset-2 ring-offset-slate-950" : ""}`}
+              className={`rounded-[14px] text-left transition-shadow ${active ? "ring-2 ring-alav ring-offset-2 ring-offset-[#030305]" : ""}`}
             >
               <KpiTile
                 label={label}
@@ -255,9 +255,9 @@ export default function Security() {
               <QueryError error={findingsErr} onRetry={() => void findingsQuery.refetch()} title="Couldn't load findings" />
             )}
             {findings != null && (
-              <div className="overflow-auto rounded-xl border border-slate-800">
+              <div className="overflow-auto rounded-xl border border-line">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-950">
+                  <thead className="bg-raised/60">
                     <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
                       <th className="px-3 py-2">Severity</th>
                       <th className="px-3 py-2">Location</th>
@@ -266,7 +266,7 @@ export default function Security() {
                   </thead>
                   <tbody>
                     {(findings ?? []).map((f) => (
-                      <tr key={f.id} className="border-t border-slate-800">
+                      <tr key={f.id} className="border-t border-line">
                         <td className="px-3 py-2">
                           <Pill label={f.severity} tone={f.severity} />
                         </td>
@@ -321,9 +321,9 @@ export default function Security() {
           />
         )}
         {repoName && !!scans?.length && (
-          <div className="overflow-auto rounded-xl border border-slate-800">
+          <div className="overflow-auto rounded-xl border border-line">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950">
+              <thead className="bg-raised/60">
                 <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
                   <th className="px-3 py-2">When</th>
                   <th className="px-3 py-2">Ref</th>
@@ -335,7 +335,7 @@ export default function Security() {
               </thead>
               <tbody>
                 {scans.map((s) => (
-                  <tr key={s.id} className="border-t border-slate-800">
+                  <tr key={s.id} className="border-t border-line">
                     <td className="px-3 py-2 font-mono text-slate-500">{s.createdAt.slice(0, 19).replace("T", " ")}</td>
                     <td className="px-3 py-2 font-mono text-slate-400">{s.ref || "(default)"}</td>
                     <td className="px-3 py-2 tabular-nums text-slate-300">{s.filesScanned}</td>
@@ -382,7 +382,7 @@ export default function Security() {
                   <button
                     ref={(el) => registerThreatRef(t.id, el)}
                     className={`flex w-full items-center justify-between gap-2 rounded-md px-1.5 py-1 text-left ${
-                      i === threatCursor ? "bg-slate-950 ring-1 ring-inset ring-alav" : ""
+                      i === threatCursor ? "bg-hover ring-1 ring-inset ring-alav" : ""
                     }`}
                     onClick={() => setOpenThreat(openThreat === t.id ? null : t.id)}
                   >
@@ -395,7 +395,7 @@ export default function Security() {
                     <Pill label={t.severity} tone={t.severity} />
                   </button>
                   {openThreat === t.id && (
-                    <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-slate-800 bg-slate-950 p-3">
+                    <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-line bg-raised/70 p-3">
                       <Row k="Raw input" v={t.rawInput} />
                       <Row k="Detector" v={t.detector} />
                       <Row k="Action" v={t.action} />
@@ -475,7 +475,7 @@ export default function Security() {
               <div className="flex flex-col gap-2" role="status" aria-label="Loading">
                 <span className="sr-only">Loading approvals…</span>
                 {Array.from({ length: 2 }).map((_, i) => (
-                  <div key={i} className="rounded-xl border p-3 border-slate-800">
+                  <div key={i} className="rounded-xl border border-line bg-raised/40 p-3">
                     <div className="flex items-center justify-between">
                       <Skeleton className="h-3.5 w-36" />
                       <Skeleton className="h-3.5 w-24" />
@@ -491,7 +491,7 @@ export default function Security() {
           )}
           <ul className={`flex flex-col gap-2 ${approvals == null ? "hidden" : ""}`}>
             {(approvals ?? []).map((a) => (
-              <li key={a.id} className="rounded-xl border border-slate-800 bg-slate-900/40 p-3 text-xs">
+              <li key={a.id} className="rounded-xl border border-line bg-raised/50 p-3 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-slate-200">
                     #{a.id} <span className="font-normal text-slate-400">{a.agentId} · {a.tool}</span>
@@ -534,7 +534,7 @@ export default function Security() {
           )}
           <ul className={`flex flex-col gap-1 text-xs ${audit == null ? "hidden" : ""}`}>
             {(audit ?? []).map((a) => (
-              <li key={a.id} className="flex items-center justify-between border-b border-slate-800 py-1">
+              <li key={a.id} className="flex items-center justify-between border-b border-line py-1">
                 <span className="truncate text-slate-300">
                   <span className="font-mono text-slate-500">{a.action}</span> · {a.agentId} · {a.tool}
                 </span>

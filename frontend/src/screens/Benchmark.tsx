@@ -33,13 +33,13 @@ const deltaPp = (delta: number): string =>
 
 function deltaTone(delta: number): string {
   if (delta === 0) return "text-slate-500";
-  return delta > 0 ? "text-emerald-400" : "text-red-400";
+  return delta > 0 ? "text-success" : "text-danger";
 }
 
 /** Dashed callout used wherever a required metric was never measured. */
 function Unavailable({ children }: { children?: ReactNode }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-dashed px-3 py-2 text-[11px] leading-relaxed border-slate-700 bg-slate-900/40 text-slate-400">
+    <div className="flex items-start gap-2 rounded-lg border border-dashed border-white/[0.12] bg-raised/50 px-3 py-2 text-[11px] leading-relaxed text-slate-400">
       <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0 text-warn" />
       <span>{children ?? "Not measured in this study — unavailable, not zero."}</span>
     </div>
@@ -58,7 +58,7 @@ const TH = "py-2 pr-3 text-left text-[10px] font-normal uppercase tracking-[0.16
 const TD = "py-2 pr-3 tabular-nums text-slate-300";
 
 function Row({ children }: { children: ReactNode }) {
-  return <tr className="border-t border-slate-800">{children}</tr>;
+  return <tr className="border-t border-line">{children}</tr>;
 }
 
 function ChartTip({
@@ -133,7 +133,7 @@ function OptimizationComparisons({ optimizations }: { optimizations: BenchmarkOp
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-slate-100">{opt.label}</span>
             {!opt.available && (
-              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-400">
+              <span className="rounded bg-warn/10 px-1.5 py-0.5 text-[10px] font-medium text-warn">
                 not run
               </span>
             )}
@@ -162,7 +162,7 @@ function OptimizationComparisons({ optimizations }: { optimizations: BenchmarkOp
                           <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
                           <td className={`py-2 pr-3 text-xs ${
                             r.decision === "candidate_pilot"
-                              ? "text-emerald-400"
+                              ? "text-success"
                               : "text-slate-400"
                           }`}>
                             {r.decision}
@@ -219,7 +219,7 @@ function OptimizationComparisons({ optimizations }: { optimizations: BenchmarkOp
                 <p className="mt-2 text-[11px] text-slate-500">{opt.note}</p>
               )}
               {opt.unavailable && opt.unavailable.length > 0 && (
-                <p className="mt-1 text-[11px] text-amber-400">
+                <p className="mt-1 text-[11px] text-warn">
                   Not evaluated: {opt.unavailable.join(", ")}.
                 </p>
               )}
@@ -267,7 +267,7 @@ function PerformancePanel({
                 <td className={`${TD} text-xs`}>{r.model}</td>
                 <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
                 <td className={TD}>{pct(r.passAt1Sampled)}</td>
-                <td className={`${TD} font-semibold text-emerald-400`}>{pct(r.passAt5)}</td>
+                <td className={`${TD} font-semibold text-success`}>{pct(r.passAt5)}</td>
                 <td className={`${TD} text-xs`}>{r.solved}/{r.n}</td>
               </Row>
             ))}
@@ -292,7 +292,7 @@ function PerformancePanel({
               return (
                 <Row key={b.label}>
                   <td className={`${TD} text-xs`}>{b.label}</td>
-                  <td className={`py-2 pr-3 tabular-nums ${isBest ? "font-bold text-emerald-400" : "text-slate-300"}`}>
+                  <td className={`py-2 pr-3 tabular-nums ${isBest ? "font-bold text-success" : "text-slate-300"}`}>
                     {pct(b.f1)}
                   </td>
                   <td className={TD}>{pct(b.accuracy)}</td>
@@ -528,7 +528,7 @@ export default function Benchmark() {
         </div>
         <Card title="Model benchmarking" subtitle="Primary metric per task across every compared SLM" icon="chart">
           <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr 1fr" />
-          <div className="mt-5 border-t pt-4 border-slate-800">
+          <div className="mt-5 border-t border-line pt-4">
             <div className="mb-3 flex flex-wrap gap-1.5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-6 w-24 rounded-lg" />
@@ -617,7 +617,7 @@ export default function Benchmark() {
                       <td
                         key={t.task}
                         className={`py-2 pr-3 text-right tabular-nums ${
-                          isBest ? "font-bold text-emerald-400" : "text-slate-300"
+                          isBest ? "font-bold text-success" : "text-slate-300"
                         }`}
                       >
                         {pct(value)}
@@ -630,7 +630,7 @@ export default function Benchmark() {
           </table>
         </div>
 
-        <div className="mt-5 border-t pt-4 border-slate-800">
+        <div className="mt-5 border-t border-line pt-4">
           <div className="mb-3 flex flex-wrap gap-1.5">
             {tasks.map((t) => {
               const isActive = t.task === selected.task;

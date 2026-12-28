@@ -13,7 +13,7 @@ interface ToastItem {
 const TONES: Record<Tone, { icon: IconName; ring: string; iconCls: string }> = {
   info: { icon: "info", ring: "border-line", iconCls: "text-slate-300" },
   success: { icon: "check", ring: "border-success/40", iconCls: "text-success" },
-  error: { icon: "alert-triangle", ring: "border-red-500/30", iconCls: "text-danger" },
+  error: { icon: "alert-triangle", ring: "border-danger/35", iconCls: "text-danger" },
 };
 
 const ToastContext = createContext<(message: string, tone?: Tone) => void>(() => {});
@@ -40,7 +40,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto flex animate-slide-in-right items-start gap-2.5 rounded-[12px] border border-line bg-raised px-3.5 py-2.5 text-xs text-slate-200 shadow-pop ${meta.ring}`}
+              className={`pointer-events-auto flex animate-slide-in-right items-start gap-2.5 rounded-[12px] border bg-raised px-3.5 py-2.5 text-xs text-slate-200 shadow-pop ${meta.ring}`}
             >
               <Icon name={meta.icon} size={15} className={`mt-px shrink-0 ${meta.iconCls}`} />
               <span className="leading-relaxed">{t.message}</span>

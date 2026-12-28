@@ -62,7 +62,7 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`relative z-20 flex shrink-0 flex-col overflow-hidden border-r border-line bg-side/95 backdrop-blur-md transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`relative z-20 flex shrink-0 flex-col overflow-hidden border-r border-line bg-side transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         collapsed ? "w-16" : "w-[232px]"
       }`}
     >

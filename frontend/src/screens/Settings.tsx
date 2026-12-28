@@ -137,7 +137,7 @@ function LocalSecurityCard() {
       subtitle="Protect access to this DevSLM workspace with a local password or PIN"
       icon="lock"
     >
-      <div className="flex flex-col divide-y divide-slate-800">
+      <div className="flex flex-col divide-y divide-line">
         <MetaRow
           label="Protection mode"
           value={
@@ -158,7 +158,7 @@ function LocalSecurityCard() {
         />
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <Button
           type="button"
           variant="secondary"
@@ -183,12 +183,12 @@ function LocalSecurityCard() {
         </Button>
       </div>
 
-      <form onSubmit={submitChange} className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4">
+      <form onSubmit={submitChange} className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
             Change password or PIN
           </p>
-          <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5">
+          <div className="inline-flex rounded-lg border border-line bg-raised p-0.5">
             {(["password", "pin"] as AuthMode[]).map((m) => (
               <button
                 key={m}
@@ -210,7 +210,7 @@ function LocalSecurityCard() {
         </div>
 
         {error && (
-          <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-red-400">
+          <p className="rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
             {error}
           </p>
         )}
@@ -260,7 +260,7 @@ function LocalSecurityCard() {
         </div>
       </form>
 
-      <div className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4">
+      <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
         <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
           Recovery key
         </p>
@@ -341,7 +341,7 @@ function GithubConnectForm({ status }: { status: GithubStatus }) {
   };
 
   return (
-    <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t border-slate-800 pt-4">
+    <form onSubmit={submit} className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
       <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
         {status.source === "env"
           ? "Save a token in DevSLM (overrides the server env token)"
@@ -362,7 +362,7 @@ function GithubConnectForm({ status }: { status: GithubStatus }) {
         .
       </p>
       {error && (
-        <p className="rounded-lg border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-red-400">
+        <p className="rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
           {error}
         </p>
       )}
@@ -489,7 +489,7 @@ function GithubCard() {
             />
             {status.login && <span className="text-sm text-slate-300">@{status.login}</span>}
           </div>
-          <div className="mt-2 flex flex-col divide-y divide-slate-800">
+          <div className="mt-2 flex flex-col divide-y divide-line">
             <MetaRow
               label="Token source"
               value={
@@ -530,7 +530,7 @@ function GithubCard() {
           )}
 
           {status.connected ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
               <Button
                 variant="secondary"
                 size="sm"

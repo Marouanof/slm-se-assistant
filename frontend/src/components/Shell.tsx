@@ -15,9 +15,11 @@ export function Shell() {
           <Topbar />
           <main className="relative z-0 min-h-0 flex-1 overflow-auto">
             <div className="mx-auto h-full w-full max-w-[1408px] p-6">
-              <ErrorBoundary key={pathname}>
-                <Outlet />
-              </ErrorBoundary>
+              <div key={pathname} className="page-enter h-full">
+                <ErrorBoundary>
+                  <Outlet />
+                </ErrorBoundary>
+              </div>
             </div>
           </main>
         </div>

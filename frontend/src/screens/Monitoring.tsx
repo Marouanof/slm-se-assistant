@@ -26,7 +26,7 @@ const num = (value: number | null | undefined, digits = 0): string =>
   value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: digits });
 
 function Row({ children }: { children: ReactNode }) {
-  return <tr className="border-t border-slate-800">{children}</tr>;
+  return <tr className="border-t border-line">{children}</tr>;
 }
 
 function SubHead({ children }: { children: ReactNode }) {
@@ -111,7 +111,7 @@ function StepList({ steps }: { steps: TrajectoryStep[] }) {
           {s.ok === false && <Pill label="failed" tone="danger" />}
           {s.tokens != null && <span className="text-slate-400">{num(s.tokens)} tok</span>}
           {s.savedTokens ? (
-            <span className="text-emerald-400">−{num(s.savedTokens)} tok saved</span>
+            <span className="text-success">−{num(s.savedTokens)} tok saved</span>
           ) : null}
           {s.latencyMs != null && <span className="text-slate-500">{num(s.latencyMs)} ms</span>}
           {s.summary && (
@@ -135,12 +135,12 @@ function TrajectoryExplorer({ rows }: { rows: TrajectoryRow[] }) {
       {rows.map((t) => {
         const isOpen = open === t.id;
         return (
-          <div key={t.id} className="rounded-lg border border-slate-800">
+          <div key={t.id} className="rounded-lg border border-line bg-raised/30">
             <button
               type="button"
               aria-expanded={isOpen}
               onClick={() => setOpen(isOpen ? null : t.id)}
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-white/[0.03]"
             >
               <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} className="shrink-0 text-slate-400" />
               <span className="font-mono text-xs text-slate-200">{t.threadId.slice(0, 18)}</span>
@@ -160,7 +160,7 @@ function TrajectoryExplorer({ rows }: { rows: TrajectoryRow[] }) {
               <div className="border-t border-line px-3 py-2.5">
                 <StepList steps={t.steps} />
                 {t.stoppedReason && (
-                  <p className="mt-2 text-[11px] text-amber-400">stopped: {t.stoppedReason}</p>
+                  <p className="mt-2 text-[11px] text-warn">stopped: {t.stoppedReason}</p>
                 )}
               </div>
             )}
@@ -182,12 +182,12 @@ function PromptRegistry({ prompts }: { prompts: PromptGroup[] }) {
         const latest = p.latest;
         const isOpen = open === p.name;
         return (
-          <div key={p.name} className="rounded-lg border border-slate-800">
+          <div key={p.name} className="rounded-lg border border-line bg-raised/30">
             <button
               type="button"
               aria-expanded={isOpen}
               onClick={() => setOpen(isOpen ? null : p.name)}
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-left"
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-white/[0.03]"
             >
               <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} className="shrink-0 text-slate-400" />
               <span className="font-mono text-xs text-slate-200">{p.name}</span>

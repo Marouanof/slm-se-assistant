@@ -165,7 +165,7 @@ export default function Tests() {
         {coveragePending ? (
           <Skeleton className="h-3 w-full rounded-full" />
         ) : (
-        <div className="relative h-3 w-full rounded-full bg-slate-800">
+        <div className="relative h-3 w-full rounded-full bg-white/[0.08]">
           <div
             className="h-3 rounded-full bg-brand-400 transition-all"
             style={{ width: `${Math.min(100, coveragePct ?? 0)}%` }}
@@ -248,7 +248,7 @@ export default function Tests() {
         )}
         {running && (
           <div className="mb-3">
-            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
               <div
                 className="h-1.5 rounded-full bg-brand-400 transition-all"
                 style={{ width: `${progress}%` }}
@@ -266,7 +266,7 @@ export default function Tests() {
               key={t}
               onClick={() => setTab(t)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
-                tab === t ? "bg-alav font-semibold text-ink" : "border border-slate-800 text-slate-300 hover:bg-slate-800/60"
+                tab === t ? "bg-alav font-semibold text-ink" : "border border-line bg-raised/40 text-slate-300 hover:bg-hover hover:text-fg"
               }`}
             >
               {t}
@@ -286,14 +286,14 @@ export default function Tests() {
             <EmptyState title="Select a file" hint="Pick a Python file from this repository." icon="flask" />
           ))}
         {path && (isFetching && !data ? (
-          <div className="divide-y divide-slate-800" role="status" aria-label="Loading">
+          <div className="divide-y divide-line" role="status" aria-label="Loading">
             <span className="sr-only">Loading tests…</span>
             {Array.from({ length: 4 }).map((_, i) => (
               <SkeletonListRow key={i} pill={false} icon={false} />
             ))}
           </div>
         ) : (
-          <ul className="divide-y divide-slate-800">
+          <ul className="divide-y divide-line">
             {(data?.tests ?? []).map((t) => (
               <li key={t.id} className="py-2">
                 <button
@@ -326,10 +326,10 @@ export default function Tests() {
 
         {gate && (
           <div
-            className={`mt-4 rounded-xl border p-3 text-xs border-slate-800 bg-slate-900/40 ${
+            className={`mt-4 rounded-xl border p-3 text-xs ${
               gate.collectionError
-                ? "border-red-500/30 bg-red-500/10"
-                : "border-line bg-raised/60"
+                ? "border-danger/25 bg-danger/[0.08]"
+                : "border-line bg-raised/50"
             }`}
           >
             <div className="flex flex-wrap items-center gap-3">
@@ -351,7 +351,7 @@ export default function Tests() {
               )}
             </div>
             {gate.output && (
-              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-950/90 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
+              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-raised/70 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
                 {gate.output}
               </pre>
             )}

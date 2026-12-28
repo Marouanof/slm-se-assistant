@@ -107,12 +107,12 @@ export function SkeletonTable({
   return (
     <Status>
       <div aria-hidden="true" className={className}>
-        <div className="grid gap-3 border-b pb-2 border-slate-800" style={{ gridTemplateColumns: colWidths }}>
+        <div className="grid gap-3 border-b border-line pb-2" style={{ gridTemplateColumns: colWidths }}>
           {Array.from({ length: cols }).map((_, i) => (
             <Skeleton key={i} className="h-3.5 w-16" />
           ))}
         </div>
-        <div className="flex flex-col divide-y divide-slate-800">
+        <div className="flex flex-col divide-y divide-line">
           {Array.from({ length: rows }).map((_, r) => (
             <div key={r} className="grid items-center gap-3 py-3" style={{ gridTemplateColumns: colWidths }}>
               {Array.from({ length: cols }).map((_, c) => (
@@ -172,7 +172,7 @@ export function SkeletonAccordionRow() {
 export function SkeletonChatBubble({ side = "left" }: { side?: "left" | "right" }) {
   return (
     <div aria-hidden="true" className={`flex ${side === "right" ? "justify-end" : "justify-start"}`}>
-      <div className={`flex flex-col gap-2 rounded-2xl border px-4 py-3 ${side === "right" ? "w-full max-w-[80%] border-transparent" : "w-full max-w-[85%] border-slate-800"}`}>
+      <div className={`flex flex-col gap-2 rounded-2xl border px-4 py-3 ${side === "right" ? "w-full max-w-[80%] border-transparent" : "w-full max-w-[85%] border-line"}`}>
         <Skeleton className="h-3.5 w-4/5" />
         <Skeleton className="h-3.5 w-3/5" />
         <Skeleton className="h-3.5 w-2/5" />
@@ -217,7 +217,7 @@ export function SkeletonCodeLines({ lines = 12, className = "" }: { lines?: numb
 export function ShellSkeleton() {
   return (
     <Status>
-      <div aria-hidden="true" className="flex h-screen w-full overflow-hidden bg-black">
+      <div aria-hidden="true" className="flex h-screen w-full overflow-hidden bg-[#030305]">
         <aside className="flex w-[232px] shrink-0 flex-col border-r border-line bg-side">
           <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
             <Skeleton className="h-[30px] w-[30px] rounded-md" />
@@ -225,16 +225,16 @@ export function ShellSkeleton() {
           </div>
           <div className="flex flex-col gap-1.5 px-2.5 py-3.5">
             {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-[34px] w-full rounded-lg" />
+              <Skeleton key={i} className="h-9 w-full rounded-[10px]" />
             ))}
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-[60px] items-center justify-between border-b px-7 border-slate-800">
+          <div className="flex h-14 items-center justify-between border-b border-line bg-side/70 px-6">
             <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-9 w-52 rounded-md" />
+            <Skeleton className="h-9 w-52 rounded-[10px]" />
           </div>
-          <div className="flex flex-col gap-5 p-7">
+          <div className="flex flex-col gap-5 p-6">
             <div className="grid grid-cols-4 gap-5">
               {Array.from({ length: 4 }).map((_, i) => (
                 <SkeletonKpiTile key={i} />
