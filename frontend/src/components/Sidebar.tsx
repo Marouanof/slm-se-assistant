@@ -62,36 +62,50 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`flex shrink-0 flex-col border-r border-line bg-side transition-[width] duration-200 ease-out ${
+      className={`relative z-20 flex shrink-0 flex-col overflow-hidden border-r border-line bg-side/95 backdrop-blur-md transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         collapsed ? "w-16" : "w-[232px]"
       }`}
     >
-      <div
-        className={`flex h-14 items-center border-b border-line ${
-          collapsed ? "justify-center px-0" : "gap-2.5 px-4"
-        }`}
-      >
+      {/* Header: LogoMark stays locked at x=17px (centered in w-16) with zero jump */}
+      <div className="flex h-14 shrink-0 items-center overflow-hidden border-b border-line pl-[17px] pr-4">
         <LogoMark size={30} />
-        {!collapsed && (
-          <div className="min-w-0 text-base font-bold tracking-[-0.014em] text-fg">
-            Dev<span className="text-slate-500">SLM</span>
-          </div>
-        )}
+        <div
+          className={`ml-2.5 min-w-0 whitespace-nowrap text-base font-bold tracking-[-0.014em] text-fg transition-[opacity,transform] duration-150 ${
+            collapsed ? "pointer-events-none -translate-x-1 opacity-0" : "translate-x-0 opacity-100"
+          }`}
+          aria-hidden={collapsed}
+        >
+          Dev<span className="text-slate-500">SLM</span>
+        </div>
       </div>
 
+      {/* Nav: every group header keeps a fixed h-6 slot and every item keeps h-9 so
+          nothing ever shifts vertically when minimizing or expanding. */}
       <nav
-        className={`flex flex-1 flex-col gap-5 overflow-y-auto overflow-x-hidden px-2.5 py-3.5`}
+        className="flex flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-2.5 py-3.5"
         aria-label="Primary"
       >
         {GROUPS.map((group, gi) => (
           <div key={group.title} className="flex flex-col gap-0.5">
-            {collapsed ? (
-              gi > 0 && <div className="mx-1.5 mb-2 border-t border-line" aria-hidden="true" />
-            ) : (
-              <div className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500">
+            <div className="relative flex h-6 shrink-0 items-center overflow-hidden px-2.5">
+              <span
+                className={`whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-500 transition-opacity duration-150 ${
+                  collapsed ? "pointer-events-none opacity-0" : "opacity-100"
+                }`}
+                aria-hidden={collapsed}
+              >
                 {group.title}
-              </div>
-            )}
+              </span>
+              {gi > 0 && (
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-x-2 top-1/2 -translate-y-1/2 border-t border-line transition-opacity duration-150 ${
+                    collapsed ? "opacity-100" : "opacity-0"
+                  }`}
+                />
+              )}
+            </div>
+
             {group.items.map((item) => (
               <NavLink
                 key={item.to}
@@ -99,8 +113,8 @@ export function Sidebar() {
                 title={collapsed ? item.label : undefined}
                 aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
-                  `group relative flex items-center rounded-[10px] text-[13px] ${
-                    collapsed ? "h-10 justify-center px-0" : "h-9 gap-2.5 px-2.5"
+                  `group relative flex h-9 shrink-0 items-center overflow-hidden rounded-[10px] pl-[11px] text-[13px] transition-[color,background-color,border-color,box-shadow] duration-150 ${
+                    collapsed ? "pr-0" : "pr-2.5"
                   } ${
                     isActive
                       ? "border border-line bg-hover font-semibold text-fg shadow-card"
@@ -110,25 +124,27 @@ export function Sidebar() {
               >
                 {({ isActive }) => (
                   <>
-                    {isActive && (
-                      <span
-                        className="absolute right-2.5 h-1.5 w-1.5 rounded-full bg-alav"
-                        aria-hidden="true"
-                      />
-                    )}
                     <Icon
                       name={item.icon}
                       size={18}
-                      className={
+                      className={`shrink-0 ${
                         isActive
                           ? "text-alav"
                           : "text-slate-500 group-hover:text-slate-300"
-                      }
+                      }`}
                     />
-                    {collapsed ? (
-                      <span className="sr-only">{item.label}</span>
-                    ) : (
-                      <span className="truncate">{item.label}</span>
+                    <span
+                      className={`min-w-0 truncate whitespace-nowrap transition-opacity duration-150 ${
+                        collapsed ? "ml-0 w-0 opacity-0" : "ml-2.5 flex-1 opacity-100"
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                    {isActive && !collapsed && (
+                      <span
+                        className="ml-2 h-1.5 w-1.5 shrink-0 rounded-full bg-alav"
+                        aria-hidden="true"
+                      />
                     )}
                   </>
                 )}
@@ -138,19 +154,29 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="border-t border-line">
+      {/* Footer toggle: icon stays locked at x=23px (centered in w-16) */}
+      <div className="shrink-0 border-t border-line">
         <button
           type="button"
           onClick={toggle}
           aria-expanded={!collapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className={`flex h-12 w-full items-center text-[13px] font-medium text-slate-400 transition-colors hover:bg-hover hover:text-fg ${
-            collapsed ? "justify-center px-0" : "gap-2.5 px-[22px]"
-          }`}
+          className="flex h-12 w-full items-center overflow-hidden pl-[23px] pr-4 text-[13px] font-medium text-slate-400 transition-colors hover:bg-hover hover:text-fg"
         >
-          <Icon name={collapsed ? "panel-left-open" : "panel-left-close"} size={17} />
-          {!collapsed && <span>Collapse</span>}
+          <Icon
+            name={collapsed ? "panel-left-open" : "panel-left-close"}
+            size={17}
+            className="shrink-0"
+          />
+          <span
+            className={`ml-2.5 whitespace-nowrap transition-opacity duration-150 ${
+              collapsed ? "pointer-events-none opacity-0" : "opacity-100"
+            }`}
+            aria-hidden={collapsed}
+          >
+            Collapse
+          </span>
         </button>
       </div>
     </aside>

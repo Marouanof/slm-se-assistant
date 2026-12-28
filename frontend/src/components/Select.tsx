@@ -11,7 +11,7 @@ export function Select({
     <div className={`relative inline-flex items-center ${className}`}>
       <select
         {...rest}
-        className="peer h-9 w-full cursor-pointer appearance-none rounded-[10px] border border-line bg-surface pl-3 pr-8 text-[13px] font-medium text-slate-200 shadow-card transition-colors hover:border-white/20 hover:text-fg focus:border-alav/60 disabled:cursor-not-allowed disabled:opacity-50"
+        className="peer h-9 w-full cursor-pointer appearance-none rounded-[10px] border border-line bg-white/[0.035] pl-3 pr-8 text-[13px] font-medium text-slate-200 shadow-card backdrop-blur-md transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-fg focus:border-alav/60 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {children}
       </select>

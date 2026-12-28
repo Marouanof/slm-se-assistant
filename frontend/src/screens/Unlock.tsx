@@ -231,7 +231,7 @@ export default function Unlock() {
               autoComplete="current-password"
               value={secret}
               onChange={setSecret}
-              placeholder={authMode === "pin" ? "••••" : "Enter your password"}
+              placeholder={authMode === "pin" ? "Enter your PIN" : "Enter your password"}
               disabled={busy || lockoutSec > 0}
             />
 

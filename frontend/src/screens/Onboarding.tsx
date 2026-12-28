@@ -455,7 +455,7 @@ function SecurityStep({
             autoComplete="new-password"
             value={secret}
             onChange={setSecret}
-            placeholder={mode === "pin" ? "••••••" : "Enter a strong password"}
+            placeholder={mode === "pin" ? "Enter 4–12 digit PIN" : "Enter a strong password"}
             disabled={busy}
           />
 

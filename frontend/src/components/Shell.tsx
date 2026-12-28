@@ -8,11 +8,12 @@ export function Shell() {
   const { pathname } = useLocation();
   return (
     <ToastProvider>
-      <div className="flex h-screen w-full overflow-hidden bg-black text-fg">
+      <div className="flex h-screen w-full overflow-hidden bg-[#030305] text-fg">
         <Sidebar />
-        <div className="app-glow flex min-w-0 flex-1 flex-col">
+        <div className="app-glow relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="app-grid pointer-events-none absolute inset-0" aria-hidden="true" />
           <Topbar />
-          <main className="min-h-0 flex-1 overflow-auto">
+          <main className="relative z-0 min-h-0 flex-1 overflow-auto">
             <div className="mx-auto h-full w-full max-w-[1408px] p-6">
               <ErrorBoundary key={pathname}>
                 <Outlet />

@@ -26,7 +26,7 @@ export function Topbar() {
   const repo = useActiveRepo();
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-black/85 px-6 backdrop-blur-md">
+    <header className="relative z-10 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-side/70 px-6 shadow-[inset_0_-1px_0_rgba(255,255,255,0.03)] backdrop-blur-xl backdrop-saturate-150">
       <h1 className="text-base font-semibold tracking-[-0.014em] text-fg">{TITLES[pathname] ?? "DevSLM"}</h1>
 
       <div className="flex items-center gap-2">
@@ -60,7 +60,7 @@ export function Topbar() {
           to="/settings"
           aria-label="Settings"
           title="Settings"
-          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-line bg-surface text-slate-400 shadow-card transition-colors hover:bg-hover hover:text-fg active:bg-press"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-line bg-white/[0.035] text-slate-400 shadow-card backdrop-blur-md transition-colors hover:bg-hover hover:text-fg active:bg-press"
         >
           <Icon name="settings" size={16} />
         </Link>

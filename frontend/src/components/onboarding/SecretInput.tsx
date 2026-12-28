@@ -39,7 +39,12 @@ export function SecretInput({
     }
   };
 
-  const heightCls = size === "lg" ? "h-12 text-[15px]" : "h-10 text-sm";
+  const heightCls =
+    mode === "pin"
+      ? "h-10 text-sm"
+      : size === "lg"
+        ? "h-11 text-sm"
+        : "h-10 text-sm";
 
   return (
     <div className="w-full">
@@ -65,7 +70,7 @@ export function SecretInput({
           value={value}
           onChange={(e) => handleChange(e.target.value)}
           placeholder={placeholder}
-          className={`${heightCls} w-full rounded-[12px] border bg-white/[0.035] pl-4 pr-11 text-fg backdrop-blur-md transition-all placeholder:text-slate-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`${heightCls} w-full rounded-[10px] border bg-white/[0.035] pl-3.5 pr-10 text-fg backdrop-blur-md transition-all placeholder:font-sans placeholder:text-xs placeholder:tracking-normal placeholder:text-slate-600 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
             error
               ? "border-danger/55 focus:border-danger focus:ring-2 focus:ring-danger/20"
               : "border-white/[0.11] hover:border-white/[0.18] focus:border-alav/60 focus:bg-white/[0.05] focus:ring-2 focus:ring-alav/20"
@@ -73,7 +78,7 @@ export function SecretInput({
             mode === "token"
               ? "font-mono text-xs"
               : mode === "pin"
-                ? `font-mono tabular-nums ${visible ? "tracking-[0.28em]" : "tracking-[0.35em]"}`
+                ? `font-mono tabular-nums ${visible ? "tracking-[0.2em]" : "tracking-[0.18em]"}`
                 : ""
           } ${inputClassName}`}
         />
@@ -83,9 +88,9 @@ export function SecretInput({
           aria-label={visible ? `Hide ${mode}` : `Show ${mode}`}
           title={visible ? `Hide ${mode}` : `Show ${mode}`}
           disabled={disabled}
-          className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-white/[0.06] hover:text-slate-200 disabled:opacity-40"
+          className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-white/[0.06] hover:text-slate-200 disabled:opacity-40"
         >
-          <Icon name={visible ? "eye-off" : "eye"} size={15} />
+          <Icon name={visible ? "eye-off" : "eye"} size={14} />
         </button>
       </div>
       {error && (
