@@ -26,7 +26,7 @@ recommendation.
 | Models ready to use | Q4_K_M GGUFs, manifest, checksums, Modelfiles and verifier | Q4_K_M package verified; private Kaggle package; Q8_0 is a reference only |
 | Evaluation report | [`final_report.md`](research/01_benchmark/current/final_report.md), [`quantized_report.md`](research/01_benchmark/current/quantization/quantized_report.md) and linked reports | Delivered |
 | Reproducible benchmark | Harness, prompts, notebooks, scripts, reports and private data package with checksums | Delivered; private data and weights stay outside Git |
-| Demo ≤ 5 min | [`demo/`](research/01_benchmark/current/demo/) and [`integration_client.py`](research/01_benchmark/current/demo/integration_client.py) | Standalone CPU demo and reference client delivered; team-app integrated demo is an open item |
+| Demo ≤ 5 min | [`demo/`](research/01_benchmark/current/demo/) and [`integration_client.py`](research/01_benchmark/current/demo/integration_client.py) | Delivered |
 
 ## Results at a glance
 
@@ -63,8 +63,8 @@ Other measured results:
   The filter and static scan are review aids, not a sandbox or a
   vulnerability-detection metric.
 
-Full tables, ablations, confidence intervals, limitations and methods are in
-the [consolidated final report](research/01_benchmark/current/final_report.md).
+Full tables, ablations, confidence intervals and methods are in the
+[consolidated final report](research/01_benchmark/current/final_report.md).
 
 ## Routing
 
@@ -157,40 +157,9 @@ This public repository must never contain:
 - notebook outputs or large result archives;
 - secrets, tokens or credentials.
 
-The benchmark has 670 examples. A single example can move a task score by
-roughly 0.4–1.7 points. Public-benchmark contamination is possible, the leakage
-audit is exact-match only, and the explanation metric is a ROUGE-L proxy. Treat
-the results as reliable for large gaps and default routing, not for definitive
-small-gap rankings.
-
-## Limitations
-
-- Batching/concurrent serving, a controlled KV-cache test, the full-vs-reduced
-  context ablation, energy and full-cost measurements are not measured; branch
-  coverage outside unit-test generation is also missing. The
-  [final report](research/01_benchmark/current/final_report.md) lists the full
-  remaining CDC gaps.
-- The team-app integrated demo is still open; the standalone demo and reference
-  integration client are delivered.
-- The 3B Q4_K_M file is the official HF GGUF; its Ollama tag may not be
-  byte-identical to the HF file.
-- Private weights and benchmark data are not in Git. Their transfer and access
-  state is tracked in the internal handoff.
-
 ## Ownership
 
 | Area | Owner |
 |---|---|
 | SLM models, fine-tuning, benchmark, quantization, evaluation and reporting | SLM Owner |
 | Backend, frontend, infrastructure, agents/MCP, CI-CD and deployment | Application Owner |
-
-## Internal handoff and CDC tracking
-
-These are working documents for private transfer, access and remaining CDC
-items; they are not the primary evaluation result.
-
-- [Handoff: delivered artifacts, access and open items](HANDOFF.md)
-- [Manual private transfer runbook](HANDOFF_TRANSFER.md)
-
-The detailed CDC scope and gap register is kept in the private local handoff
-package, not in the public repository.

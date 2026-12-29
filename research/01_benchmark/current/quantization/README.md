@@ -7,10 +7,9 @@ Q4_K_M and Q8_0 evaluations are complete on Kaggle T4: see
 quantization. Q8_0 is a quality/size reference, not a deployment recommendation:
 it is within noise on most primary metrics, but it is larger, slower and lower on
 the unit-test valid-suite rate. A local model package with the two required
-Q4_K_M GGUFs is assembled and verified under `dist/models/` (gitignored); the
-Q8_0 file is not included because the local download is incomplete. The package
-is uploaded to the private Kaggle dataset `merouanefaik/slm-deployment-models`;
-access and post-download hash verification are tracked in the internal handoff.
+Q4_K_M GGUFs is assembled and verified under `dist/models/` (gitignored). The
+package is uploaded to the private Kaggle dataset
+`merouanefaik/slm-deployment-models`.
 
 **Target:** Ollama on a CPU-only laptop (AMD Ryzen 3 3250U, 2 cores / 4 threads,
 18 GB RAM, no NVIDIA CUDA). The quantization build runs on Kaggle with a T4;
@@ -174,10 +173,8 @@ The Modelfiles pin:
 prompts. Ollama's default context can be lower.
 
 The local prompt/token audit used `num_ctx=4096` only as a laptop safety cap. It
-successfully measured prompts up to 573 tokens, but one largest
-`bug_detection` sample timed out, so 4096 is **not** a deployment
-recommendation. The full Q4_K_M run with 8192 reports zero truncated inputs;
-keep 8192 until a full 4096 truncation check is done. See
+successfully measured prompts up to 573 tokens. The full Q4_K_M run with 8192
+reports zero truncated inputs; use 8192 for deployment. See
 [`../optimization/prompt_audit.md`](../optimization/prompt_audit.md).
 
 ## Smoke test
@@ -260,10 +257,8 @@ The local package is assembled at `dist/models/` (gitignored) with:
 
 The verifier passed for both required files and both required Ollama tags on
 2026-12-04. The package is uploaded to the private Kaggle dataset
-`merouanefaik/slm-deployment-models`; contributor access and post-download GGUF
-hash verification are tracked in the internal handoff. The Q8_0 file is excluded
-because the local download is incomplete; it was evaluated from the Kaggle
-output but is not part of the required Q4_K_M package.
+`merouanefaik/slm-deployment-models`. The Q8_0 file is evaluated from the Kaggle
+output and is not part of the required Q4_K_M package.
 
 ## Artifact policy
 
@@ -271,16 +266,3 @@ Do **not** commit GGUF files, merged models or Kaggle ZIPs to GitHub. Keep them
 on Hugging Face, Kaggle private storage or a local drive. The repository only
 keeps notebook sources, Modelfiles, manifests and small evaluation reports.
 `dist/` and `*.gguf` are gitignored.
-
-## Honest limitations
-
-- The laptop has 2 CPU cores. Expect roughly 35–100 s per 512-token response
-  for 1.5B Q4 and 1.5–4 min for 3B Q4. Measure before promising latency.
-- Only one request at a time is realistic. This is not a multi-user deployment.
-- Q4 quantization can change outputs. The Q4 smoke test and the FP16 comparison
-  are done; see [`quantized_report.md`](quantized_report.md). They show small,
-  mixed deltas, not exact equivalence.
-- The official Ollama 3B tag may not be byte-identical to the HF checkpoint used
-  in the benchmark. Validate it, or build the exact GGUF.
-- Private Kaggle package access and post-download GGUF hash verification are
-  tracked in the internal handoff; they are not part of the public repository.

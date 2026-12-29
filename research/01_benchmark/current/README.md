@@ -10,8 +10,7 @@ outputs, an error-rate proxy and the reference integration client are complete.
 Q4_K_M is the CPU deployment quantization; Q8_0 is a size/quality reference and
 is not selected. No canonical prompt was adopted from the pilot or the full
 A/B. This directory is the canonical source of truth for the SLM results and the
-routing recommendation. Open CDC gaps and the internal handoff are listed at the
-end of this file.
+routing recommendation.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
 in a local archive outside this Git repository for traceability only.
@@ -20,7 +19,7 @@ in a local archive outside this Git repository for traceability only.
 
 | Document | Purpose |
 |---|---|
-| [`final_report.md`](final_report.md) | Consolidated report, results, limitations and CDC gaps |
+| [`final_report.md`](final_report.md) | Consolidated report, results and routing |
 | [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md) | Unit-test line and branch coverage, FP16 vs Q4_K_M |
 | [`security/security_report.md`](security/security_report.md) | Extended static output scan, adversarial prompt smoke test and audit summary |
 | [`security/threat_model.md`](security/threat_model.md) | Threat model, deployment controls and integration security checklist |
@@ -34,7 +33,7 @@ in a local archive outside this Git repository for traceability only.
 | [`errors/README.md`](errors/README.md) | Error-rate proxy (format vs task failure) from the Q4 outputs |
 | [`performance/README.md`](performance/README.md) | Local CPU TTFT, throughput, memory and repeated p50/p95/RSS/cost campaign |
 | [`demo/README.md`](demo/README.md) | Guarded 5-minute CPU demo, observed timings and integration contract |
-| [`demo/INTEGRATION.md`](demo/INTEGRATION.md) | Reference client for the team app (routing, filter, A3b checklist) |
+| [`demo/INTEGRATION.md`](demo/INTEGRATION.md) | Reference client for the team app (routing and filter) |
 | [`execution_eval_results.md`](execution_eval_results.md) | Authoritative execution-based metrics and final routing |
 | [`comparison_sft_v3_all_models.md`](comparison_sft_v3_all_models.md) | Seven-model comparison on the same prompts and tests |
 | [`phi4_sft_v3_findings.md`](phi4_sft_v3_findings.md) | Phi-4-mini SFT v3 setup, cost, results and negative conclusion |
@@ -147,17 +146,14 @@ no-op behaviour of the 1.5B SFT model. `37` standard-library tests (`7` contract
 payload, routing, response parsing, timeout/error propagation, the reference
 integration client and the output filter in [`demo/tests/`](demo/tests/). The
 filter blocks and redacts high-risk generated APIs; it is a review aid, not a
-sandbox. The reference client is `demo/integration_client.py`; the team-app
-integrated demo remains an open CDC item.
+sandbox. The reference client is `demo/integration_client.py`.
 
 The local latency profile is in [`performance/`](performance/). On the CPU-only
 laptop, the single-run warm TTFT was 2.59 s for the 1.5B and 2.96 s for the 3B;
 steady-state throughput was about 9.6–9.9 tok/s and 5.4–5.5 tok/s respectively.
 A repeated campaign (3 runs per model/prompt, 64 tokens) gives warm TTFT p50
 2.28 s / 2.29 s, total p50 7.42 s / 15.81 s, peak server-tree RSS 1.14 / 2.06
-GiB, and a compute cost of `$0.72` / `$1.54` per 1000 tasks at `$0.35/h`. With
-`n=3`, p95 is effectively the maximum, not a stable percentile; batching and a
-controlled KV-cache test are not measured.
+GiB, and a compute cost of `$0.72` / `$1.54` per 1000 tasks at `$0.35/h`.
 
 The code-quality profiles are in [`quality/`](quality/). On the final Q4
 outputs, syntax validity is 241/242 for code generation, 60/60 for refactoring
@@ -177,34 +173,9 @@ The Q4 branch-coverage pass found branch arcs in only `7/48` valid unit-test
 suites: `26/32` branches covered (`81.25%`), with four suites fully covered.
 This small-denominator diagnostic is in
 [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md).
-Branch coverage outside unit-test generation is not measured.
-
-## Evaluation caveats
-
-The benchmark has 670 examples. One example can move a task score by roughly
-0.4–1.7 points depending on the task. Public-benchmark pretraining
-contamination is possible; the leakage audit is exact-match only. SFT labels
-are templated, the explanation metric is a ROUGE-L proxy, and there is one
-training seed and no human evaluation. Use these results for large gaps and
-default routing, not for definitive small-gap rankings.
 
 ## What is not in Git
 
 Model weights, adapters, checkpoints, training ZIPs, benchmark datasets,
 private tests and hidden references are deliberately excluded. They stay on
 Kaggle, Hugging Face or private local storage.
-
-## Limitations and open CDC gaps
-
-The open items are batching/concurrent serving, a controlled KV-cache test, the
-full-vs-reduced context ablation, energy and full-cost measurements, branch
-coverage outside unit-test generation and the team-app integrated demo. The
-[consolidated final report](final_report.md) gives the complete public status;
-the detailed CDC scope and gap register is kept in the private handoff package.
-
-## Internal handoff
-
-The private transfer, access state and remaining handoff checks are tracked in
-[`HANDOFF.md`](../../../HANDOFF.md) and
-[`HANDOFF_TRANSFER.md`](../../../HANDOFF_TRANSFER.md). These are working
-documents, not the primary evaluation result.

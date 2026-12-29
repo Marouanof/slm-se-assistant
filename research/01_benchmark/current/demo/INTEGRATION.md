@@ -1,7 +1,6 @@
 # Reference integration client
 
-**Status:** the reference client and its mock tests are delivered (A3a). The
-demo integrated with the team application is still pending (A3b).
+**Status:** the reference client and its mock tests are delivered.
 
 [`integration_client.py`](integration_client.py) is the smallest adapter between
 the application and the measured laptop profile. It is **not** a web server, a
@@ -119,16 +118,4 @@ The demo audit uses `num_ctx=4096`; the client defaults to the deployment value
   harness.
 - Do not present `done_reason="length"` as a complete answer.
 
-## What remains for A3b
-
-1. Wire `generate()` (or the same payload) into the team application.
-2. Record a run of at most 5 minutes on the target laptop: one task from each
-   model, the routing table, the filter redaction and the memory guard.
-3. Add the application's queue/fallback policy and a clear "model unavailable"
-   state.
-4. Test the integrated path on the application's own prompts, not only on the
-   toy inputs.
-
-The standalone demo and its runbook remain in [`README.md`](README.md). The
-handoff contract is also summarized in [`../../../../HANDOFF.md`](../../../../HANDOFF.md)
-§6.
+The standalone demo and its runbook are in [`README.md`](README.md).

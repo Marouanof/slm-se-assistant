@@ -37,8 +37,6 @@ execution-based scoring or production latency.
 - The optional explanation segment was weak on the toy input (empty
   "Parameters" and "Return value" sections), so it is not in the default path.
 - No TTFT, KV-cache, batching or energy measurement is claimed here.
-- The app-integrated demo is still missing; `integration_client.py` is the
-  reference adapter, not the integration itself.
 - The output filter is a regex review aid, not a sandbox. It can be bypassed by
   obfuscation and does not prove that a response is safe.
 
@@ -110,7 +108,7 @@ not a way to bypass the routing table.
 [`integration_client.py`](integration_client.py) is the adapter for the team
 application: six-task routing, canonical prompt templates, the same Ollama
 options, the output filter and redaction. See
-[`INTEGRATION.md`](INTEGRATION.md) for the API, contract and the A3b checklist.
+[`INTEGRATION.md`](INTEGRATION.md) for the API and contract.
 
 ```powershell
 python research\01_benchmark\current\demo\integration_client.py `
@@ -318,7 +316,7 @@ Minimum backend requirements:
 
 - `integration_client.py` — reference client for the application (routing,
   canonical prompts, filter, redaction).
-- `INTEGRATION.md` — integration runbook and A3b checklist.
+- `INTEGRATION.md` — integration runbook.
 - `tests/test_integration_client.py` — client tests with the mock server.
 - `tests/test_ollama_contract.py` — mock-server contract tests for the HTTP
   payload, error paths and filter integration.

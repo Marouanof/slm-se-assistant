@@ -57,5 +57,7 @@ kaggle_upload/
 # Archives historiques v1/v2 (gardees hors du repo, ceinture de securite)
 archive/
 
-# Document de cadrage CDC interne (garde en prive, hors du repo public)
+# Documents internes de handoff/cadrage (gardes en prive, hors du repo public)
 SLM_SCOPE.md
+HANDOFF.md
+HANDOFF_TRANSFER.md
