@@ -1,17 +1,17 @@
 # Current SLM benchmark — SFT v3
 
-**Status:** SFT v3 training, six-task evaluation, Q4_K_M deployment, security
-audit v1, prompt/token audit, a pilot and a full 670-example prompt A/B,
-targeted pass@k and a Qwen2.5-7B generalist baseline are complete. A guarded
-5-minute Ollama demo with mock-server API contract tests, a local
+**Summary:** SFT v3 training, six-task evaluation, Q4_K_M deployment, Q8_0
+reference evaluation, security audit v1, prompt/token audit, a pilot and a full
+670-example prompt A/B, targeted pass@k, a Qwen2.5-7B generalist baseline, a
+guarded 5-minute Ollama demo with mock-server API contract tests, a local
 TTFT/throughput/memory profile, a repeated p50/p95/RSS and compute-cost
-campaign, a static code-quality profile and a Ruff/reference comparison of the
-Q4 outputs, and an error-rate proxy are also ready. No canonical prompt was
-adopted from the pilot or the full A/B. Branch coverage outside unit tests,
-batching/concurrent serving, a controlled KV-cache test, energy and the final
-integrated demo remain. This directory
-is the canonical source of truth for the SLM results and the routing
-recommendation.
+campaign, a static code-quality profile, a Ruff/reference comparison of the Q4
+outputs, an error-rate proxy and the reference integration client are complete.
+Q4_K_M is the CPU deployment quantization; Q8_0 is a size/quality reference and
+is not selected. No canonical prompt was adopted from the pilot or the full
+A/B. This directory is the canonical source of truth for the SLM results and the
+routing recommendation. Open CDC gaps and the internal handoff are listed at the
+end of this file.
 
 Do not use the v1/v2 documents or notebooks for the final routing. They are kept
 in a local archive outside this Git repository for traceability only.
@@ -42,7 +42,6 @@ in a local archive outside this Git repository for traceability only.
 | [`qwen3_sft_v3_findings.md`](qwen3_sft_v3_findings.md) | Qwen2.5-Coder-3B SFT v3 setup and optional unit-test use |
 | [`qwen3_base_findings.md`](qwen3_base_findings.md) | Qwen2.5-Coder-3B base reference results |
 | [`sft_v3_data_card.md`](sft_v3_data_card.md) | SFT v3 dataset construction, counts and limitations |
-| [`../../../HANDOFF.md`](../../../HANDOFF.md) | Handoff: delivered artifacts, access and open items |
 
 Machine-readable metrics are in [`metrics/`](metrics/); prompt audit and A/B
 aggregates are in [`optimization/`](optimization/); the generalist baseline
@@ -79,7 +78,10 @@ refactoring `0.0` is dominated by output-format non-compliance (`60/60`
 change. See
 [`baseline_generalist/generalist_baseline.md`](baseline_generalist/generalist_baseline.md).
 
-## Current routing
+## Benchmark routing
+
+This is the quality-optimal benchmark default. The CPU deployment profile is a
+separate two-model Q4_K_M profile; see [Deployment quantization](#deployment-quantization).
 
 | Task | Model |
 |---|---|
@@ -145,8 +147,8 @@ no-op behaviour of the 1.5B SFT model. `37` standard-library tests (`7` contract
 payload, routing, response parsing, timeout/error propagation, the reference
 integration client and the output filter in [`demo/tests/`](demo/tests/). The
 filter blocks and redacts high-risk generated APIs; it is a review aid, not a
-sandbox. The reference client is `demo/integration_client.py`; the app
-integration itself is still pending.
+sandbox. The reference client is `demo/integration_client.py`; the team-app
+integrated demo remains an open CDC item.
 
 The local latency profile is in [`performance/`](performance/). On the CPU-only
 laptop, the single-run warm TTFT was 2.59 s for the 1.5B and 2.96 s for the 3B;
@@ -175,7 +177,7 @@ The Q4 branch-coverage pass found branch arcs in only `7/48` valid unit-test
 suites: `26/32` branches covered (`81.25%`), with four suites fully covered.
 This small-denominator diagnostic is in
 [`quantization/unit_test_coverage_report.md`](quantization/unit_test_coverage_report.md).
-Branch coverage outside unit-test generation is still missing.
+Branch coverage outside unit-test generation is not measured.
 
 ## Evaluation caveats
 
@@ -191,3 +193,18 @@ default routing, not for definitive small-gap rankings.
 Model weights, adapters, checkpoints, training ZIPs, benchmark datasets,
 private tests and hidden references are deliberately excluded. They stay on
 Kaggle, Hugging Face or private local storage.
+
+## Limitations and open CDC gaps
+
+The open items are batching/concurrent serving, a controlled KV-cache test, the
+full-vs-reduced context ablation, energy and full-cost measurements, branch
+coverage outside unit-test generation and the team-app integrated demo. The
+[consolidated final report](final_report.md) and
+[SLM_SCOPE.md](../../../SLM_SCOPE.md) give the complete status.
+
+## Internal handoff
+
+The private transfer, access state and remaining handoff checks are tracked in
+[`HANDOFF.md`](../../../HANDOFF.md), [`HANDOFF_TRANSFER.md`](../../../HANDOFF_TRANSFER.md)
+and [`SLM_SCOPE.md`](../../../SLM_SCOPE.md). These are working documents, not
+the primary evaluation result.
