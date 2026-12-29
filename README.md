@@ -10,6 +10,13 @@ prompts or the routing. The current reports and notebook sources are under
 [`research/01_benchmark/current/`](research/01_benchmark/current/). That
 directory is the canonical source of truth.
 
+## Ownership
+
+| Area | Owner |
+|---|---|
+| SLM models, fine-tuning, benchmark, quantization, evaluation and reporting | SLM Owner |
+| Backend, frontend, infrastructure, agents/MCP, CI-CD and deployment | Application Owner |
+
 ## Current routing
 
 | Task | Model |
@@ -96,17 +103,17 @@ small-gap rankings.
 
 ## Status
 
-SFT v3 training, six-task evaluation, Q4_K_M quantization, targeted pass@k,
-unit-test line and branch coverage, the security audit v1 (extended static scan,
-adversarial prompt smoke test, threat model and a regex output filter), a full
-670-example prompt A/B,
-a Qwen2.5-7B generalist baseline, a guarded CPU demo with mock-server API
-contract tests, a reference integration client, a local TTFT/throughput/memory
-profile, a repeated p50/p95/RSS and compute-cost campaign, a static code-quality
-profile and a Ruff/reference comparison, and an error-rate proxy are complete.
-No canonical prompt was adopted. Branch coverage outside unit tests,
+SFT v3 training, six-task evaluation, Q4_K_M and Q8_0 quantization evaluations,
+targeted pass@k, unit-test line and branch coverage, the security audit v1
+(extended static scan, adversarial prompt smoke test, threat model and a regex
+output filter), a full 670-example prompt A/B, a Qwen2.5-7B generalist baseline,
+a guarded CPU demo with mock-server API contract tests, a reference integration
+client, a local TTFT/throughput/memory profile, a repeated p50/p95/RSS and
+compute-cost campaign, a static code-quality profile and a Ruff/reference
+comparison, and an error-rate proxy are complete. No canonical prompt was
+adopted. Q4_K_M remains the CPU deployment quantization; Q8_0 was evaluated as
+a size/quality reference. Branch coverage outside unit tests,
 batching/concurrent serving, a controlled KV-cache test, energy, the remaining
-full-cost measurements and the final
-app-integrated demo remain. The CDC
+full-cost measurements and the final app-integrated demo remain. The CDC
 deadline is 01/01/2027. See `SLM_SCOPE.md` and the final report for the
 remaining gaps.
