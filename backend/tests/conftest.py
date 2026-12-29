@@ -79,7 +79,7 @@ def _tree(files: dict[str, str] | None = None) -> dict:
     return root
 
 
-async def _list_repos():
+async def _list_repos(force: bool = False):
     return [{
         "id": 1,
         "full_name": FAKE_REPO,

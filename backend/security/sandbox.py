@@ -17,6 +17,7 @@ interpreter instead (`run_test_file_host`), again marked `sandboxed: false`.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import hashlib
 import json
@@ -84,6 +85,30 @@ def _parse_errors(output: str) -> int:
     return 1 if "ERROR collecting" in output or "errors during collection" in output else 0
 
 
+def _count_assertions(code: str) -> int:
+    """Count assertions in a test file via its AST.
+
+    Counts ``assert`` statements, unittest-style ``assert*()`` calls
+    (``assertEqual``, ``self.assertTrue``…) and ``pytest.raises`` blocks.
+    The previous plain ``code.count("assert ")`` missed every ``assertEqual``
+    style check and reported 0 for suites full of them.
+    """
+    try:
+        tree = compile(code, "<generated-test>", "exec", ast.PyCF_ONLY_AST)
+    except SyntaxError:
+        return len(re.findall(r"\bassert\w*\s*\(", code))
+    count = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assert):
+            count += 1
+        elif isinstance(node, ast.Call):
+            func = node.func
+            name = getattr(func, "attr", None) or getattr(func, "id", None) or ""
+            if name.startswith("assert") or name == "raises":
+                count += 1
+    return count
+
+
 def _result(code: str, output: str, runtime_ms: int, sandboxed: bool, runner: str = "") -> dict:
     summary = _parse_pytest(output)
     coverage = _parse_coverage(output)
@@ -94,7 +119,7 @@ def _result(code: str, output: str, runtime_ms: int, sandboxed: bool, runner: st
         # No TOTAL line means coverage was NOT measured. Returning 0.0 here
         # previously poisoned the stored coverage after any collection error.
         "coverage": coverage,
-        "assertions": code.count("assert "),
+        "assertions": _count_assertions(code),
         "runtimeMs": runtime_ms,
         "output": output,
         "sandboxed": sandboxed,
@@ -131,7 +156,7 @@ async def run_test_file(
             "passed": 0,
             "failed": 0,
             "coverage": None,
-            "assertions": code.count("assert "),
+            "assertions": _count_assertions(code),
             "runtimeMs": 0,
             "output": "[sandbox] docker is unavailable; no execution happened",
             "sandboxed": False,

@@ -91,6 +91,25 @@ def get_suite(session: Session, repo: str, path: str, type_: str) -> list[dict]:
         return []
 
 
+def get_last_result(session: Session, repo: str, path: str, type_: str) -> dict | None:
+    """The suite's last sandbox result, or None when it has never been run.
+
+    Persisted on the suite row by every run/heal path so the Tests page can
+    rehydrate its KPIs (passed/failed, assertions, runtime, coverage) on
+    load instead of showing empty placeholders after a reload.
+    """
+    row = _suite_row(session, repo, path, type_)
+    if row is None:
+        return None
+    try:
+        result = json.loads(row.last_result or "{}")
+    except ValueError:
+        return None
+    if not isinstance(result, dict) or "passed" not in result:
+        return None
+    return result
+
+
 def _store_suite(
     session: Session, repo: str, path: str, type_: str, tests: list[dict]
 ) -> GeneratedSuite:
@@ -122,9 +141,18 @@ def _clean_chunk(chunk: str) -> str:
     return "\n".join(lines).strip()
 
 
+_ASSERTION = re.compile(r"\bassert\b|\bassert\w*\s*\(|\braises\s*\(")
+
+
 def _valid_test_code(code: str) -> bool:
-    """A stored case must at least parse and define a test function."""
-    if "def test_" not in code:
+    """A stored case must parse, define a test, and actually assert something.
+
+    A case with no assertion passes vacuously (it exercised code but verified
+    nothing — e.g. calling a download worker whose network call fails in the
+    sandbox yet nothing checks the outcome), so it is dropped at parse time
+    rather than stored and reported as a pass.
+    """
+    if "def test_" not in code or not _ASSERTION.search(code):
         return False
     try:
         compile(code, "<generated-test>", "exec")
@@ -298,7 +326,13 @@ def list_tests(
 ):
     if not repo or not path:
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_AND_PATH_REQUIRED"}})
-    return {"repo": repo, "file": path, "type": type, "tests": get_suite(session, repo, path, type)}
+    return {
+        "repo": repo,
+        "file": path,
+        "type": type,
+        "tests": get_suite(session, repo, path, type),
+        "lastResult": get_last_result(session, repo, path, type),
+    }
 
 
 class GenerateBody(BaseModel):
@@ -351,7 +385,14 @@ async def generate(body: GenerateBody, session: Session = Depends(get_session)):
                 "self-contained (its own imports). Keep every string valid: no truncation, "
                 "no trailing commas inside code. "
                 "Use only the standard library, pytest, and modules present in the supplied file. "
-                "Do not invent APIs that are not in the file."
+                "Do not invent APIs that are not in the file. "
+                "EVERY test MUST contain at least one assert (or pytest.raises) on a real "
+                "return value or side effect of the code under test — a test that merely "
+                "calls code without asserting is rejected. "
+                "NEVER perform live network/file downloads or start GUI event loops: "
+                "monkeypatch external collaborators (e.g. yt_dlp.YoutubeDL, requests, Qt) "
+                "with fakes, and prefer asserting on pure/logic methods (parsing, cleaning, "
+                "post-processing, option/config handling) whose output can be checked exactly."
             ),
         },
         {
@@ -370,7 +411,15 @@ async def generate(body: GenerateBody, session: Session = Depends(get_session)):
             detail={"error": {"code": "GENERATION_EMPTY", "message": "model returned no parsable test cases"}},
         )
 
-    _store_suite(session, repo, body.path, body.type, tests)
+    stored = _store_suite(session, repo, body.path, body.type, tests)
+    # A freshly generated suite has not been executed yet: drop the previous
+    # suite's result/coverage so the page never shows stale statistics for
+    # tests that have not run.
+    stored.last_result = "{}"
+    stored.updated_at = utcnow()
+    session.add(stored)
+    session.commit()
+    clear_coverage(repo, body.path, session)
     session.add(AgentRun(agent_id="test-gen", thread_id=f"tests:{repo}:{body.path}", status="done",
                          node="generate", tests_generated=len(tests)))
     session.commit()
@@ -625,6 +674,10 @@ async def heal(body: HealBody, session: Session = Depends(get_session)):
 
     if current is not suite:
         _store_suite(session, repo, body.path, body.type, current)
+    if after.get("coverage") is not None:
+        set_coverage(repo, body.path, float(after["coverage"]), session)
+    else:
+        clear_coverage(repo, body.path, session)
     row = _suite_row(session, repo, body.path, body.type)
     if row is not None:
         row.last_result = json.dumps(after)

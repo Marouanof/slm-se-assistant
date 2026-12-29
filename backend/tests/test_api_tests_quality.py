@@ -63,6 +63,68 @@ def test_run_tests_in_sandbox_persists_coverage(client, repo, monkeypatch):
     assert measured["coverage"] == 0.91
 
 
+def test_list_tests_returns_persisted_last_result(client, repo, monkeypatch):
+    """After a run, GET /api/tests must expose lastResult so the Tests page
+    can rehydrate assertions/runtime/pass-fail on reload (not just coverage)."""
+    from api.tests import _store_suite
+    from db.session import engine
+    from sqlmodel import Session
+
+    repo_name = repo["fullName"]
+    with Session(engine) as session:
+        _store_suite(session, repo_name, "src/persisted.py", "unit", [
+            {"id": "unit-1", "name": "test_add", "code": "def test_add():\n    assert True\n"},
+        ])
+
+    before = client.get(f"/api/tests?repo={repo_name}&path=src/persisted.py&type=unit").json()
+    assert before["lastResult"] is None  # generated but never run
+
+    async def fake_run(code, files, target, filename="x", queue=None):
+        return {"passed": 1, "failed": 0, "coverage": 0.5, "assertions": 3,
+                "runtimeMs": 42, "output": "1 passed", "sandboxed": True,
+                "errors": 0, "collectionError": False}
+
+    monkeypatch.setattr("api.tests._execute", fake_run)
+    client.post("/api/tests/run", json={"repo": repo_name, "path": "src/persisted.py", "type": "unit"})
+
+    after = client.get(f"/api/tests?repo={repo_name}&path=src/persisted.py&type=unit").json()
+    assert after["lastResult"]["passed"] == 1
+    assert after["lastResult"]["assertions"] == 3
+    assert after["lastResult"]["runtimeMs"] == 42
+    assert after["lastResult"]["coverage"] == 0.5
+
+
+def test_parse_suite_rejects_assert_less_cases():
+    from api.tests import _parse_suite
+
+    text = json.dumps([{
+        "name": "test_calls_only",
+        "code": "def test_calls_only():\n    worker.run()\n",
+    }, {
+        "name": "test_asserts",
+        "code": "def test_asserts():\n    assert worker is not None\n",
+    }])
+    items = _parse_suite(text, "unit")
+    assert [i["name"] for i in items] == ["test_asserts"]
+
+
+def test_count_assertions_covers_unittest_and_raises_styles():
+    from security.sandbox import _count_assertions
+
+    code = (
+        "import unittest, pytest\n"
+        "class T(unittest.TestCase):\n"
+        "    def test_x(self):\n"
+        "        self.assertEqual(1, 1)\n"
+        "        self.assertTrue(True)\n"
+        "def test_y():\n"
+        "    assert 1 == 1\n"
+        "    with pytest.raises(ValueError):\n"
+        "        raise ValueError\n"
+    )
+    assert _count_assertions(code) == 4
+
+
 def test_commit_tests_returns_sha(client, repo):
     data = client.post(
         "/api/tests/commit",
