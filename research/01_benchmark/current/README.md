@@ -199,12 +199,12 @@ Kaggle, Hugging Face or private local storage.
 The open items are batching/concurrent serving, a controlled KV-cache test, the
 full-vs-reduced context ablation, energy and full-cost measurements, branch
 coverage outside unit-test generation and the team-app integrated demo. The
-[consolidated final report](final_report.md) and
-[SLM_SCOPE.md](../../../SLM_SCOPE.md) give the complete status.
+[consolidated final report](final_report.md) gives the complete public status;
+the detailed CDC scope and gap register is kept in the private handoff package.
 
 ## Internal handoff
 
 The private transfer, access state and remaining handoff checks are tracked in
-[`HANDOFF.md`](../../../HANDOFF.md), [`HANDOFF_TRANSFER.md`](../../../HANDOFF_TRANSFER.md)
-and [`SLM_SCOPE.md`](../../../SLM_SCOPE.md). These are working documents, not
-the primary evaluation result.
+[`HANDOFF.md`](../../../HANDOFF.md) and
+[`HANDOFF_TRANSFER.md`](../../../HANDOFF_TRANSFER.md). These are working
+documents, not the primary evaluation result.

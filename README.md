@@ -123,7 +123,6 @@ research/01_benchmark/
   harness/            Prompts, data preparation, sandbox and aggregation
   results/            Small baseline result artefacts
   kaggle_runs/        Baseline Kaggle notebooks
-SLM_SCOPE.md          SLM scope, CDC status and gaps
 ```
 
 Historical v1/v2 documents and notebooks are **not published here**. They are
@@ -192,4 +191,6 @@ items; they are not the primary evaluation result.
 
 - [Handoff: delivered artifacts, access and open items](HANDOFF.md)
 - [Manual private transfer runbook](HANDOFF_TRANSFER.md)
-- [SLM scope and CDC status](SLM_SCOPE.md)
+
+The detailed CDC scope and gap register is kept in the private local handoff
+package, not in the public repository.
