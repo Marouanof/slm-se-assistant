@@ -9,7 +9,6 @@ import { Skeleton, SkeletonAccordionRow, SkeletonKpiTile, SkeletonTable } from "
 import { QueryError } from "../components/ErrorState";
 import {
   useDatasets,
-  useEvaluations,
   useOpsSummary,
   useOptimization,
   usePrompts,
@@ -27,14 +26,6 @@ const num = (value: number | null | undefined, digits = 0): string =>
 
 function Row({ children }: { children: ReactNode }) {
   return <tr className="border-t border-line">{children}</tr>;
-}
-
-function SubHead({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-      {children}
-    </h3>
-  );
 }
 
 function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
@@ -212,7 +203,6 @@ export default function Monitoring() {
   const trajectories = useTrajectories(50);
   const prompts = usePrompts();
   const datasets = useDatasets();
-  const evaluations = useEvaluations();
   const optimization = useOptimization();
 
   if (summary.isLoading) {
@@ -409,48 +399,6 @@ export default function Monitoring() {
           )}
         </Card>
       </div>
-
-      <Card title="Evaluation registry" subtitle="Runs indexed by dataset with per-model pass@1" icon="chart">
-        {evaluations.isPending ? (
-          <SkeletonTable rows={4} colWidths="2fr 1.6fr 0.8fr 1.4fr" />
-        ) : evaluations.isError ? (
-          <QueryError error={evaluations.error} onRetry={() => void evaluations.refetch()} title="Couldn't load evaluations" />
-        ) : (evaluations.data?.datasets ?? []).length === 0 ? (
-          <EmptyState title="No evaluation runs" hint="Run an evaluation to populate the registry." icon="chart" />
-        ) : (
-          <div className="flex flex-col gap-4">
-            {(evaluations.data?.datasets ?? []).map((entry) => (
-              <div key={entry.dataset ?? "unlabelled"}>
-                <SubHead>{entry.dataset || "unlabelled"}</SubHead>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead>
-                      <tr>
-                        <th className={TH}>model</th>
-                        <th className={TH}>tasks</th>
-                        <th className={TH}>pass@1</th>
-                        <th className={TH}>created</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {entry.runs.map((r) => (
-                        <Row key={r.id}>
-                          <td className={`${TD} font-mono text-xs`}>{r.model}</td>
-                          <td className={`${TD} text-xs`}>{r.tasks.length ? r.tasks.join(", ") : "—"}</td>
-                          <td className={TD}>{r.passAt1 == null ? "—" : formatPercent(r.passAt1, 1)}</td>
-                          <td className={`${TD} text-xs text-slate-500`}>
-                            {new Date(r.createdAt).toLocaleString()}
-                          </td>
-                        </Row>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
     </div>
   );
 }

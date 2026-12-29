@@ -14,6 +14,34 @@ export interface KpiSummary {
   threatsBlocked: number;
 }
 
+export type ActivityCategory = "agents" | "testing" | "code_analysis" | "security" | "devops";
+
+export interface ActivityItem {
+  id: string;
+  category: ActivityCategory;
+  title: string;
+  target: string;
+  detail: string;
+  status: string;
+  link: string;
+  timestamp: string;
+}
+
+export interface DashboardStats {
+  codeReviews: number;
+  testsGenerated: number;
+  testSuites: number;
+  issuesDetected: number;
+  criticalIssues: number;
+  repositories: number;
+  threatsBlocked: number;
+}
+
+export interface DashboardData {
+  stats: DashboardStats;
+  recentActivity: ActivityItem[];
+}
+
 export interface Repo {
   id: number;
   name: string;
@@ -404,6 +432,16 @@ export interface TestCase {
   id: string;
   name: string;
   code: string;
+}
+
+/** GET /api/tests payload — `lastResult` is the suite's persisted sandbox
+ *  result (null until the stored suite has actually been run). */
+export interface TestsResponse {
+  repo: string;
+  file: string;
+  type: string;
+  tests: TestCase[];
+  lastResult: TestRunResult | null;
 }
 
 export interface CoverageResponse {

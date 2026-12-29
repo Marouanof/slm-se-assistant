@@ -1,12 +1,11 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
-import { Skeleton, SkeletonChart, SkeletonKpiTile, SkeletonTable } from "../components/Skeleton";
+import { Skeleton, SkeletonKpiTile, SkeletonTable } from "../components/Skeleton";
 import { QueryError } from "../components/ErrorState";
 import { useBenchmark } from "../api/queries";
 import { formatPercent } from "../lib/format";
@@ -16,10 +15,7 @@ import type {
   BenchmarkOptimization,
   BenchmarkPassK,
   BenchmarkQuality,
-  BenchmarkTaskSpec,
 } from "../api/types";
-
-const AXIS_TICK = { fontSize: 10, fill: "var(--chart-tick)" } as const;
 
 /** All quality scores in the study are 0–1 ratios, so they render as percent. */
 const pct = (value: number | null | undefined, digits = 1): string =>
@@ -59,70 +55,6 @@ const TD = "py-2 pr-3 tabular-nums text-slate-300";
 
 function Row({ children }: { children: ReactNode }) {
   return <tr className="border-t border-line">{children}</tr>;
-}
-
-function ChartTip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ payload: { label: string; value: number } }>;
-}) {
-  if (!active || !payload?.length) return null;
-  const point = payload[0].payload;
-  return (
-    <div className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[10px] shadow-pop">
-      <div className="font-semibold text-slate-100">{point.label}</div>
-      <div className="text-slate-500">{formatPercent(point.value, 1)}</div>
-    </div>
-  );
-}
-
-/** The per-model primary score for one task, sorted so the best sits on top. */
-function TaskBarChart({ task, models }: { task: BenchmarkTaskSpec; models: BenchmarkModel[] }) {
-  const data = useMemo(
-    () =>
-      models
-        .map((m) => ({
-          label: m.label,
-          value: m.tasks.find((t) => t.task === task.task)?.quality?.[task.metric] ?? null,
-        }))
-        .filter((d): d is { label: string; value: number } => d.value != null)
-        .sort((a, b) => b.value - a.value),
-    // task.metric is the primary metric key carried in the spec.
-    [models, task.task, task.metric],
-  );
-
-  if (!data.length) return <Unavailable>No model scored this task.</Unavailable>;
-
-  return (
-    <div style={{ height: Math.max(200, data.length * 34) }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 28, left: 8, bottom: 4 }}>
-          <XAxis
-            type="number"
-            domain={[0, 1]}
-            tickFormatter={(v: number) => `${Math.round(v * 100)}%`}
-            tick={AXIS_TICK}
-            stroke="var(--chart-grid)"
-            tickLine={false}
-            axisLine={false}
-          />
-          <YAxis
-            type="category"
-            dataKey="label"
-            width={158}
-            tick={AXIS_TICK}
-            stroke="var(--chart-grid)"
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip content={<ChartTip />} cursor={{ fill: "var(--chart-cursor)" }} />
-          <Bar dataKey="value" fill="var(--chart-brand)" radius={[0, 4, 4, 0]} barSize={16} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
 }
 
 function OptimizationComparisons({ optimizations }: { optimizations: BenchmarkOptimization[] }) {
@@ -515,7 +447,6 @@ const TABS: { id: TabId; label: string; title: string; subtitle: string; icon: I
 
 export default function Benchmark() {
   const { data, isLoading, isError, error, refetch } = useBenchmark();
-  const [taskId, setTaskId] = useState("code_generation");
   const [tab, setTab] = useState<TabId>("performance");
 
   if (isLoading) {
@@ -528,14 +459,6 @@ export default function Benchmark() {
         </div>
         <Card title="Model benchmarking" subtitle="Primary metric per task across every compared SLM" icon="chart">
           <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr 1fr" />
-          <div className="mt-5 border-t border-line pt-4">
-            <div className="mb-3 flex flex-wrap gap-1.5">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-6 w-24 rounded-lg" />
-              ))}
-            </div>
-            <SkeletonChart className="h-52" />
-          </div>
         </Card>
         <div className="flex flex-wrap gap-1.5">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -570,8 +493,6 @@ export default function Benchmark() {
   }
 
   const { tasks, metrics, models, efficiency, optimizations, quality, passK } = data;
-  const selected = tasks.find((t) => t.task === taskId) ?? tasks[0];
-  const primary = metrics[selected.task]?.primary ?? "";
   const active = TABS.find((t) => t.id === tab) ?? TABS[0];
 
   return (
@@ -629,35 +550,6 @@ export default function Benchmark() {
             </tbody>
           </table>
         </div>
-
-        <div className="mt-5 border-t border-line pt-4">
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {tasks.map((t) => {
-              const isActive = t.task === selected.task;
-              return (
-                <button
-                  key={t.task}
-                  aria-pressed={isActive}
-                  onClick={() => setTaskId(t.task)}
-                  className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold ${
-                    isActive
-                      ? "bg-alav font-semibold text-ink"
-                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-            <span className="font-mono text-slate-300">{selected.benchmark}</span>
-            <span>· n={selected.n}</span>
-            <span>· {selected.metric}</span>
-            <span className="ml-auto font-mono">{primary}</span>
-          </div>
-          <TaskBarChart task={{ ...selected, metric: primary }} models={models} />
-        </div>
       </Card>
 
       {/* Detail tabs — one dimension at a time keeps the screen focused. */}
@@ -688,24 +580,6 @@ export default function Benchmark() {
         {tab === "optimisations" && <OptimizationComparisons optimizations={optimizations} />}
         {tab === "quality" && <QualityPanel quality={quality} />}
       </Card>
-
-      {/* Honesty constraints shipped with the study: unmeasured metrics are
-          scoped out with a reason rather than shown as zero. */}
-      {data.limitations.length > 0 && (
-        <Card title="Study limitations" subtitle="What the benchmark did not measure, and why" icon="alert-triangle">
-          <ul className="flex flex-col gap-2.5">
-            {data.limitations.map((item, i) => (
-              <li
-                key={i}
-                className="flex items-start gap-2 text-[12px] leading-relaxed text-slate-300"
-              >
-                <Icon name="alert-triangle" size={13} className="mt-0.5 shrink-0 text-warn" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
     </div>
   );
 }

@@ -1,378 +1,619 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
+import { QueryError } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
-import { Skeleton, SkeletonChart, SkeletonKpiTile, SkeletonListRow, SkeletonValue } from "../components/Skeleton";
-import { QueryError } from "../components/ErrorState";
+import { Skeleton, SkeletonKpiTile, SkeletonListRow } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import {
   useAgentStatus,
+  useAgents,
   useConnectRepo,
-  useEvalRuns,
-  useMetrics,
-  usePulls,
-  useQualitySummary,
+  useDashboard,
+  useGithubStatus,
+  useHealth,
   useRepos,
+  useRuntimeProfile,
+  useSystemStatus,
 } from "../api/queries";
 import { errorMessage } from "../api/client";
+import type { ActivityCategory } from "../api/types";
 import { useActiveRepo } from "../lib/useActiveRepo";
-import { formatMs, formatNumber, formatPercent, relativeTime } from "../lib/format";
+import { formatNumber, relativeTime } from "../lib/format";
+import { useAppStore } from "../store/useAppStore";
 
-const AXIS_TICK = { fontSize: 10, fill: "var(--chart-tick)" } as const;
+type FilterValue = "all" | ActivityCategory;
 
-type TrendPoint = { date: string; passAt10: number; model: string };
+const CATEGORY_META: Record<ActivityCategory, { label: string; icon: IconName; chip: string }> = {
+  agents: {
+    label: "Agents",
+    icon: "bot",
+    chip: "border-alav/25 bg-alav/10 text-alav",
+  },
+  testing: {
+    label: "Testing",
+    icon: "flask",
+    chip: "border-ayellow/25 bg-ayellow/10 text-ayellow",
+  },
+  code_analysis: {
+    label: "Analysis",
+    icon: "code",
+    chip: "border-amint/25 bg-amint/10 text-amint",
+  },
+  security: {
+    label: "Security",
+    icon: "shield",
+    chip: "border-apink/25 bg-apink/10 text-apink",
+  },
+  devops: {
+    label: "DevOps",
+    icon: "rocket",
+    chip: "border-line bg-raised text-slate-300",
+  },
+};
 
-function TrendTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: TrendPoint }> }) {
-  if (!active || !payload?.length) return null;
-  const point = payload[0].payload;
+const ACTIVITY_FILTERS: Array<{ id: FilterValue; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "agents", label: "Agents" },
+  { id: "testing", label: "Testing" },
+  { id: "code_analysis", label: "Analysis" },
+  { id: "security", label: "Security" },
+  { id: "devops", label: "DevOps" },
+];
+
+function statusTone(status: string): string {
+  switch (status.toLowerCase()) {
+    case "done":
+    case "success":
+    case "passed":
+    case "deployed":
+    case "completed":
+    case "approved":
+      return "success";
+    case "running":
+    case "in_progress":
+    case "queued":
+    case "warning":
+    case "stopped":
+    case "interrupted":
+      return "warning";
+    case "error":
+    case "failed":
+    case "failure":
+    case "blocked":
+    case "critical":
+    case "denied":
+    case "cancelled":
+      return "danger";
+    default:
+      return "info";
+  }
+}
+
+function StatusRow({
+  icon,
+  label,
+  value,
+  meta,
+  tone,
+  badge,
+  action,
+}: {
+  icon: IconName;
+  label: string;
+  value: string;
+  meta?: string;
+  tone: "success" | "warning" | "danger" | "info";
+  badge: string;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[10px] shadow-pop">
-      <div className="text-slate-500">{point.date}</div>
-      <div className="font-semibold text-slate-100">pass@10 {formatPercent(point.passAt10, 1)}</div>
-      <div className="text-slate-500">{point.model}</div>
+    <div className="flex items-center justify-between gap-3 py-3">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-raised text-slate-400">
+          <Icon name={icon} size={15} />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500">
+            {label}
+          </div>
+          <div className="truncate text-xs font-medium text-slate-200" title={value}>
+            {value}
+          </div>
+          {meta && (
+            <div className="truncate text-[11px] text-slate-500" title={meta}>
+              {meta}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {action}
+        <Pill label={badge} tone={tone} />
+      </div>
     </div>
   );
 }
 
-const QUALITY_TILES: Array<{ label: string; key: "coverage" | "vulnCount" | "complexity" | "maintainability"; to: string; icon: IconName; danger?: boolean }> = [
-  { label: "Coverage", key: "coverage", to: "/code", icon: "shield-check" },
-  { label: "Vulns", key: "vulnCount", to: "/security", icon: "alert-octagon", danger: true },
-  { label: "Complexity", key: "complexity", to: "/code", icon: "layers" },
-  { label: "Maint.", key: "maintainability", to: "/code", icon: "gauge" },
-];
-
 export default function Dashboard() {
   const navigate = useNavigate();
   const toast = useToast();
+  const setSelectedAgent = useAppStore((s) => s.setSelectedAgent);
   const [connectOpen, setConnectOpen] = useState(false);
+  const [filter, setFilter] = useState<FilterValue>("all");
 
   const reposQuery = useRepos();
   const repo = useActiveRepo();
-  const metricsQuery = useMetrics();
-  const metrics = metricsQuery.data;
-  const qualityQuery = useQualitySummary(repo?.fullName);
-  const quality = qualityQuery.data;
+  const dashboardQuery = useDashboard(25);
+  const agentsQuery = useAgents();
   const statusesQuery = useAgentStatus();
-  const statuses = statusesQuery.data;
-  const runsQuery = useEvalRuns();
-  const runsData = runsQuery.data;
-  const pullsQuery = usePulls(repo?.id, 5);
-  const pulls = pullsQuery.data;
-  const pullsError = pullsQuery.isError;
-  const pullsErr = pullsQuery.error;
+  const healthQuery = useHealth();
+  const systemQuery = useSystemStatus();
+  const runtimeQuery = useRuntimeProfile();
+  const githubQuery = useGithubStatus();
   const connect = useConnectRepo();
 
-  const trend: TrendPoint[] = (runsData?.runs ?? [])
-    .map((r) => ({
-      date: r.createdAt.slice(5, 10),
-      passAt10: Number(r.metrics.passAt10),
-      model: r.model,
-    }))
-    .filter((p) => Number.isFinite(p.passAt10))
-    .slice(0, 7)
-    .reverse();
+  const stats = dashboardQuery.data?.stats;
+  const activity = dashboardQuery.data?.recentActivity ?? [];
 
-  const isEmpty = reposQuery.isSuccess && (reposQuery.data?.length ?? 0) === 0;
+  const filteredActivity = useMemo(
+    () => (filter === "all" ? activity : activity.filter((item) => item.category === filter)),
+    [activity, filter],
+  );
+
+  const agentDirectory = useMemo(() => {
+    const names = new Map((agentsQuery.data ?? []).map((a) => [a.id, a]));
+    return (statusesQuery.data ?? []).map((s) => ({
+      ...s,
+      name: names.get(s.id)?.name ?? s.id,
+      description: names.get(s.id)?.description ?? "",
+    }));
+  }, [agentsQuery.data, statusesQuery.data]);
+
+  const runningCount = agentDirectory.filter((a) => a.status === "running").length;
+  const isNoRepos = reposQuery.isSuccess && (reposQuery.data?.length ?? 0) === 0;
+
+  // Derived System Status states from real endpoints.
+  const backendHealthy = healthQuery.isSuccess && healthQuery.data?.status === "ok";
+  const backendPending = healthQuery.isPending;
+
+  const modelReachable =
+    (systemQuery.data?.inference.reachable ?? false) || (runtimeQuery.data?.available ?? false);
+  const modelPending = systemQuery.isPending && runtimeQuery.isPending;
+  const activeModel =
+    runtimeQuery.data?.defaultModel || systemQuery.data?.inference.defaultModel || "—";
+  const modelMeta = runtimeQuery.data?.available
+    ? [
+        runtimeQuery.data.quantization,
+        runtimeQuery.data.numCtx ? `${formatNumber(runtimeQuery.data.numCtx)} ctx` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : modelReachable
+      ? "Gateway reachable"
+      : "Gateway unreachable";
+
+  const githubConnected =
+    githubQuery.data?.connected ?? systemQuery.data?.github.connected ?? false;
+  const githubPending = githubQuery.isPending && systemQuery.isPending;
+  const githubSource = githubQuery.data?.source ?? systemQuery.data?.github.source ?? "none";
+  const githubValue = githubConnected
+    ? githubQuery.data?.login
+      ? `@${githubQuery.data.login}`
+      : "GitHub connected"
+    : "Not connected";
+  const githubMeta = githubConnected
+    ? `via ${githubSource}`
+    : "Configure a token in Settings";
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-4 gap-4">
-        {metricsQuery.isPending ? (
-          <>
-            {Array.from({ length: 4 }).map((_, i) => (
-              <SkeletonKpiTile key={i} />
-            ))}
-          </>
+      {/* 1. Statistics */}
+      <section aria-label="Statistics">
+        {dashboardQuery.isError ? (
+          <Card title="Statistics" icon="chart">
+            <QueryError
+              error={dashboardQuery.error}
+              onRetry={() => void dashboardQuery.refetch()}
+              title="Couldn't load platform metrics"
+            />
+          </Card>
         ) : (
-          <>
-            <KpiTile label="Repositories" value={metrics ? formatNumber(metrics.repositories) : "—"} to="/code" icon="layers" accent="mint" />
-            <KpiTile
-              label="PRs reviewed"
-              value={metrics ? formatNumber(metrics.prsReviewed) : "—"}
-              hint={metrics ? `${formatNumber(metrics.prsTracked)} tracked` : undefined}
-              to="/code"
-              icon="git-branch"
-              accent="lav"
-            />
-            <KpiTile
-              label="Tests generated"
-              value={metrics ? formatNumber(metrics.testsGenerated) : "—"}
-              to="/tests"
-              icon="flask"
-              accent="yellow"
-            />
-            <KpiTile
-              label="Avg latency"
-              value={metrics?.avgLatencyMs ? formatMs(metrics.avgLatencyMs) : "—"}
-              to="/benchmark"
-              icon="gauge"
-              accent="pink"
-            />
-          </>
-        )}
-      </div>
-
-      {reposQuery.isError && (
-        <Card title="GitHub repositories" icon="git-branch">
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
-            <span>{errorMessage(reposQuery.error)}</span>
-            <Button size="xs" variant="secondary" uppercase onClick={() => reposQuery.refetch()}>
-              Retry
-            </Button>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {dashboardQuery.isPending ? (
+              Array.from({ length: 4 }).map((_, i) => <SkeletonKpiTile key={i} />)
+            ) : (
+              <>
+                <KpiTile
+                  label="Code reviews"
+                  value={stats ? formatNumber(stats.codeReviews) : "—"}
+                  hint="total runs"
+                  to="/code"
+                  icon="code"
+                  accent="lav"
+                />
+                <KpiTile
+                  label="Tests generated"
+                  value={stats ? formatNumber(stats.testsGenerated) : "—"}
+                  hint={
+                    stats
+                      ? `${formatNumber(stats.testSuites)} ${stats.testSuites === 1 ? "suite" : "suites"}`
+                      : undefined
+                  }
+                  to="/tests"
+                  icon="flask"
+                  accent="yellow"
+                />
+                <KpiTile
+                  label="Issues detected"
+                  value={stats ? formatNumber(stats.issuesDetected) : "—"}
+                  hint={
+                    stats
+                      ? stats.criticalIssues > 0
+                        ? `${formatNumber(stats.criticalIssues)} critical`
+                        : "no critical"
+                      : undefined
+                  }
+                  to="/security"
+                  icon="alert-triangle"
+                  accent="pink"
+                />
+                <KpiTile
+                  label="Repositories"
+                  value={stats ? formatNumber(stats.repositories) : "—"}
+                  hint={
+                    stats
+                      ? `${formatNumber(stats.threatsBlocked)} blocked`
+                      : undefined
+                  }
+                  to="/code"
+                  icon="layers"
+                  accent="mint"
+                />
+              </>
+            )}
           </div>
-        </Card>
+        )}
+      </section>
+
+      {isNoRepos && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-dashed border-white/15 bg-surface px-5 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-alav/25 bg-alav/10 text-alav">
+              <Icon name="github" size={16} />
+            </span>
+            <div>
+              <div className="text-sm font-medium text-fg">No repository connected yet</div>
+              <div className="text-xs text-slate-400">
+                Import your GitHub repositories to start reviewing code, generating tests, and scanning.
+              </div>
+            </div>
+          </div>
+          <Button variant="primary" size="sm" icon="plus" onClick={() => setConnectOpen(true)}>
+            Connect GitHub
+          </Button>
+        </div>
       )}
 
-      {isEmpty ? (
-        <Card title="Welcome to DevSLM" icon="sparkles">
-          <EmptyState
-            title="Connect your first repository"
-            hint="Import the GitHub repositories your token can access to start reviewing pull requests, generating tests and scanning code."
-            icon="git-branch"
-            action={
-              <Button variant="primary" size="md" icon="plus" onClick={() => setConnectOpen(true)}>
-                Connect GitHub
-              </Button>
-            }
-          />
-        </Card>
-      ) : reposQuery.isPending ? (
-        <>
-          <div className="grid grid-cols-3 gap-4">
-            <Card title="Recent pull requests" className="col-span-2" icon="git-branch" padded={false}>
-              <div className="flex flex-col divide-y divide-line px-5 py-2" role="status" aria-label="Loading">
-                <span className="sr-only">Loading…</span>
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <SkeletonListRow key={i} />
-                ))}
-              </div>
-            </Card>
-            <Card title="Agents" subtitle="real runs · polls every 10s" icon="bot">
-              <div className="flex flex-col gap-2.5" role="status" aria-label="Loading">
-                <span className="sr-only">Loading…</span>
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <Skeleton className="h-3.5 w-24" />
-                    <Skeleton className="h-3.5 w-12" />
+      {/* 2. Agents & 4. System Status — equal-height paired row */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-stretch">
+        <Card
+          title="Agents"
+          subtitle={
+            statusesQuery.isPending
+              ? "Specialized agents & live status"
+              : runningCount > 0
+                ? `${runningCount} active · ${agentDirectory.length} specialized agents`
+                : `${agentDirectory.length} specialized agents · all idle`
+          }
+          icon="bot"
+          className="flex h-full flex-col lg:col-span-2"
+          bodyClassName="flex flex-1 flex-col p-4"
+          padded={false}
+          actions={
+            <Link
+              to="/agents"
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-raised px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-white/20 hover:bg-hover hover:text-fg"
+            >
+              Open Agents
+              <Icon name="arrow-up-right" size={12} />
+            </Link>
+          }
+        >
+          {statusesQuery.isError ? (
+            <div className="my-auto py-2">
+              <QueryError
+                error={statusesQuery.error}
+                onRetry={() => void statusesQuery.refetch()}
+                title="Couldn't load agent status"
+              />
+            </div>
+          ) : statusesQuery.isPending ? (
+            <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading">
+              <span className="sr-only">Loading agents…</span>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-line bg-raised/50 p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-5 w-12 rounded-full" />
                   </div>
-                ))}
-              </div>
-            </Card>
-          </div>
-          <div className="grid grid-cols-3 gap-4">
-            <Card title="Pass@10 trend" subtitle="latest measured runs" className="col-span-2" icon="chart">
-              <SkeletonChart />
-            </Card>
-            <Card title="Quality snapshot" icon="shield-check">
-              <div className="grid grid-cols-2 gap-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="rounded-xl border border-line bg-raised/50 p-3">
-                    <Skeleton className="h-3 w-16" />
-                    <Skeleton className="mt-2.5 h-6 w-14" />
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </div>
-        </>
-      ) : (
-        reposQuery.isSuccess && (
-          <>
-            <div className="grid grid-cols-3 gap-4">
-              <Card
-                title="Recent pull requests"
-                subtitle={repo?.fullName ?? "—"}
-                className="col-span-2"
-                icon="git-branch"
-                padded={false}
-                actions={<Pill label={pulls ? `${pulls.length} shown` : "…"} />}
-              >
-                <div className="px-5 py-2">
-                  {pulls == null && !pullsError && (
-                    <div className="divide-y divide-line" role="status" aria-label="Loading">
-                      <span className="sr-only">Loading…</span>
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <SkeletonListRow key={i} />
-                      ))}
-                    </div>
-                  )}
-                  {pullsError && (
-                    <div className="py-3">
-                      <QueryError error={pullsErr} onRetry={() => void pullsQuery.refetch()} title="Couldn't load pull requests" />
-                    </div>
-                  )}
-                  <ul className={`divide-y divide-line ${pulls == null ? "hidden" : ""}`}>
-                    {(pulls ?? []).map((pr) => (
-                      <li key={pr.id} className="flex items-center justify-between gap-3">
-                        <button
-                          className="group flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
-                          onClick={() => navigate("/code", { state: { pr: pr.number } })}
-                        >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-400 group-hover:bg-slate-500/10 group-hover:text-slate-400">
-                            <Icon name="git-branch" size={15} />
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-slate-200 group-hover:text-slate-300">
-                              {pr.title}
-                            </span>
-                            <span className="block truncate text-xs text-slate-500">
-                              {repo?.fullName} · #{pr.number} · {pr.author} · +{pr.additions}/-{pr.deletions}
-                            </span>
-                          </span>
-                        </button>
-                        <Pill label={pr.severity} tone={pr.severity} />
-                      </li>
-                    ))}
-                    {pulls != null && !pulls.length && !pullsError && (
-                      <li>
-                        <EmptyState
-                          title="No pull requests in this repo"
-                          hint="Use Code Analysis in file mode to review a file directly."
-                          icon="git-branch"
-                        />
-                      </li>
-                    )}
-                  </ul>
+                  <Skeleton className="h-3 w-3/4" />
                 </div>
-              </Card>
-
-              <Card title="Agents" subtitle="real runs · polls every 10s" icon="bot">
-                {statusesQuery.isError ? (
-                  <QueryError error={statusesQuery.error} onRetry={() => void statusesQuery.refetch()} title="Couldn't load agent status" />
-                ) : (
-                  statuses == null && (
-                    <div className="flex flex-col gap-2.5" role="status" aria-label="Loading">
-                      <span className="sr-only">Loading…</span>
-                      {Array.from({ length: 4 }).map((_, i) => (
-                        <div key={i} className="flex items-center justify-between">
-                          <Skeleton className="h-3.5 w-24" />
-                          <Skeleton className="h-3.5 w-12" />
-                        </div>
-                      ))}
-                    </div>
-                  )
-                )}
-                <ul className={`flex flex-col gap-1 ${statuses == null ? "hidden" : ""}`}>
-                  {(statuses ?? []).map((s) => (
-                    <li
-                      key={s.id}
-                      className="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-800/60"
-                      title={s.lastSeen ? `last seen ${relativeTime(s.lastSeen)}` : "no activity yet"}
-                    >
-                      <span className="flex items-center gap-2 font-medium text-slate-300">
+              ))}
+            </div>
+          ) : agentDirectory.length === 0 ? (
+            <div className="my-auto">
+              <EmptyState
+                title="No agents registered"
+                hint="Agents appear once the backend registry loads."
+                icon="bot"
+              />
+            </div>
+          ) : (
+            <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {agentDirectory.map((agent) => {
+                const isRunning = agent.status === "running";
+                return (
+                  <button
+                    key={agent.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedAgent(agent.id);
+                      navigate("/agents");
+                    }}
+                    className="group flex h-full flex-col justify-between gap-3 rounded-xl border border-line bg-raised/40 p-3.5 text-left transition-colors hover:border-white/20 hover:bg-hover/70"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <span
-                          className={`h-2 w-2 rounded-full ${
-                            s.status === "running" ? "bg-success" : "bg-press"
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            isRunning ? "bg-success" : "bg-press"
                           }`}
                         />
-                        {s.id}
-                      </span>
-                      <span className={s.status === "running" ? "text-success" : "text-slate-500"}>
-                        {s.status === "running" ? "running" : relativeTime(s.lastSeen)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            </div>
+                        <span className="truncate text-sm font-medium text-slate-100 group-hover:text-fg">
+                          {agent.name}
+                        </span>
+                      </div>
+                      <Pill
+                        label={isRunning ? "running" : "idle"}
+                        tone={isRunning ? "success" : "info"}
+                      />
+                    </div>
 
-            <div className="grid grid-cols-3 gap-4">
-              <Card title="Pass@10 trend" subtitle="latest measured runs" className="col-span-2" icon="chart">
-                {runsQuery.isError ? (
-                  <QueryError error={runsQuery.error} onRetry={() => void runsQuery.refetch()} title="Couldn't load the trend" />
-                ) : runsQuery.isPending ? (
-                  <SkeletonChart />
-                ) : trend.length ? (
-                  <div className="h-48">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={trend} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
-                        <XAxis dataKey="date" tick={AXIS_TICK} stroke="var(--chart-grid)" tickLine={false} axisLine={false} />
-                        <YAxis domain={[0, 1]} tick={AXIS_TICK} stroke="var(--chart-grid)" tickLine={false} axisLine={false} />
-                        <Tooltip content={<TrendTooltip />} cursor={{ stroke: "var(--chart-cursor)" }} />
-                        <Line
-                          type="monotone"
-                          dataKey="passAt10"
-                          stroke="var(--chart-brand)"
-                          strokeWidth={2}
-                          dot={{ r: 2, fill: "var(--chart-brand)", strokeWidth: 0 }}
-                          activeDot={{ r: 4 }}
+                    <div className="flex flex-col gap-2">
+                      {agent.description && (
+                        <p className="line-clamp-2 text-xs leading-relaxed text-slate-400">
+                          {agent.description}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span className="truncate font-mono">
+                          {agent.lastSeen ? relativeTime(agent.lastSeen) : "no runs yet"}
+                        </span>
+                        <Icon
+                          name="arrow-up-right"
+                          size={12}
+                          className="shrink-0 text-slate-500 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-slate-300"
                         />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                ) : (
-                  <EmptyState
-                    title="No measured runs yet"
-                    hint="Run an evaluation against this repository to populate the trend."
-                    icon="chart"
-                    action={
-                      <Link to="/benchmark">
-                        <Button size="sm" variant="secondary" uppercase icon="play">
-                          Go to Benchmark
-                        </Button>
-                      </Link>
-                    }
-                  />
-                )}
-              </Card>
-
-              <Card title="Quality snapshot" subtitle={quality?.branch ? `branch ${quality.branch}` : repo?.defaultBranch} icon="shield-check">
-                {qualityQuery.isError && (
-                  <div className="mb-3">
-                    <QueryError error={qualityQuery.error} onRetry={() => void qualityQuery.refetch()} title="Couldn't load quality data" />
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                  {QUALITY_TILES.map((t) => {
-                    const raw = quality ? quality[t.key] : null;
-                    const value =
-                      t.key === "coverage"
-                        ? quality?.measured && quality.coverage != null
-                          ? formatPercent(quality.coverage)
-                          : "—"
-                        : t.key === "maintainability"
-                          ? (quality?.maintainability ?? "—")
-                          : t.key === "complexity"
-                            ? (raw ?? "—")
-                            : (raw ?? 0);
-                    return (
-                      qualityQuery.isPending ? (
-                        <div key={t.label} className="rounded-xl border border-line bg-raised/50 p-3">
-                          <div className="flex items-center gap-1.5">
-                            <Icon name={t.icon} size={12} className="text-slate-500" />
-                            <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400">{t.label}</span>
-                          </div>
-                          <SkeletonValue className="mt-2 h-6 w-14" />
-                        </div>
-                      ) : (
-                      <Link
-                        key={t.label}
-                        to={t.to}
-                        className="group rounded-xl border border-line bg-raised/50 p-3 transition-colors hover:border-white/20 hover:bg-hover"
-                      >
-                        <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400">
-                          <Icon name={t.icon} size={12} className="group-hover:text-slate-500 text-slate-500" />
-                          {t.label}
-                        </div>
-                        <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger && Number(value) > 0 ? "text-danger" : "text-slate-100"}`}>
-                          {value}
-                        </div>
-                      </Link>
-                      ));
-                  })}
-                </div>
-              </Card>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          </>
-        )
-      )}
+          )}
+        </Card>
+
+        <Card
+          title="System Status"
+          subtitle="Repository, backend, runtime & GitHub"
+          icon="monitor"
+          className="flex h-full flex-col"
+          bodyClassName="flex flex-1 flex-col justify-between divide-y divide-line px-5 py-1"
+          padded={false}
+          actions={
+            <Link
+              to="/settings"
+              aria-label="Open settings"
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-raised px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:border-white/20 hover:bg-hover hover:text-fg"
+            >
+              Settings
+              <Icon name="arrow-up-right" size={12} />
+            </Link>
+          }
+        >
+          <StatusRow
+            icon="git-branch"
+            label="Active repository"
+            value={
+              reposQuery.isPending
+                ? "Loading…"
+                : repo
+                  ? repo.fullName
+                  : "None selected"
+            }
+            meta={
+              repo
+                ? `${repo.defaultBranch}${repo.private ? " · private" : " · public"}`
+                : reposQuery.isError
+                  ? "Failed to load repositories"
+                  : "Connect a GitHub repository"
+            }
+            tone={
+              reposQuery.isPending
+                ? "info"
+                : repo
+                  ? "success"
+                  : reposQuery.isError
+                    ? "danger"
+                    : "warning"
+            }
+            badge={
+              reposQuery.isPending
+                ? "…"
+                : repo
+                  ? "active"
+                  : reposQuery.isError
+                    ? "error"
+                    : "none"
+            }
+            action={
+              isNoRepos ? (
+                <Button size="xs" variant="secondary" onClick={() => setConnectOpen(true)}>
+                  Connect
+                </Button>
+              ) : undefined
+            }
+          />
+
+          <StatusRow
+            icon="layers"
+            label="Backend"
+            value={backendPending ? "Checking…" : backendHealthy ? "API responding" : "API unreachable"}
+            meta={backendHealthy ? "/api/health · ok" : "Check backend service"}
+            tone={backendPending ? "info" : backendHealthy ? "success" : "danger"}
+            badge={backendPending ? "…" : backendHealthy ? "healthy" : "offline"}
+          />
+
+          <StatusRow
+            icon="cpu"
+            label="Model runtime"
+            value={modelPending ? "Checking…" : activeModel}
+            meta={modelPending ? "Checking inference gateway" : modelMeta}
+            tone={modelPending ? "info" : modelReachable ? "success" : "danger"}
+            badge={modelPending ? "…" : modelReachable ? "online" : "offline"}
+          />
+
+          <StatusRow
+            icon="github"
+            label="GitHub"
+            value={githubPending ? "Checking…" : githubValue}
+            meta={githubPending ? "Checking token status" : githubMeta}
+            tone={githubPending ? "info" : githubConnected ? "success" : "warning"}
+            badge={githubPending ? "…" : githubConnected ? "connected" : "disconnected"}
+          />
+        </Card>
+      </div>
+
+      {/* 3. Recent Activity — full-width aligned feed */}
+      <Card
+        title="Recent Activity"
+        subtitle="Chronological feed across agents, testing, analysis, security & DevOps"
+        icon="clock"
+        padded={false}
+        actions={
+          <Pill
+            label={
+              dashboardQuery.isPending
+                ? "…"
+                : `${filteredActivity.length} ${filteredActivity.length === 1 ? "event" : "events"}`
+            }
+          />
+        }
+      >
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-5 py-2.5">
+          {ACTIVITY_FILTERS.map((item) => {
+            const active = filter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(item.id)}
+                className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+                  active
+                    ? "bg-alav text-ink"
+                    : "bg-raised text-slate-400 hover:bg-hover hover:text-slate-200"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="max-h-[420px] overflow-y-auto px-5">
+          {dashboardQuery.isError ? (
+            <div className="py-4">
+              <QueryError
+                error={dashboardQuery.error}
+                onRetry={() => void dashboardQuery.refetch()}
+                title="Couldn't load recent activity"
+              />
+            </div>
+          ) : dashboardQuery.isPending ? (
+            <div className="divide-y divide-line py-2" role="status" aria-label="Loading">
+              <span className="sr-only">Loading activity…</span>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <SkeletonListRow key={i} />
+              ))}
+            </div>
+          ) : filteredActivity.length === 0 ? (
+            <div className="py-6">
+              <EmptyState
+                title={filter === "all" ? "No activity recorded yet" : "No matching activity"}
+                hint={
+                  filter === "all"
+                    ? "Run a code review, agent chat, test suite, security scan, or pipeline to populate this feed."
+                    : "Try switching back to All to view activity across every workflow."
+                }
+                icon="clock"
+              />
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {filteredActivity.map((item) => {
+                const meta = CATEGORY_META[item.category];
+                return (
+                  <li key={item.id}>
+                    <Link
+                      to={item.link}
+                      className="group grid grid-cols-1 items-center gap-2 py-3 transition-colors hover:bg-white/[0.02] sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:gap-4"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${meta.chip}`}
+                        >
+                          <Icon name={meta.icon} size={15} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium text-slate-200 group-hover:text-fg">
+                            {item.title}
+                          </div>
+                          <div className="truncate text-xs text-slate-500">
+                            {[item.target, item.detail].filter(Boolean).join(" · ")}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pl-11 sm:contents sm:pl-0">
+                        <span className="inline-flex w-[72px] shrink-0 justify-center rounded-md bg-raised px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.06em] text-slate-400">
+                          {meta.label}
+                        </span>
+                        <span className="flex shrink-0 sm:w-[96px] sm:justify-end">
+                          <Pill label={item.status} tone={statusTone(item.status)} />
+                        </span>
+                        <span className="ml-auto w-16 shrink-0 text-right text-xs tabular-nums text-slate-500 sm:ml-0">
+                          {relativeTime(item.timestamp)}
+                        </span>
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </Card>
 
       <Modal
         open={connectOpen}

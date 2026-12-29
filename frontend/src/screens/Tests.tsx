@@ -20,6 +20,25 @@ import type { TestRunResult } from "../api/types";
 const TABS = ["unit", "integration", "api", "regression"] as const;
 type Tab = (typeof TABS)[number];
 
+/** Validate the persisted last-run payload from GET /api/tests; a suite that
+ *  was generated but never run (or a legacy `{}` row) yields null, not zeros. */
+function toTestRunResult(raw: unknown): TestRunResult | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.passed !== "number" || typeof r.failed !== "number") return null;
+  return {
+    passed: r.passed,
+    failed: r.failed,
+    coverage: r.coverage == null ? null : Number(r.coverage),
+    assertions: Number(r.assertions ?? 0),
+    runtimeMs: Number(r.runtimeMs ?? 0),
+    sandboxed: Boolean(r.sandboxed),
+    output: typeof r.output === "string" ? r.output : undefined,
+    errors: Number(r.errors ?? 0),
+    collectionError: Boolean(r.collectionError),
+  };
+}
+
 export default function Tests() {
   const [tab, setTab] = useState<Tab>("unit");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -27,7 +46,7 @@ export default function Tests() {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [step, setStep] = useState("");
-  const [gate, setGate] = useState<TestRunResult | null>(null);
+  const [freshGate, setFreshGate] = useState<TestRunResult | null>(null);
   const [runError, setRunError] = useState<ApiError | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const toast = useToast();
@@ -53,13 +72,17 @@ export default function Tests() {
   }, [pythonFiles, path]);
 
   useEffect(() => {
-    setGate(null);
+    setFreshGate(null);
     setRunError(null);
     setLogs([]);
     setExpanded(null);
   }, [repo?.id, path, tab]);
 
   const { data, isError: testsError, error: testsErr, isFetching } = useTests(repoName, path, tab);
+  // Hydrate the result panel from the persisted last run so assertions,
+  // runtime and pass/fail survive a page reload; a fresh RUN ALL in this
+  // session takes precedence while it is streaming/showing.
+  const gate = freshGate ?? toTestRunResult(data?.lastResult);
   const coverageQuery = useCoverage(repoName, path);
   const coverage = coverageQuery.data;
   const coveragePending = !!path && coverageQuery.isPending && !gate;
@@ -74,7 +97,9 @@ export default function Tests() {
     setGenerating(true);
     try {
       await apiPost("/api/tests/generate", { repo: repoName, path, type: tab, temperature });
+      setFreshGate(null);
       await qc.invalidateQueries({ queryKey: ["tests", repoName, path, tab] });
+      await qc.invalidateQueries({ queryKey: ["coverage", repoName, path] });
       await qc.invalidateQueries({ queryKey: ["metrics"] });
       toast(`Tests generated for ${path}`, "success");
     } catch (err) {
@@ -127,7 +152,7 @@ export default function Tests() {
               errors: Number(e.errors ?? 0),
               collectionError: Boolean(e.collectionError),
             };
-            setGate(result);
+            setFreshGate(result);
             setProgress(100);
             if (result.output) setLogs((prev) => [...prev, result.output as string]);
             if (result.collectionError || (result.errors ?? 0) > 0) {
@@ -146,6 +171,7 @@ export default function Tests() {
         controller.signal,
       );
       await qc.invalidateQueries({ queryKey: ["coverage", repoName, path] });
+      await qc.invalidateQueries({ queryKey: ["tests", repoName, path, tab] });
     } catch (err) {
       if (!controller.signal.aborted) {
         setRunError(err instanceof ApiError ? err : new ApiError(String(err), "INTERNAL", 0));

@@ -9,6 +9,7 @@ import type {
   CiRun,
   CiStep,
   CoverageResponse,
+  DashboardData,
   DatasetRow,
   DeploymentRecordRow,
   Environment,
@@ -31,6 +32,7 @@ import type {
   SecurityCounts,
   SecurityFinding,
   TestCase,
+  TestsResponse,
   TrajectoryRow,
   TreeNode,
   AuthStatus,
@@ -56,6 +58,21 @@ const enc = encodeURIComponent;
 
 export const useMetrics = () =>
   useQuery({ queryKey: ["metrics"], queryFn: () => apiGet<KpiSummary>("/api/metrics/summary") });
+
+export const useDashboard = (limit = 20) =>
+  useQuery({
+    queryKey: ["dashboard", limit],
+    queryFn: () => apiGet<DashboardData>(`/api/metrics/dashboard?limit=${limit}`),
+    refetchInterval: 15_000,
+  });
+
+export const useHealth = () =>
+  useQuery({
+    queryKey: ["health"],
+    queryFn: () => apiGet<{ status: string }>("/api/health"),
+    refetchInterval: 30_000,
+    retry: 1,
+  });
 
 export const useRepos = () =>
   useQuery({
@@ -236,7 +253,7 @@ export const useTests = (repo?: string, path?: string, type = "unit") =>
   useQuery({
     queryKey: ["tests", repo, path, type],
     queryFn: () =>
-      apiGet<{ repo: string; file: string; type: string; tests: TestCase[] }>(
+      apiGet<TestsResponse>(
         `/api/tests?repo=${enc(repo ?? "")}&path=${enc(path ?? "")}&type=${enc(type)}`,
       ),
     enabled: !!repo && !!path,
