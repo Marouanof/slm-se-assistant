@@ -1,6 +1,10 @@
 # DevSLM Frontend
 
 <p align="center">
+  <img src="../assets/devslm-logo.svg" alt="DevSLM logo: terminal prompt with circuit node on a pastel gradient tile" width="64" height="64">
+</p>
+
+<p align="center">
   <img src="../assets/frontend-badges.svg" alt="React 18, TypeScript 5, Vite 5, Tailwind CSS 3, Playwright 1.49">
 </p>
 
