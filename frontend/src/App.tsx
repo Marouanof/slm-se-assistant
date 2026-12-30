@@ -5,6 +5,7 @@ import { ShellSkeleton } from "./components/Skeleton";
 import { Button } from "./components/Button";
 import { LogoMark } from "./components/Logo";
 import { useAuthStatus, useMe } from "./api/queries";
+import { ApiError } from "./api/client";
 import { clearSession, getToken, getUser, setSession, useToken } from "./lib/auth";
 import Dashboard from "./screens/Dashboard";
 import CodeAnalysis from "./screens/CodeAnalysis";
@@ -70,8 +71,10 @@ function RequireAppAccess() {
   }, [token, me.data]);
 
   useEffect(() => {
-    if (shouldVerifyToken && me.isError) clearSession();
-  }, [shouldVerifyToken, me.isError]);
+    if (shouldVerifyToken && me.isError && me.error instanceof ApiError && me.error.status === 401) {
+      clearSession();
+    }
+  }, [shouldVerifyToken, me.isError, me.error]);
 
   if (statusQuery.isPending) return <FullScreenLoading />;
   if (statusQuery.isError || !status) {

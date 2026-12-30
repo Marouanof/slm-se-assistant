@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
@@ -302,8 +303,9 @@ function PerformancePanel({
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
-      <div>
+      <div className="min-w-0">
         <SubHead>Correctness · pass@k ({passK.config.nSamples} samples, T={passK.config.temperature})</SubHead>
+        <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr>
@@ -326,11 +328,13 @@ function PerformancePanel({
             ))}
           </tbody>
         </table>
+        </div>
         {passK.note && <p className="mt-2 text-[11px] text-slate-500">{passK.note}</p>}
       </div>
 
-      <div>
+      <div className="min-w-0">
         <SubHead>Bug detection (F1)</SubHead>
+        <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr>
@@ -354,10 +358,12 @@ function PerformancePanel({
             })}
           </tbody>
         </table>
+        </div>
       </div>
 
-      <div>
+      <div className="min-w-0">
         <SubHead>Compilation success</SubHead>
+        <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr>
@@ -382,10 +388,12 @@ function PerformancePanel({
             })}
           </tbody>
         </table>
+        </div>
       </div>
 
-      <div>
+      <div className="min-w-0">
         <SubHead>Test validity &amp; coverage</SubHead>
+        <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr>
@@ -406,6 +414,7 @@ function PerformancePanel({
             ))}
           </tbody>
         </table>
+        </div>
         <p className="mt-2 text-[11px] text-slate-500">
           Branch coverage: {quality.branchCoverage.branchCoverageAggregate}% (
           {quality.branchCoverage.branchesCovered}/{quality.branchCoverage.branchesTotal} branches)
@@ -567,8 +576,18 @@ const TABS: { id: TabId; label: string; title: string; subtitle: string; icon: I
 ];
 
 export default function Benchmark() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data, isLoading, isError, error, refetch } = useBenchmark();
-  const [tab, setTab] = useState<TabId>("performance");
+  const rawTab = searchParams.get("tab") ?? "performance";
+  const initialTab: TabId = TABS.some((t) => t.id === rawTab) ? (rawTab as TabId) : "performance";
+  const [tab, setTab] = useState<TabId>(initialTab);
+
+  const selectTab = (next: TabId) => {
+    setTab(next);
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", next);
+    setSearchParams(params, { replace: true });
+  };
 
   if (isLoading) {
     return (
@@ -624,7 +643,7 @@ export default function Benchmark() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <KpiTile label="Models compared" value={models.length} icon="cpu" hint="Qwen2.5-Coder 1.5B & 3B" />
         <KpiTile label="SE tasks" value={tasks.length} icon="flask" hint="generation → explanation" />
       </div>
@@ -687,7 +706,7 @@ export default function Benchmark() {
             <button
               key={t.id}
               aria-pressed={isActive}
-              onClick={() => setTab(t.id)}
+              onClick={() => selectTab(t.id)}
               className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
                 isActive
                   ? "bg-alav font-semibold text-ink"

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
@@ -46,6 +46,14 @@ function initialCollapsed(): boolean {
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState<boolean>(initialCollapsed);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 1024) setCollapsed(true);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const toggle = () => {
     setCollapsed((prev) => {

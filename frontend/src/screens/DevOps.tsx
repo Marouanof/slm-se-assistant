@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
@@ -17,12 +18,14 @@ import { useSSE } from "../lib/sse";
 import type { CiRun } from "../api/types";
 
 export default function DevOps() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const repo = useActiveRepo();
   const repoPending = useActiveRepoPending();
   const repoName = repo?.fullName ?? "";
-  const [runId, setRunId] = useState<string | null>(null);
+  const [runId, setRunId] = useState<string | null>(searchParams.get("run") ?? null);
   const [step, setStep] = useState("");
   const [detail, setDetail] = useState<CiRun | null>(null);
+  const [deploying, setDeploying] = useState<string | null>(null);
   const toast = useToast();
   const qc = useQueryClient();
 
@@ -61,9 +64,20 @@ export default function DevOps() {
     repoName && runId && step
       ? sseUrl(`/api/ci/runs/${runId}/logs?${new URLSearchParams({ repo: repoName, step }).toString()}`)
       : null;
-  const { events } = useSSE(logPath);
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    if (runId) next.set("run", runId);
+    else next.delete("run");
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [runId, searchParams, setSearchParams]);
+
+  const { events, done: logDone, error: logStreamError } = useSSE(logPath);
   const logRef = useRef<HTMLPreElement>(null);
   const lines = (events as Array<{ line?: string }>).filter((e) => e?.line).map((e) => e.line as string);
+  const logErrorEvent = (events as Array<{ error?: { message?: string; code?: string } }>).find((e) => e?.error);
+  const logErrorMsg = logErrorEvent?.error?.message ?? logErrorEvent?.error?.code ?? logStreamError;
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -79,30 +93,48 @@ export default function DevOps() {
   const progressPct = steps.length ? ((doneCount + (activeIdx >= 0 ? 0.5 : 0)) / steps.length) * 100 : 0;
 
   async function promote(env: string) {
-    if (!repo) return;
+    if (!repo || deploying) return;
+    setDeploying(`promote:${env}`);
     try {
       const res = await apiPost<{ approvalId: number }>("/api/deploy/promote", {
         env,
         repo: repo.fullName,
         ref: repo.defaultBranch,
       });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["approvals"] }),
+        qc.invalidateQueries({ queryKey: ["security-counts"] }),
+        qc.invalidateQueries({ queryKey: ["audit"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
       toast(`Promotion pending approval #${res.approvalId} — check Security`, "success");
     } catch (err) {
       toast(errorMessage(err), "error");
+    } finally {
+      setDeploying(null);
     }
   }
 
   async function rollback(env: string) {
-    if (!repo) return;
+    if (!repo || deploying) return;
+    setDeploying(`rollback:${env}`);
     try {
       const res = await apiPost<{ approvalId: number }>("/api/deploy/rollback", {
         env,
         repo: repo.fullName,
         ref: repo.defaultBranch,
       });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["approvals"] }),
+        qc.invalidateQueries({ queryKey: ["security-counts"] }),
+        qc.invalidateQueries({ queryKey: ["audit"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
       toast(`Rollback pending approval #${res.approvalId} — check Security`, "success");
     } catch (err) {
       toast(errorMessage(err), "error");
+    } finally {
+      setDeploying(null);
     }
   }
 
@@ -206,13 +238,21 @@ export default function DevOps() {
         )}
       </Card>
 
-      <div className="grid grid-cols-3 gap-4">
-        <Card title="Step output" subtitle={step || "no step"} className="col-span-2" icon="terminal">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card title="Step output" subtitle={step || "no step"} className="lg:col-span-2" icon="terminal">
           <pre
             ref={logRef}
             className="h-48 overflow-auto rounded-xl border border-line bg-raised/60 p-3 font-mono text-xs leading-relaxed text-slate-100"
           >
-            {lines.length ? lines.join("\n") : step ? "streaming…" : "No GitHub Actions job selected."}
+            {lines.length
+              ? lines.join("\n")
+              : logErrorMsg
+                ? `[error] ${logErrorMsg}`
+                : step
+                  ? logDone
+                    ? "No log output returned for this step."
+                    : "streaming…"
+                  : "No GitHub Actions job selected."}
           </pre>
         </Card>
 
@@ -258,12 +298,25 @@ export default function DevOps() {
                 ) : (
                   <div className="mt-1.5 text-slate-500">No deployed URL configured</div>
                 )}
-                <div className="mt-2 flex gap-2">
-                  <Button size="xs" variant="secondary" disabled={!repo} onClick={() => rollback(e.name)}>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    loading={deploying === `rollback:${e.name}`}
+                    disabled={!repo || !!deploying}
+                    onClick={() => rollback(e.name)}
+                  >
                     Rollback
                   </Button>
                   {e.name === "production" && (
-                    <Button size="xs" variant="primary" icon="rocket" disabled={!repo} onClick={() => promote(e.name)}>
+                    <Button
+                      size="xs"
+                      variant="primary"
+                      icon="rocket"
+                      loading={deploying === `promote:${e.name}`}
+                      disabled={!repo || !!deploying}
+                      onClick={() => promote(e.name)}
+                    >
                       Promote
                     </Button>
                   )}
@@ -280,7 +333,7 @@ export default function DevOps() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card title="Automation" icon="zap">
           <div className="flex items-center justify-between text-xs">
             <span className="text-slate-300">Auto-trigger Debugging Agent on failure</span>
@@ -295,12 +348,13 @@ export default function DevOps() {
           </p>
         </Card>
 
-        <Card title="Recent runs" className="col-span-2" icon="clock">
+        <Card title="Recent runs" className="lg:col-span-2" icon="clock">
           {runsPending && <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr" />}
           {runsError && (
             <QueryError error={runsErr} onRetry={() => void runsQuery.refetch()} title="Couldn't load recent runs" />
           )}
-          <table className={`w-full text-left text-sm ${runsPending ? "hidden" : ""}`}>
+          <div className={`overflow-x-auto ${runsPending ? "hidden" : ""}`}>
+          <table className="w-full text-left text-sm">
             <thead>
               <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
                 <th className="py-2">Workflow</th>
@@ -342,6 +396,7 @@ export default function DevOps() {
               )}
             </tbody>
           </table>
+          </div>
         </Card>
       </div>
 

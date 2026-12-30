@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
@@ -63,6 +64,7 @@ function TypingDots() {
 }
 
 export default function Agents() {
+  const qc = useQueryClient();
   const agentsQuery = useAgents();
   const agents = agentsQuery.data;
   const { selectedAgent, setSelectedAgent } = useAppStore();
@@ -75,6 +77,8 @@ export default function Agents() {
   const toast = useToast();
   const abortRef = useRef<AbortController | null>(null);
   const lastSent = useRef<string | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const stickRef = useRef(true);
 
   // Abort any in-flight stream when the screen unmounts.
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -90,6 +94,11 @@ export default function Agents() {
   const repoSettled = repos !== undefined;
   const threadKey = active && repoSettled ? `${active}:${repoName || "no-repo"}` : "";
   const messages = threadKey ? (threads[threadKey] ?? []) : [];
+
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages, streaming]);
 
   // Persisted server-side history for this thread. Seeded into local state
   // exactly once per thread (never overwriting live messages).
@@ -249,6 +258,10 @@ export default function Agents() {
       else setError(toApiError(err));
     } finally {
       setStreaming(false);
+      void qc.invalidateQueries({ queryKey: ["agent-history", active, key] });
+      void qc.invalidateQueries({ queryKey: ["agent-status"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["audit"] });
     }
   }
 
@@ -279,8 +292,19 @@ export default function Agents() {
     setInput("");
     if (active && threadKey) {
       // Clear the persisted server-side history for this thread too, so a
-      // reload doesn't resurrect the conversation just discarded.
-      apiDelete(`/api/agents/${active}/history?threadId=${encodeURIComponent(threadKey)}`).catch(() => {});
+      // reload or route switch doesn't resurrect the conversation just discarded.
+      seededThreads.current.add(threadKey);
+      qc.setQueryData(["agent-history", active, threadKey], {
+        agentId: active,
+        threadId: threadKey,
+        messages: [],
+      });
+      void apiDelete(`/api/agents/${active}/history?threadId=${encodeURIComponent(threadKey)}`)
+        .then(() => {
+          void qc.invalidateQueries({ queryKey: ["agent-history", active, threadKey] });
+          void qc.invalidateQueries({ queryKey: ["dashboard"] });
+        })
+        .catch(() => {});
       setThreads((prev) => ({ ...prev, [threadKey]: [] }));
     }
   }
@@ -295,8 +319,8 @@ export default function Agents() {
   }
 
   return (
-    <div className="grid h-full grid-cols-4 gap-4">
-      <div className="col-span-1 flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-4">
+      <div className="flex flex-col gap-4 lg:col-span-1 lg:min-h-0 lg:overflow-y-auto">
         <Card
           title="Agents"
           icon="bot"
@@ -394,11 +418,18 @@ export default function Agents() {
             </span>
           ) : undefined
         }
-        className="col-span-3 flex h-full flex-col"
+        className="flex min-h-[520px] flex-col lg:col-span-3 lg:h-full lg:min-h-0"
         bodyClassName="flex min-h-0 flex-1 flex-col"
         icon="terminal"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+        <div
+          ref={chatScrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          }}
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1"
+        >
           {messages.length === 0 &&
             (historyQuery.isError && threadKey ? (
               <QueryError error={historyQuery.error} onRetry={() => void historyQuery.refetch()} title="Couldn't load chat history" />
@@ -429,7 +460,7 @@ export default function Agents() {
             ) : (
               <div
                 key={i}
-                className="mr-auto max-w-[85%] rounded-xl rounded-bl-md border border-line bg-raised px-3.5 py-2"
+                className="mr-auto max-w-[92%] min-w-0 overflow-x-auto rounded-xl rounded-bl-md border border-line bg-raised px-3.5 py-2 sm:max-w-[85%]"
               >
                 {m.content ? <AgentMessage content={m.content} /> : <TypingDots />}
                 {m.content && (

@@ -325,8 +325,12 @@ function GithubConnectForm({ status }: { status: GithubStatus }) {
       setToken("");
       setWebhookSecret("");
       toast("GitHub connected", "success");
-      await qc.invalidateQueries({ queryKey: ["github-status"] });
-      await qc.invalidateQueries({ queryKey: ["repos"] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["github-status"] }),
+        qc.invalidateQueries({ queryKey: ["system-status"] }),
+        qc.invalidateQueries({ queryKey: ["repos"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
     } catch (err) {
       setError(
         err instanceof ApiError && err.code === "GITHUB_TOKEN_INVALID"
@@ -426,8 +430,12 @@ function GithubCard() {
       await apiPost<GithubStatus>("/api/settings/github/disconnect", {});
       setConfirming(false);
       toast("Saved GitHub token removed", "success");
-      await qc.invalidateQueries({ queryKey: ["github-status"] });
-      await qc.invalidateQueries({ queryKey: ["repos"] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["github-status"] }),
+        qc.invalidateQueries({ queryKey: ["system-status"] }),
+        qc.invalidateQueries({ queryKey: ["repos"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
     } catch (err) {
       toast(errorMessage(err), "error");
     } finally {

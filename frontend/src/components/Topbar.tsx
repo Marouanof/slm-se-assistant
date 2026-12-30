@@ -25,22 +25,22 @@ export function Topbar() {
   const repo = useActiveRepo();
 
   return (
-    <header className="relative z-10 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-side/70 px-6 shadow-[inset_0_-1px_0_rgba(255,255,255,0.03)] backdrop-blur-xl backdrop-saturate-150">
-      <h1 className="text-base font-semibold tracking-[-0.014em] text-fg">{TITLES[pathname] ?? "DevSLM"}</h1>
+    <header className="relative z-10 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-side/70 px-4 shadow-[inset_0_-1px_0_rgba(255,255,255,0.03)] backdrop-blur-xl backdrop-saturate-150 sm:gap-4 sm:px-6">
+      <h1 className="min-w-0 truncate text-base font-semibold tracking-[-0.014em] text-fg">{TITLES[pathname] ?? "DevSLM"}</h1>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <label className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400">
+          <span className="hidden items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400 sm:flex">
             <Icon name="git-branch" size={12} />
             repo
           </span>
           {reposQuery.isPending ? (
-            <Skeleton className="h-9 w-52 rounded-[10px]" />
+            <Skeleton className="h-9 w-36 rounded-[10px] sm:w-52" />
           ) : (
           <Select
             value={repo?.fullName ?? ""}
             onChange={(e) => setActiveRepo(e.target.value)}
-            className="w-52"
+            className="w-36 max-w-[46vw] sm:w-52"
             disabled={!repos?.length}
             title={repos?.length ? "Active repository" : reposQuery.isError ? "Couldn't load repositories" : "No repositories available"}
           >

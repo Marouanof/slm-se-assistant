@@ -239,6 +239,7 @@ export default function Security() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["safeguards"] }),
         qc.invalidateQueries({ queryKey: ["audit"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
       ]);
       toast(`${label} ${enabled ? "enabled" : "disabled"}`, "success");
     } catch (err) {
@@ -258,6 +259,8 @@ export default function Security() {
         qc.invalidateQueries({ queryKey: ["audit"] }),
         qc.invalidateQueries({ queryKey: ["environments"] }),
         qc.invalidateQueries({ queryKey: ["deploy-history"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+        qc.invalidateQueries({ queryKey: ["metrics"] }),
       ]);
       toast(`Approval #${id} ${action === "approve" ? "approved" : "rejected"}`, "success");
     } catch (err) {
@@ -280,6 +283,8 @@ export default function Security() {
         qc.invalidateQueries({ queryKey: ["scan-runs", "security", repoName, 1] }),
         qc.invalidateQueries({ queryKey: ["audit"] }),
         qc.invalidateQueries({ queryKey: ["security-counts"] }),
+        qc.invalidateQueries({ queryKey: ["dashboard"] }),
+        qc.invalidateQueries({ queryKey: ["metrics"] }),
       ]);
       toast(
         `Scanned ${res.filesScanned} files · ${res.findings} ${res.findings === 1 ? "finding" : "findings"}`,
@@ -504,6 +509,7 @@ export default function Security() {
                     {isManaged && item.flag ? (
                       <Toggle
                         checked={enabled}
+                        disabled={togglingFlag === item.flag}
                         onChange={(value) => void toggleSafeguard(item.flag!, item.name, value)}
                         label={item.name}
                       />

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { CodeBlock } from "../components/CodeBlock";
@@ -12,7 +13,7 @@ import { Skeleton, SkeletonField, SkeletonKpiTile, SkeletonListRow } from "../co
 import { QueryError } from "../components/ErrorState";
 import { useToast } from "../components/Toast";
 import { ApiError, apiPost, errorMessage, streamPost } from "../api/client";
-import { useCoverage, useRepoTree, useTests } from "../api/queries";
+import { useCoverage, usePulls, useRepoTree, useTests } from "../api/queries";
 import { useActiveRepo, useActiveRepoPending } from "../lib/useActiveRepo";
 import { collectPythonFiles } from "../lib/tree";
 import type { TestRunResult } from "../api/types";
@@ -40,9 +41,18 @@ function toTestRunResult(raw: unknown): TestRunResult | null {
 }
 
 export default function Tests() {
-  const [tab, setTab] = useState<Tab>("unit");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTabRaw = searchParams.get("tab") ?? "unit";
+  const initialTab: Tab = (TABS as readonly string[]).includes(initialTabRaw)
+    ? (initialTabRaw as Tab)
+    : "unit";
+  const initialPrRaw = searchParams.get("pr");
+  const initialPr = initialPrRaw && /^\d+$/.test(initialPrRaw) ? Number(initialPrRaw) : null;
+
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [committing, setCommitting] = useState(false);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [step, setStep] = useState("");
@@ -50,6 +60,7 @@ export default function Tests() {
   const [runError, setRunError] = useState<ApiError | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [logExpanded, setLogExpanded] = useState(false);
+  const [selectedPr, setSelectedPr] = useState<number | null>(initialPr);
   const logPreRef = useRef<HTMLPreElement | null>(null);
   // Keep the log pinned to the latest line while streaming, unless the user
   // scrolled up to read earlier output.
@@ -65,8 +76,10 @@ export default function Tests() {
   const tree = treeQuery.data;
   const treeError = treeQuery.error;
   const treePending = repoPending || treeQuery.isPending;
+  const pullsQuery = usePulls(repo?.id, 20);
+  const pulls = pullsQuery.data ?? [];
   const pythonFiles = tree ? collectPythonFiles(tree) : [];
-  const [path, setPath] = useState("");
+  const [path, setPath] = useState(searchParams.get("path") ?? "");
 
   // Keep the selected file valid for the current repository.
   useEffect(() => {
@@ -75,6 +88,19 @@ export default function Tests() {
       setPath(pythonFiles[0].path);
     }
   }, [pythonFiles, path]);
+
+  // Persist tab/path/pr in the URL so refresh restores the exact suite view.
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", tab);
+    if (path) next.set("path", path);
+    else next.delete("path");
+    if (tab === "regression" && selectedPr != null) next.set("pr", String(selectedPr));
+    else next.delete("pr");
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [tab, path, selectedPr, searchParams, setSearchParams]);
 
   useEffect(() => {
     setFreshGate(null);
@@ -121,11 +147,19 @@ export default function Tests() {
     if (!repoName || !path) return;
     setGenerating(true);
     try {
-      await apiPost("/api/tests/generate", { repo: repoName, path, type: tab, temperature });
+      await apiPost("/api/tests/generate", {
+        repo: repoName,
+        path,
+        type: tab,
+        temperature,
+        pr: tab === "regression" && selectedPr != null ? selectedPr : undefined,
+      });
       setFreshGate(null);
       await qc.invalidateQueries({ queryKey: ["tests", repoName, path, tab] });
       await qc.invalidateQueries({ queryKey: ["coverage", repoName, path] });
+      await qc.invalidateQueries({ queryKey: ["dashboard"] });
       await qc.invalidateQueries({ queryKey: ["metrics"] });
+      await qc.invalidateQueries({ queryKey: ["audit"] });
       toast(`Tests generated for ${path}`, "success");
     } catch (err) {
       toast(errorMessage(err), "error");
@@ -135,12 +169,18 @@ export default function Tests() {
   }
 
   async function onCommit() {
-    if (!repoName || !path) return;
+    if (!repoName || !path || committing) return;
+    setCommitting(true);
     try {
       const res = await apiPost<{ sha: string; branch: string }>("/api/tests/commit", { repo: repoName, path, type: tab });
+      void qc.invalidateQueries({ queryKey: ["branches", repo?.id] });
+      void qc.invalidateQueries({ queryKey: ["audit"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
       toast(`Committed to ${res.branch} (${res.sha})`, "success");
     } catch (err) {
       toast(errorMessage(err), "error");
+    } finally {
+      setCommitting(false);
     }
   }
 
@@ -202,6 +242,8 @@ export default function Tests() {
       );
       await qc.invalidateQueries({ queryKey: ["coverage", repoName, path] });
       await qc.invalidateQueries({ queryKey: ["tests", repoName, path, tab] });
+      await qc.invalidateQueries({ queryKey: ["dashboard"] });
+      await qc.invalidateQueries({ queryKey: ["audit"] });
     } catch (err) {
       if (!controller.signal.aborted) {
         setRunError(err instanceof ApiError ? err : new ApiError(String(err), "INTERNAL", 0));
@@ -243,7 +285,7 @@ export default function Tests() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {coveragePending ? (
           <SkeletonKpiTile />
         ) : (
@@ -266,9 +308,9 @@ export default function Tests() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {treePending ? (
-              <SkeletonField className="h-9 w-64" />
+              <SkeletonField className="h-9 w-48 sm:w-64" />
             ) : (
-            <Select className="w-64" value={path} onChange={(e) => setPath(e.target.value)} disabled={!pythonFiles.length}>
+            <Select className="w-48 sm:w-64" value={path} onChange={(e) => setPath(e.target.value)} disabled={!pythonFiles.length}>
               {!pythonFiles.length && <option value="">No Python files</option>}
               {pythonFiles.map((f) => (
                 <option key={f.path} value={f.path}>
@@ -276,6 +318,22 @@ export default function Tests() {
                 </option>
               ))}
             </Select>
+            )}
+            {tab === "regression" && (
+              <Select
+                className="w-44"
+                value={selectedPr ?? ""}
+                onChange={(e) => setSelectedPr(e.target.value ? Number(e.target.value) : null)}
+                disabled={!pulls.length}
+                title={pulls.length ? "Pin regression tests to a PR diff" : "No pull requests available"}
+              >
+                <option value="">{pulls.length ? "PR diff (optional)" : "No PRs"}</option>
+                {pulls.map((p) => (
+                  <option key={p.id} value={p.number}>
+                    #{p.number} · {p.title.slice(0, 22)}
+                  </option>
+                ))}
+              </Select>
             )}
             <Button size="sm" variant="secondary" uppercase icon="sparkles" onClick={() => generate(0.2)} disabled={generating || running || !path}>
               {generating ? "GENERATING…" : "GENERATE"}
@@ -286,8 +344,8 @@ export default function Tests() {
             <Button size="sm" variant="secondary" uppercase icon="play" onClick={onRun} disabled={running || !data?.tests.length}>
               {running ? "RUNNING…" : "RUN ALL"}
             </Button>
-            <Button size="sm" variant="primary" uppercase icon="git-branch" onClick={onCommit} disabled={!data?.tests.length}>
-              COMMIT TESTS
+            <Button size="sm" variant="primary" uppercase icon="git-branch" loading={committing} onClick={onCommit} disabled={committing || !data?.tests.length}>
+              {committing ? "COMMITTING…" : "COMMIT TESTS"}
             </Button>
           </div>
         }
@@ -316,7 +374,7 @@ export default function Tests() {
           </div>
         )}
 
-        <div className="mb-3 flex gap-2">
+        <div className="mb-3 flex flex-wrap gap-2">
           {TABS.map((t) => (
             <button
               key={t}

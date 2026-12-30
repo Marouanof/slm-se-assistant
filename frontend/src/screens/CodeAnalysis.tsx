@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import type { Monaco } from "@monaco-editor/react";
 import { Button } from "../components/Button";
@@ -195,6 +195,7 @@ function parsePr(value?: string): number | undefined {
 
 export default function CodeAnalysis() {
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
   const qc = useQueryClient();
   const { selectedFile, setSelectedFile } = useAppStore();
@@ -204,7 +205,15 @@ export default function CodeAnalysis() {
   const repoFullName = repo?.fullName ?? "";
 
   const state = (location.state as { pr?: string | number } | null) ?? null;
-  const initialPr = state?.pr != null ? (typeof state.pr === "number" ? state.pr : parsePr(state.pr)) : undefined;
+  const urlPr = parsePr(searchParams.get("pr") ?? undefined);
+  const urlBranch = searchParams.get("branch") ?? "";
+  const urlFile = searchParams.get("file") ?? null;
+  const initialPr =
+    state?.pr != null
+      ? typeof state.pr === "number"
+        ? state.pr
+        : parsePr(state.pr)
+      : urlPr;
   const [selectedPr, setSelectedPr] = useState<number | null>(initialPr ?? null);
 
   // Branch (git ref) selected in the UI. "" means "the repo default branch".
@@ -212,7 +221,27 @@ export default function CodeAnalysis() {
   // follow this selection; before this existed everything silently used the
   // default branch, so a scan right after a write-mode Save (which commits to
   // a devslm/edit/<file> branch) never saw the saved content.
-  const [selectedBranch, setSelectedBranch] = useState("");
+  const [selectedBranch, setSelectedBranch] = useState(urlBranch);
+
+  // Restore selectedFile from URL query param on reload.
+  useEffect(() => {
+    if (urlFile && !selectedFile) setSelectedFile(urlFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep URL query params in sync so browser refresh restores branch/PR/file.
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    if (selectedBranch) next.set("branch", selectedBranch);
+    else next.delete("branch");
+    if (selectedPr != null) next.set("pr", String(selectedPr));
+    else next.delete("pr");
+    if (selectedFile) next.set("file", selectedFile);
+    else next.delete("file");
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [selectedBranch, selectedPr, selectedFile, searchParams, setSearchParams]);
   const effectiveBranch = selectedBranch || repo?.defaultBranch || "";
   const branchesQuery = useRepoBranches(repoId);
   const branches = branchesQuery.data;
@@ -380,18 +409,22 @@ export default function CodeAnalysis() {
     !!reviewRuns?.some((r) => (selectedPr != null ? r.pr === selectedPr : r.path === targetPath));
   const reviewSettled = reviewDone || persistedReviewed;
 
-  // A completed review is persisted server-side; refresh history + findings.
+  // A completed review is persisted server-side; refresh history + findings + dashboard.
   useEffect(() => {
     if (reviewDone) {
-      void qc.invalidateQueries({ queryKey: ["review-runs", repoFullName, 30] });
+      void qc.invalidateQueries({ queryKey: ["review-runs", repoFullName] });
       void qc.invalidateQueries({ queryKey: ["review-findings", repoFullName] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["metrics"] });
     }
   }, [reviewDone, repoFullName, qc]);
 
-  // A completed scan is persisted server-side; refresh the hydrated panel.
+  // A completed scan is persisted server-side; refresh the hydrated panel + dashboard.
   useEffect(() => {
     if (analysisQuery.data) {
-      void qc.invalidateQueries({ queryKey: ["scan-runs", "quality", repoFullName, 30] });
+      void qc.invalidateQueries({ queryKey: ["scan-runs", "quality", repoFullName] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["metrics"] });
     }
   }, [analysisQuery.data, repoFullName, qc]);
 
@@ -424,7 +457,10 @@ export default function CodeAnalysis() {
       setApplied((prev) => new Set(prev).add(patchFinding.id));
       toast(res.url ? `Review comment posted on PR #${res.pr}` : `Review comment posted on PR #${res.pr}`, "success");
       setPatchFinding(null);
-      qc.invalidateQueries({ queryKey: ["metrics"] });
+      void qc.invalidateQueries({ queryKey: ["review-findings", repoFullName] });
+      void qc.invalidateQueries({ queryKey: ["review-runs", repoFullName] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["metrics"] });
     } catch (err) {
       toast(errorMessage(err), "error");
     } finally {
@@ -495,6 +531,8 @@ export default function CodeAnalysis() {
       );
       setSavedOverride({ path: selectedFile, content: draft, branch: res.branch });
       void qc.invalidateQueries({ queryKey: ["branches", repoId] });
+      void qc.invalidateQueries({ queryKey: ["tree", repoId] });
+      void qc.invalidateQueries({ queryKey: ["file", repoId] });
       // Follow the save onto the edit branch so tree/editor/scan immediately
       // reflect what was just written (previously they kept reading the
       // default branch, hiding write-mode edits from the scan).
@@ -503,7 +541,8 @@ export default function CodeAnalysis() {
         setAnalysisToken(0);
       }
       toast(`Saved to ${res.branch} (${res.sha})`, "success");
-      qc.invalidateQueries({ queryKey: ["metrics"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["metrics"] });
       return true;
     } catch (err) {
       toast(errorMessage(err), "error");
@@ -534,11 +573,11 @@ export default function CodeAnalysis() {
   const analyzeDisabled = !repoFullName || !targetPath || analysisQuery.isFetching;
 
   return (
-    <div className="grid grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
       <Card
         title="Files"
         subtitle={repo?.fullName ?? (repoPending ? "loading…" : "—")}
-        className="col-span-1 overflow-hidden"
+        className="overflow-hidden lg:col-span-1"
         icon="layers"
         actions={<span className="text-[10px] uppercase tracking-[0.12em] text-slate-500">↑↓ · ⏎</span>}
       >
@@ -570,18 +609,18 @@ export default function CodeAnalysis() {
         </div>
       </Card>
 
-      <div className="col-span-2 flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
         <Card
           title={diffEntry || diffPending ? "Diff" : "Code"}
           subtitle={selectedFile ?? "select a file"}
           icon="code"
           actions={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {branchesPending ? (
-                <SkeletonField className="h-[26px] w-44" />
+                <SkeletonField className="h-[26px] w-40 sm:w-44" />
               ) : (
               <Select
-                className="w-44"
+                className="w-40 sm:w-44"
                 value={effectiveBranch}
                 onChange={(e) => {
                   setSelectedBranch(e.target.value);
@@ -811,7 +850,7 @@ export default function CodeAnalysis() {
       <Card
         title="AI review"
         subtitle={`${findingList.length} findings · ${selectedPr ? `PR #${selectedPr}` : selectedFile ?? "no target"}`}
-        className="col-span-1 overflow-auto"
+        className="overflow-hidden lg:col-span-1"
         icon="sparkles"
         actions={
           <Button
@@ -850,7 +889,7 @@ export default function CodeAnalysis() {
                   <Icon name="file-code" size={11} />
                   {f.path}:{f.line} · {f.category}
                 </p>
-                {activeReview?.pr != null && (
+                {(activeReview?.pr ?? selectedPr) != null && (
                   <Button
                     size="xs"
                     variant="subtle"
@@ -906,7 +945,7 @@ export default function CodeAnalysis() {
         subtitle={
           repoFullName ? (reviewRuns ? `${reviewRuns.length} runs · persisted` : "…") : repoPending ? "loading…" : "no repository"
         }
-        className="col-span-4"
+        className="lg:col-span-4"
         icon="clock"
       >
         {!repoFullName &&
@@ -1005,7 +1044,7 @@ export default function CodeAnalysis() {
         }
       >
         <p className="mb-2 text-xs text-slate-400">
-          Posts a review comment (with the suggested change, when provided) to PR #{activeReview?.pr ?? "—"} on GitHub.
+          Posts a review comment (with the suggested change, when provided) to PR #{activeReview?.pr ?? selectedPr ?? "—"} on GitHub.
           Nothing is written to a branch.
         </p>
         <pre className="overflow-auto rounded-xl border border-line bg-raised/70 p-3 font-mono text-xs leading-relaxed text-slate-300">

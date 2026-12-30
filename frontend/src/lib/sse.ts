@@ -17,7 +17,12 @@ export function useSSE(path: string | null): SseState {
   const sourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
-    if (!path) return;
+    if (!path) {
+      setEvents([]);
+      setDone(false);
+      setError(null);
+      return;
+    }
     setEvents([]);
     setDone(false);
     setError(null);

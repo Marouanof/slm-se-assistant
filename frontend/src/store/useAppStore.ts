@@ -38,7 +38,10 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "devslm-active-repo",
-      partialize: (state) => ({ activeRepo: state.activeRepo }) as AppState,
+      partialize: (state) => ({
+        activeRepo: state.activeRepo,
+        selectedAgent: state.selectedAgent,
+      }) as AppState,
     },
   ),
 );
