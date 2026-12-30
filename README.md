@@ -1,17 +1,22 @@
-<div align="center">
+<p align="center">
+  <img src="assets/devslm-banner.svg" alt="DevSLM — AI-Assisted Software Engineering with Small Language Models" width="100%">
+</p>
 
-# DevSLM
-## Global Project Report
+<p align="center">
+  <img src="assets/global-badges.svg" alt="Report version 1.0, SLM profile with six tasks and 670 examples, Q4_K_M CPU deployment, six agents and MCP, MIT license">
+</p>
 
-**AI-Assisted Software Engineering with Small Language Models**
+<p align="center">
+  <a href="SLM_README.md">SLM research</a> ·
+  <a href="PLATFORM_README.md">Platform</a> ·
+  <a href="frontend/README.md">Frontend</a> ·
+  <a href="finetune/README.md">Fine-tuning</a> ·
+  <a href="research/01_benchmark/current/README.md">Research index</a>
+</p>
 
-*From execution-based benchmarking and parameter-efficient fine-tuning to a full-stack, multi-agent software engineering platform*
+# Global Project Report
 
-`Version 1.0` · `December 2026` · `Public report`
-
-</div>
-
----
+| Field | Value |
 
 | Field | Value |
 | --- | --- |
@@ -25,6 +30,11 @@
 > **Abstract.** DevSLM is an integrated software engineering platform that combines a local-first web workspace, a FastAPI backend, a multi-agent orchestration layer, a secure tool-execution pipeline and a CPU-friendly small language model (SLM) inference stack. The project evaluates six software engineering tasks on 670 execution-based examples, builds and evaluates an SFT v3 adapter with LoRA/QLoRA on Kaggle T4 GPUs, and deploys a two-model Q4_K_M profile through an inference gateway backed by Ollama. The selected deployment preserves FP16 quality within a maximum absolute gap of 0.0241 across the six tasks, completes all 670 examples with zero errors, and runs on a CPU-only laptop with a warm time-to-first-token median of approximately 2.3 seconds. The platform integrates these models into ten application screens, six specialist agents, a seven-node LangGraph workflow, an MCP tool gateway, a six-stage security pipeline and an automated GitHub Actions review workflow.
 
 **Keywords:** small language models · code generation · software engineering · LoRA/QLoRA · quantization · CPU inference · multi-agent systems · DevSecOps · model evaluation
+
+> **Key results at a glance**<br>
+> **6** software engineering tasks · **670** execution-based examples · **0** evaluation errors<br>
+> **≤ 0.0241** maximum absolute gap vs FP16 · **2** Q4_K_M CPU models · **≈ 2.3 s** warm TTFT median<br>
+> **6** specialist agents · **10** application screens · **3** contributors
 
 ---
 

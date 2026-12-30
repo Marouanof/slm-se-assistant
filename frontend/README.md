@@ -1,5 +1,9 @@
 # DevSLM Frontend
 
+<p align="center">
+  <img src="../assets/frontend-badges.svg" alt="React 18, TypeScript 5, Vite 5, Tailwind CSS 3, Playwright 1.49">
+</p>
+
 The web interface for the DevSLM AI software engineering platform. It is a React + TypeScript single-page application built with Vite, styled with Tailwind CSS, and backed by the FastAPI API in `../backend/`.
 
 - Global project report: [`../README.md`](../README.md)
@@ -21,6 +25,20 @@ The web interface for the DevSLM AI software engineering platform. It is a React
 | Code editor | Monaco Editor React |
 | Charts | Recharts |
 | End-to-end tests | Playwright 1.49 |
+
+---
+
+## Frontend architecture
+
+```mermaid
+flowchart LR
+    USER[User] --> UI[React SPA<br/>10 route-level screens]
+    UI --> KIT[Shared dark UI kit<br/>components + design tokens]
+    UI --> STATE[TanStack Query + Zustand<br/>server state and active repository]
+    STATE -->|REST + SSE| API[FastAPI backend<br/>port 8000]
+    API --> GW[Inference gateway<br/>port 8002]
+    GW --> OL[Ollama runtime<br/>Q4_K_M models]
+```
 
 ---
 

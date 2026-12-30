@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="230" viewBox="0 0 1200 230" role="img" aria-labelledby="title desc">
+  <title id="title">DevSLM — AI-Assisted Software Engineering with Small Language Models</title>
+  <desc id="desc">DevSLM project banner with the product name, subtitle and highlights for SLM research, Q4_K_M CPU deployment, and the multi-agent platform.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071426"/>
+      <stop offset="0.55" stop-color="#0B1F3A"/>
+      <stop offset="1" stop-color="#171233"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#60A5FA"/>
+      <stop offset="0.5" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <radialGradient id="glowBlue" cx="0.75" cy="0.15" r="0.7">
+      <stop offset="0" stop-color="#2563EB" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowViolet" cx="0.1" cy="0.9" r="0.6">
+      <stop offset="0" stop-color="#7C3AED" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#7C3AED" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#93C5FD" stroke-opacity="0.055" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="230" rx="24" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1200" height="230" rx="24" fill="url(#grid)"/>
+  <rect x="0" y="0" width="1200" height="230" rx="24" fill="url(#glowBlue)"/>
+  <rect x="0" y="0" width="1200" height="230" rx="24" fill="url(#glowViolet)"/>
+  <rect x="0.5" y="0.5" width="1199" height="229" rx="23.5" fill="none" stroke="#334155" stroke-opacity="0.65"/>
+
+  <rect x="64" y="54" width="6" height="122" rx="3" fill="url(#accent)"/>
+
+  <text x="92" y="72" fill="#93C5FD" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2">DEVSLM · GLOBAL PROJECT REPORT</text>
+  <text x="90" y="136" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="64" font-weight="800" letter-spacing="-1.5"><tspan fill="#60A5FA">Dev</tspan><tspan fill="#F8FAFC">SLM</tspan></text>
+  <text x="92" y="173" fill="#E2E8F0" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="500">AI-Assisted Software Engineering with Small Language Models</text>
+  <text x="92" y="207" fill="#A5B4FC" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="1.2">SLM RESEARCH  ·  Q4_K_M CPU PROFILE  ·  MULTI-AGENT PLATFORM</text>
+
+  <g transform="translate(824,44)">
+    <rect x="0" y="0" width="316" height="142" rx="16" fill="#0F172A" fill-opacity="0.78" stroke="#2563EB" stroke-opacity="0.45"/>
+    <circle cx="28" cy="28" r="5" fill="#60A5FA"/>
+    <text x="44" y="33" fill="#E2E8F0" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600">SLM research · 670 examples</text>
+    <line x1="24" y1="49" x2="292" y2="49" stroke="#334155" stroke-width="1"/>
+
+    <circle cx="28" cy="68" r="5" fill="#8B5CF6"/>
+    <text x="44" y="73" fill="#E2E8F0" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600">Q4_K_M deployment · CPU profile</text>
+    <line x1="24" y1="89" x2="292" y2="89" stroke="#334155" stroke-width="1"/>
+
+    <circle cx="28" cy="108" r="5" fill="#60A5FA"/>
+    <text x="44" y="113" fill="#E2E8F0" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13" font-weight="600">6 agents · MCP gateway · CI/CD</text>
+  </g>
+</svg>

@@ -1,5 +1,16 @@
 # DevSLM — AI Software Engineering Platform
 
+<p align="center">
+  <img src="assets/platform-badges.svg" alt="FastAPI backend, PostgreSQL database, React and Vite interface, Ollama with Q4_K_M runtime, Docker Compose and GitHub Actions">
+</p>
+
+<p align="center">
+  <a href="README.md">Global project report</a> ·
+  <a href="SLM_README.md">SLM research</a> ·
+  <a href="frontend/README.md">Frontend</a> ·
+  <a href="finetune/README.md">Fine-tuning</a>
+</p>
+
 DevSLM is a local-first AI software engineering workspace that connects a React dashboard, a FastAPI backend, a multi-agent workflow engine, an inference gateway and small language models running on CPU through Ollama. It brings code review, test generation, debugging, documentation, CI/CD, deployment assistance and security controls into one application.
 
 > The global project report is **[README.md](README.md)**. The SLM benchmark, fine-tuning, quantization and deployment study has its own document: **[SLM profile — SLM_README.md](SLM_README.md)**.
@@ -23,32 +34,20 @@ DevSLM is a local-first AI software engineering workspace that connects a React 
 
 ## Architecture
 
-```text
-┌──────────────────────────────────────────────────────────────┐
-│  React + Vite + TypeScript dashboard (port 3000)             │
-└──────────────────────────────┬───────────────────────────────┘
-                               │ REST + server-sent events
-┌──────────────────────────────▼───────────────────────────────┐
-│  FastAPI backend (port 8000)                                 │
-│  ├─ Auth + local sessions                                    │
-│  ├─ Agents + LangGraph workflows                             │
-│  ├─ API routes (analysis, tests, quality, CI, deploy, …)     │
-│  ├─ MCP gateway (JSON-RPC 2.0 over Streamable HTTP / stdio)  │
-│  ├─ Security pipeline + audit + approvals                    │
-│  ├─ GitHub / CI webhook integrations                         │
-│  └─ PostgreSQL persistence                                   │
-└───────┬───────────────────────┬──────────────────────────────┘
-        │                       │ Docker socket
-        │ /v1/* contract        ▼
-┌───────▼──────────────────┐  ┌───────────────────────────────┐
-│ Inference gateway :8002  │  │ Sandbox container             │
-│ routing, RAM guard,      │  │ isolated pytest + coverage    │
-│ single-flight, telemetry │  │ network disabled              │
-└───────┬──────────────────┘  └───────────────────────────────┘
-        ▼
-┌──────────────────────────────────────────────────────────────┐
-│ Ollama :11434 — Q4_K_M GGUF models                           │
-└──────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    UI[React + Vite + TypeScript dashboard<br/>port 3000] -->|REST + SSE| API[FastAPI backend<br/>port 8000]
+    API --> DB[(PostgreSQL<br/>port 5432)]
+    API --> AG[Agents + LangGraph workflows]
+    API --> MCP[MCP gateway<br/>JSON-RPC 2.0 · HTTP / stdio]
+    AG --> SEC[Security pipeline<br/>validation · allowlist · approval · output filter · audit]
+    MCP --> SEC
+    SEC --> SB[Sandbox container<br/>isolated pytest + coverage<br/>network disabled]
+    API -->|/v1 contract| GW[Inference gateway<br/>port 8002<br/>routing · RAM guard · single-flight · telemetry]
+    GW --> OL[Ollama<br/>port 11434]
+    OL --> M3[Qwen2.5-Coder-3B base<br/>Q4_K_M]
+    OL --> M15[Qwen2.5-Coder-1.5B SFT v3<br/>Q4_K_M]
+    API --> GH[GitHub Actions / webhooks]
 ```
 
 ### SLM layer
@@ -204,6 +203,18 @@ The workflow uses GitHub's built-in `GITHUB_TOKEN` with `pull-requests: write` t
 
 Every agent or MCP tool call passes through the same six-stage security pipeline:
 
+```mermaid
+flowchart LR
+    A[Agent or MCP tool call] --> B[1 · Input validation]
+    B --> C[2 · Tool allowlist]
+    C --> D[3 · Human approval]
+    D -->|approved| E[4 · Sandboxed execution]
+    D -->|queued| Q[Approval queue]
+    Q -->|approved| E
+    E --> F[5 · Output filtering]
+    F --> G[6 · Audit logging]
+```
+
 1. **Input validation** — blocks prompt-injection and malicious input patterns before tool execution.
 2. **Tool allowlist** — restricts each agent to its declared tool set; external MCP clients use a scoped identity.
 3. **Human-in-the-loop approval** — queues destructive tool calls for explicit approval on the Security screen.
@@ -224,6 +235,7 @@ Additional controls include local-first authentication with bcrypt-hashed creden
 ├── inference-gateway/        /v1 inference contract, routing, RAM guard and telemetry
 ├── finetune/                 QLoRA fine-tuning notebook and guide
 ├── research/                 SLM benchmark, SFT, quantization and security study
+├── assets/                   README visual assets: SVG banner, badges and chart
 ├── .github/workflows/        DevSLM GitHub Actions integration
 ├── docker-compose.yml        PostgreSQL, Ollama, gateway, backend and frontend stack
 ├── Makefile                  Common development shortcuts

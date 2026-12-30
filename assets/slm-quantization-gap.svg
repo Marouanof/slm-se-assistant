@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="400" viewBox="0 0 920 400" role="img" aria-labelledby="title desc">
+  <title id="title">Absolute gap vs FP16 for the Q4_K_M deployment profile</title>
+  <desc id="desc">Horizontal bar chart of the absolute difference between Q4_K_M and FP16 across six software engineering tasks on the 670-example routed evaluation. Maximum gap is 0.0241 on code completion.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071426"/>
+      <stop offset="1" stop-color="#0B1F3A"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#60A5FA"/>
+    </linearGradient>
+    <linearGradient id="barMax" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="920" height="400" rx="22" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="919" height="399" rx="21.5" fill="none" stroke="#1E3A5F"/>
+
+  <text x="40" y="50" fill="#F8FAFC" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="700">Absolute gap vs FP16 — Q4_K_M deployment</text>
+  <text x="40" y="74" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="13">Six-task routed evaluation · 670 examples · lower is closer to the FP16 reference</text>
+
+  <rect x="744" y="32" width="136" height="30" rx="15" fill="#7C3AED"/>
+  <text x="812" y="51" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="12" font-weight="700">max 0.0241</text>
+
+  <!-- Row 1: code_generation 0.0083 -->
+  <text x="40" y="121" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">code_generation</text>
+  <rect x="300" y="108" width="480" height="18" rx="9" fill="#16233B"/>
+  <rect x="300" y="108" width="159.36" height="18" rx="9" fill="url(#bar)"/>
+  <text x="795" y="121" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">0.0083</text>
+
+  <!-- Row 2: bug_detection 0.0144 -->
+  <text x="40" y="163" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">bug_detection</text>
+  <rect x="300" y="150" width="480" height="18" rx="9" fill="#16233B"/>
+  <rect x="300" y="150" width="276.48" height="18" rx="9" fill="url(#bar)"/>
+  <text x="795" y="163" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">0.0144</text>
+
+  <!-- Row 3: code_completion 0.0241 (maximum) -->
+  <text x="40" y="205" fill="#F8FAFC" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13" font-weight="700">code_completion</text>
+  <rect x="300" y="192" width="480" height="18" rx="9" fill="#16233B"/>
+  <rect x="300" y="192" width="462.72" height="18" rx="9" fill="url(#barMax)"/>
+  <text x="795" y="205" fill="#F8FAFC" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13" font-weight="700">0.0241</text>
+
+  <!-- Row 4: code_refactoring 0.0000 -->
+  <text x="40" y="247" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">code_refactoring</text>
+  <rect x="300" y="234" width="480" height="18" rx="9" fill="#16233B"/>
+  <text x="795" y="247" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">0.0000</text>
+
+  <!-- Row 5: code_explanation 0.0031 -->
+  <text x="40" y="289" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">code_explanation</text>
+  <rect x="300" y="276" width="480" height="18" rx="9" fill="#16233B"/>
+  <rect x="300" y="276" width="59.52" height="18" rx="9" fill="url(#bar)"/>
+  <text x="795" y="289" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">0.0031</text>
+
+  <!-- Row 6: unit_test_generation 0.0235 -->
+  <text x="40" y="331" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">unit_test_generation</text>
+  <rect x="300" y="318" width="480" height="18" rx="9" fill="#16233B"/>
+  <rect x="300" y="318" width="451.2" height="18" rx="9" fill="url(#bar)"/>
+  <text x="795" y="331" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">0.0235</text>
+
+  <line x1="40" y1="354" x2="880" y2="354" stroke="#1E3A5F" stroke-width="1"/>
+  <text x="40" y="380" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5">Source: research/01_benchmark/current/quantization/quantized_report.md</text>
+  <text x="880" y="380" text-anchor="end" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5">Q4_K_M vs FP16 · 670 / 670 completed</text>
+</svg>

@@ -1,5 +1,16 @@
 # SLM profile — benchmark, SFT v3, quantization and CPU deployment
 
+<p align="center">
+  <img src="assets/slm-badges.svg" alt="Six tasks, 670 examples, Kaggle T4 training, Q4_K_M CPU deployment, Q8_0 reference, SFT v3 report">
+</p>
+
+<p align="center">
+  <a href="README.md">Global project report</a> ·
+  <a href="PLATFORM_README.md">Platform</a> ·
+  <a href="frontend/README.md">Frontend</a> ·
+  <a href="finetune/README.md">Fine-tuning</a>
+</p>
+
 This document covers the SLM part of the project: the six-task benchmark,
 prompts, Kaggle notebooks, SFT v3 training and evaluation, quantization, CPU
 deployment and the final routing recommendation.
@@ -17,6 +28,27 @@ The canonical reports and notebook sources are under
 [`research/01_benchmark/current/`](research/01_benchmark/current/). That
 directory is the source of truth for the SLM results and the routing
 recommendation.
+
+## Research pipeline
+
+```mermaid
+flowchart LR
+    D[Dataset v3<br/>3,872 train · 298 validation] --> S[SFT v3<br/>LoRA / QLoRA · Kaggle T4]
+    B[Qwen2.5-Coder-3B base] --> F[FP16 reference models]
+    S --> M[Qwen2.5-Coder-1.5B SFT v3]
+    M --> F
+    B --> Q4[Q4_K_M deployment pair]
+    M --> Q4
+    B --> Q8[Q8_0 quality / size reference]
+    M --> Q8
+    F --> E[Six-task benchmark<br/>670 examples]
+    Q4 --> E
+    Q8 --> E
+    Q4 --> C[CPU profile<br/>Ollama + inference gateway]
+```
+
+The Q4_K_M deployment pair is evaluated inside the same benchmark protocol and
+profiled on the CPU target.
 
 ## Deliverables (CDC)
 
@@ -41,6 +73,10 @@ profile with the FP16 reference on the same routed tasks.
 | `code_refactoring` | pass@1 | 0.9833 | 0.9833 | 0.0000 |
 | `code_explanation` | ROUGE-L | 0.2092 | 0.2123 | +0.0031 |
 | `unit_test_generation` | valid + kill all | 0.4824 | 0.5059 | +0.0235 |
+
+<p align="center">
+  <img src="assets/slm-quantization-gap.svg" alt="Bar chart of absolute gap vs FP16 across six tasks: code generation 0.0083, bug detection 0.0144, code completion 0.0241, code refactoring 0.0000, code explanation 0.0031, unit test generation 0.0235" width="900">
+</p>
 
 Q4_K_M is within noise of FP16. The only negative primary deltas are
 `code_generation` and `code_completion` (two examples each); bug detection,
