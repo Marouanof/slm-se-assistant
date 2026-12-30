@@ -17,8 +17,6 @@
 # Global Project Report
 
 | Field | Value |
-
-| Field | Value |
 | --- | --- |
 | Project | DevSLM — AI Software Engineering Platform |
 | Document | Global project report |
@@ -35,6 +33,22 @@
 > **6** software engineering tasks · **670** execution-based examples · **0** evaluation errors<br>
 > **≤ 0.0241** maximum absolute gap vs FP16 · **2** Q4_K_M CPU models · **≈ 2.3 s** warm TTFT median<br>
 > **6** specialist agents · **10** application screens · **3** contributors
+
+---
+
+## Academic context
+
+<p align="center">
+  <img src="assets/fstt-logo-card.svg" alt="Faculté des Sciences et Techniques de Tanger (FST Tanger) logo" width="180" height="180">
+</p>
+
+| Field | Value |
+| --- | --- |
+| Institution | Faculté des Sciences et Techniques de Tanger (FST Tanger) |
+| University | Université Abdelmalek Essaâdi |
+| Program | Cycle Ingénieur LSI |
+| Academic year | 2026–2027 |
+| Project | DevSLM — AI-Assisted Software Engineering with Small Language Models |
 
 ---
 
