@@ -16,7 +16,6 @@ import Security from "./screens/Security";
 import Onboarding from "./screens/Onboarding";
 import Unlock from "./screens/Unlock";
 import Settings from "./screens/Settings";
-import Monitoring from "./screens/Monitoring";
 
 function StartupError({ onRetry }: { onRetry: () => void }) {
   return (
@@ -133,7 +132,6 @@ export default function App() {
           <Route path="/agents" element={<Agents />} />
           <Route path="/tests" element={<Tests />} />
           <Route path="/benchmark" element={<Benchmark />} />
-          <Route path="/monitoring" element={<Monitoring />} />
           <Route path="/devops" element={<DevOps />} />
           <Route path="/security" element={<Security />} />
           <Route path="/settings" element={<Settings />} />

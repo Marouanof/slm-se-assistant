@@ -5,9 +5,10 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/Icon";
 import { KpiTile } from "../components/KpiTile";
-import { Skeleton, SkeletonKpiTile, SkeletonTable } from "../components/Skeleton";
+import { Pill } from "../components/Pill";
+import { Skeleton, SkeletonAccordionRow, SkeletonKpiTile, SkeletonTable } from "../components/Skeleton";
 import { QueryError } from "../components/ErrorState";
-import { useBenchmark } from "../api/queries";
+import { useBenchmark, usePrompts, useRuntimeProfile } from "../api/queries";
 import { formatPercent } from "../lib/format";
 import type {
   BenchmarkEfficiency,
@@ -15,6 +16,7 @@ import type {
   BenchmarkOptimization,
   BenchmarkPassK,
   BenchmarkQuality,
+  PromptGroup,
 } from "../api/types";
 
 /** All quality scores in the study are 0–1 ratios, so they render as percent. */
@@ -23,6 +25,125 @@ const pct = (value: number | null | undefined, digits = 1): string =>
 
 const num = (value: number | null | undefined, digits = 2): string =>
   value == null ? "—" : value.toFixed(digits);
+
+const countNum = (value: number | null | undefined, digits = 0): string =>
+  value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: digits });
+
+function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+  return (
+    <div className="rounded-lg border border-line bg-surface px-3.5 py-3">
+      <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">{label}</div>
+      <div className="mt-1 text-lg font-semibold tabular-nums text-slate-100">{value}</div>
+      {hint && <div className="mt-0.5 text-[11px] text-slate-500">{hint}</div>}
+    </div>
+  );
+}
+
+function SkeletonStatTile() {
+  return (
+    <div aria-hidden="true" className="rounded-lg border border-line bg-surface px-3.5 py-3">
+      <Skeleton className="h-3 w-20" />
+      <Skeleton className="mt-2 h-6 w-16" />
+      <Skeleton className="mt-1.5 h-3 w-24" />
+    </div>
+  );
+}
+
+function StatSkeletonGrid({ count = 8 }: { count?: number }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="status" aria-label="Loading">
+      <span className="sr-only">Loading…</span>
+      {Array.from({ length: count }).map((_, i) => (
+        <SkeletonStatTile key={i} />
+      ))}
+    </div>
+  );
+}
+
+/** The live inference-gateway runtime profile (quantization, context, decoding). */
+function RuntimePanel() {
+  const { data, isLoading, isError, error, refetch } = useRuntimeProfile();
+  if (isLoading) return <StatSkeletonGrid count={8} />;
+  if (isError || !data) {
+    return <QueryError error={error} onRetry={() => void refetch()} title="Runtime profile unavailable" />;
+  }
+  if (!data.available) {
+    return <EmptyState title="Inference gateway unreachable" hint={data.note} icon="alert-triangle" />;
+  }
+  const items: Array<[string, ReactNode]> = [
+    ["Default model", <span className="font-mono text-xs">{data.defaultModel}</span>],
+    ["Quantization", data.quantization],
+    ["Context window", `${countNum(data.numCtx)} tok`],
+    ["Max new tokens", `${countNum(data.maxPredict)} tok`],
+    ["Decoding", data.decoding],
+    ["Threads", countNum(data.numThread)],
+    ["Single-flight", data.singleFlight ? "on" : "off"],
+    ["RAM guard", data.ramGuard ? "on" : "off"],
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {items.map(([label, value]) => (
+        <Stat key={label} label={label} value={value} />
+      ))}
+    </div>
+  );
+}
+
+function PromptRegistry({ prompts }: { prompts: PromptGroup[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (!prompts.length) {
+    return <EmptyState title="No prompts registered" hint="Agent system prompts are registered at startup." icon="file-code" />;
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {prompts.map((p) => {
+        const latest = p.latest;
+        const isOpen = open === p.name;
+        return (
+          <div key={p.name} className="rounded-lg border border-line bg-raised/30">
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => setOpen(isOpen ? null : p.name)}
+              className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-white/[0.03]"
+            >
+              <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} className="shrink-0 text-slate-400" />
+              <span className="font-mono text-xs text-slate-200">{p.name}</span>
+              {latest && <Pill label={`v${latest.version}`} tone="success" />}
+              {latest?.label && <Pill label={latest.label} tone="slate" />}
+              <span className="ml-auto font-mono text-[10px] text-slate-500">{latest?.hash}</span>
+            </button>
+            {isOpen && latest && (
+              <pre className="max-h-60 overflow-auto border-t border-line px-3 py-2.5 text-[11px] leading-relaxed text-slate-300">
+                {latest.content}
+              </pre>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function PromptRegistryCard() {
+  const prompts = usePrompts();
+  return (
+    <Card title="Prompt registry" subtitle="Immutable, content-hashed prompt versions" icon="file-code">
+      {prompts.isPending ? (
+        <div className="flex flex-col gap-2" role="status" aria-label="Loading">
+          <span className="sr-only">Loading prompts…</span>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <SkeletonAccordionRow key={i} />
+          ))}
+        </div>
+      ) : prompts.isError ? (
+        <QueryError error={prompts.error} onRetry={() => void prompts.refetch()} title="Couldn't load prompts" />
+      ) : (
+        <PromptRegistry prompts={prompts.data?.prompts ?? []} />
+      )}
+    </Card>
+  );
+}
 
 const deltaPp = (delta: number): string =>
   `${delta > 0 ? "+" : ""}${(delta * 100).toFixed(1)}pp`;
@@ -482,13 +603,19 @@ export default function Benchmark() {
 
   if (!data.available) {
     return (
-      <Card title="Benchmark" icon="chart">
-        <EmptyState
-          title="No benchmark study packaged"
-          hint="The offline summary (backend/benchmark_summary.json) was not found."
-          icon="chart"
-        />
-      </Card>
+      <div className="flex flex-col gap-6">
+        <Card title="Benchmark" icon="chart">
+          <EmptyState
+            title="No benchmark study packaged"
+            hint="The offline summary (backend/benchmark_summary.json) was not found."
+            icon="chart"
+          />
+        </Card>
+        <Card title="Inference runtime" subtitle="Live gateway profile: quantization, context window, decoding" icon="cpu">
+          <RuntimePanel />
+        </Card>
+        <PromptRegistryCard />
+      </div>
     );
   }
 
@@ -580,6 +707,12 @@ export default function Benchmark() {
         {tab === "optimisations" && <OptimizationComparisons optimizations={optimizations} />}
         {tab === "quality" && <QualityPanel quality={quality} />}
       </Card>
+
+      <Card title="Inference runtime" subtitle="Live gateway profile: quantization, context window, decoding" icon="cpu">
+        <RuntimePanel />
+      </Card>
+
+      <PromptRegistryCard />
     </div>
   );
 }

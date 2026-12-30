@@ -12,7 +12,6 @@ const TITLES: Record<string, string> = {
   "/agents": "AI Agents",
   "/tests": "Tests",
   "/benchmark": "Benchmark",
-  "/monitoring": "Monitoring",
   "/devops": "DevOps",
   "/security": "Security",
   "/settings": "Settings",

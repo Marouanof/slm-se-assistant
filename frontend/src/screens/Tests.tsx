@@ -49,6 +49,11 @@ export default function Tests() {
   const [freshGate, setFreshGate] = useState<TestRunResult | null>(null);
   const [runError, setRunError] = useState<ApiError | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
+  const [logExpanded, setLogExpanded] = useState(false);
+  const logPreRef = useRef<HTMLPreElement | null>(null);
+  // Keep the log pinned to the latest line while streaming, unless the user
+  // scrolled up to read earlier output.
+  const logStickRef = useRef(true);
   const toast = useToast();
   const qc = useQueryClient();
   const abortRef = useRef<AbortController | null>(null);
@@ -75,14 +80,34 @@ export default function Tests() {
     setFreshGate(null);
     setRunError(null);
     setLogs([]);
+    setLogExpanded(false);
+    logStickRef.current = true;
     setExpanded(null);
   }, [repo?.id, path, tab]);
+
+  useEffect(() => {
+    const el = logPreRef.current;
+    if (el && logStickRef.current) el.scrollTop = el.scrollHeight;
+  }, [logs, logExpanded]);
 
   const { data, isError: testsError, error: testsErr, isFetching } = useTests(repoName, path, tab);
   // Hydrate the result panel from the persisted last run so assertions,
   // runtime and pass/fail survive a page reload; a fresh RUN ALL in this
   // session takes precedence while it is streaming/showing.
   const gate = freshGate ?? toTestRunResult(data?.lastResult);
+  // Live streamed lines win; after a reload the persisted last-run output is
+  // the log. Either way the complete output is shown, not a capped excerpt.
+  const displayLog = logs.length ? logs.join("\n") : (gate?.output ?? "");
+  const displayLogLines = displayLog ? displayLog.split("\n").length : 0;
+
+  async function copyLog() {
+    try {
+      await navigator.clipboard.writeText(displayLog);
+      toast("Test output copied", "success");
+    } catch {
+      toast("Could not copy test output", "error");
+    }
+  }
   const coverageQuery = useCoverage(repoName, path);
   const coverage = coverageQuery.data;
   const coveragePending = !!path && coverageQuery.isPending && !gate;
@@ -154,7 +179,12 @@ export default function Tests() {
             };
             setFreshGate(result);
             setProgress(100);
-            if (result.output) setLogs((prev) => [...prev, result.output as string]);
+            // The streamed lines and the final output are the same text;
+            // replace (not append) so the log panel shows it exactly once.
+            if (result.output) {
+              setLogs(result.output.split("\n"));
+              logStickRef.current = true;
+            }
             if (result.collectionError || (result.errors ?? 0) > 0) {
               toast(
                 `Suite did not run: ${result.errors ?? 1} collection error(s) — see output below`,
@@ -376,11 +406,50 @@ export default function Tests() {
                 <span className="text-slate-400">{Math.round(gate.coverage * 100)}% coverage</span>
               )}
             </div>
-            {gate.output && (
-              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-raised/70 p-3 font-mono text-[11px] leading-relaxed text-slate-200">
-                {gate.output}
-              </pre>
-            )}
+          </div>
+        )}
+
+        {(running || displayLog) && (
+          <div className="mt-4 rounded-xl border border-line bg-raised/50 p-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-medium text-slate-300">
+                Test output{running ? " — streaming…" : ""}
+              </span>
+              {displayLogLines > 0 && (
+                <span className="text-slate-500">
+                  {displayLogLines} {displayLogLines === 1 ? "line" : "lines"}
+                </span>
+              )}
+              <span className="ml-auto flex items-center gap-1">
+                <button
+                  className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-slate-400 transition-colors hover:text-slate-200"
+                  onClick={() => void copyLog()}
+                  disabled={!displayLog}
+                >
+                  <Icon name="copy" size={12} />
+                  Copy
+                </button>
+                <button
+                  className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-slate-400 transition-colors hover:text-slate-200"
+                  onClick={() => setLogExpanded((v) => !v)}
+                >
+                  <Icon name={logExpanded ? "chevron-down" : "chevron-right"} size={12} />
+                  {logExpanded ? "Collapse" : "Expand"}
+                </button>
+              </span>
+            </div>
+            <pre
+              ref={logPreRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                logStickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+              }}
+              className={`mt-2 overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-raised/70 p-3 font-mono text-[11px] leading-relaxed text-slate-200 ${
+                logExpanded ? "max-h-[32rem]" : "max-h-64"
+              }`}
+            >
+              {displayLog || "Waiting for pytest output…"}
+            </pre>
           </div>
         )}
       </Card>

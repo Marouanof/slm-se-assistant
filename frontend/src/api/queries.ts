@@ -336,7 +336,7 @@ export const useRuntimeProfile = () =>
     refetchInterval: 30_000,
   });
 
-// --- LLMOps / Monitoring --------------------------------------------------------------
+// --- LLMOps ---------------------------------------------------------------------------
 
 export const useOpsSummary = () =>
   useQuery({

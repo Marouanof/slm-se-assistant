@@ -630,7 +630,7 @@ export interface SystemStatus {
   };
 }
 
-// --- LLMOps / Monitoring (/api/ops/*, /api/models/runtime) --------------------------
+// --- LLMOps (/api/ops/*, /api/models/runtime) ---------------------------------------
 
 export interface OpsModelRow {
   model: string;
