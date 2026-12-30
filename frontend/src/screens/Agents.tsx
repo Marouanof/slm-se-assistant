@@ -9,8 +9,10 @@ import { ErrorState, QueryError } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { Skeleton, SkeletonChatBubble, SkeletonChip, SkeletonText } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
-import { useAgentHistory, useAgents, useRepos } from "../api/queries";
+import { WorkflowPanel } from "../components/WorkflowPanel";
+import { useAgentHistory, useAgents, useAgentStatus, useRepos } from "../api/queries";
 import { ApiError, apiDelete, apiPost, devFail, streamPost } from "../api/client";
+import { relativeTime } from "../lib/format";
 import { useActiveRepo } from "../lib/useActiveRepo";
 import { useAppStore } from "../store/useAppStore";
 
@@ -67,6 +69,8 @@ export default function Agents() {
   const qc = useQueryClient();
   const agentsQuery = useAgents();
   const agents = agentsQuery.data;
+  const statusQuery = useAgentStatus();
+  const statusById = new Map((statusQuery.data ?? []).map((s) => [s.id, s]));
   const { selectedAgent, setSelectedAgent } = useAppStore();
   const repo = useActiveRepo();
   const repoName = repo?.fullName ?? "";
@@ -85,6 +89,7 @@ export default function Agents() {
 
   const active = selectedAgent ?? agents?.[0]?.id ?? null;
   const agent = agents?.find((a) => a.id === active);
+  const agentStatus = active ? statusById.get(active) : undefined;
 
   // Threads are keyed by agent+repo. Until the repo list has loaded the
   // thread identity is unsettled (repoName is still ""), so history/sending
@@ -319,7 +324,8 @@ export default function Agents() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:h-full lg:min-h-0 lg:grid-cols-4">
+    <div className="flex flex-col gap-4 lg:h-full lg:min-h-0">
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-[3] lg:grid-cols-4">
       <div className="flex flex-col gap-4 lg:col-span-1 lg:min-h-0 lg:overflow-y-auto">
         <Card
           title="Agents"
@@ -361,6 +367,13 @@ export default function Agents() {
                   >
                     <Icon name="bot" size={15} className={active === a.id ? "text-ink" : "text-slate-500"} />
                     <span className="truncate">{a.name}</span>
+                    <span
+                      aria-hidden="true"
+                      title={statusById.get(a.id)?.status === "running" ? "running" : "idle"}
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        statusById.get(a.id)?.status === "running" ? "animate-pulse bg-success" : "bg-slate-600"
+                      }`}
+                    />
                     {a.model && (
                       <span
                         title={`${a.task ?? ""} · ${a.model}`}
@@ -376,6 +389,54 @@ export default function Agents() {
               ))}
             </ul>
           </div>
+        </Card>
+        <Card title="Agent information" subtitle={agent?.name} icon="info">
+          {agents == null ? (
+            <SkeletonText lines={3} />
+          ) : agent ? (
+            <div className="flex flex-col gap-2.5 text-xs">
+              <p className="text-slate-300">{agent.description}</p>
+              <dl className="flex flex-col gap-1.5">
+                {agent.task && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="shrink-0 text-slate-500">Responsibility</dt>
+                    <dd className="text-right font-mono text-[11px] text-slate-300">{agent.task}</dd>
+                  </div>
+                )}
+                {agent.model && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="shrink-0 text-slate-500">Model</dt>
+                    <dd className="truncate text-right font-mono text-[11px] text-slate-300">{agent.model}</dd>
+                  </div>
+                )}
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="shrink-0 text-slate-500">Status</dt>
+                  <dd className="flex items-center gap-1.5">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        agentStatus?.status === "running" ? "animate-pulse bg-success" : "bg-slate-600"
+                      }`}
+                    />
+                    <span className="text-slate-300">{agentStatus?.status ?? "idle"}</span>
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="shrink-0 text-slate-500">Latest execution</dt>
+                  <dd className="text-right text-slate-300">
+                    {agentStatus?.lastSeen ? (
+                      <span title={agentStatus.lastSeen}>
+                        {relativeTime(agentStatus.lastSeen)}
+                        {agentStatus.node ? ` · ${agentStatus.node}` : ""}
+                        {agentStatus.lastStatus ? ` · ${agentStatus.lastStatus}` : ""}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">No executions yet</span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ) : null}
         </Card>
         <Card title="MCP tools" subtitle={agent?.name} icon="layers">
           <div className="flex flex-wrap gap-1.5">
@@ -520,6 +581,17 @@ export default function Agents() {
             </>
           )}
         </form>
+      </Card>
+      </div>
+
+      <Card
+        title="Multi-Agent Workflow"
+        subtitle="LangGraph · plan → analyze → code → test → review → deploy → monitor"
+        icon="zap"
+        className="flex min-h-[420px] flex-col lg:min-h-0 lg:flex-[2]"
+        bodyClassName="flex min-h-0 flex-1 flex-col"
+      >
+        <WorkflowPanel repos={repos} agents={agents} activeRepoName={repoName} />
       </Card>
     </div>
   );

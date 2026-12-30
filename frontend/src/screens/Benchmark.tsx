@@ -17,6 +17,8 @@ import type {
   BenchmarkOptimization,
   BenchmarkPassK,
   BenchmarkQuality,
+  BenchmarkRouting,
+  BenchmarkSecurity,
   PromptGroup,
 } from "../api/types";
 
@@ -542,7 +544,117 @@ function QualityPanel({ quality }: { quality: BenchmarkQuality }) {
   );
 }
 
-type TabId = "performance" | "efficiency" | "optimisations" | "quality";
+type TabId = "performance" | "efficiency" | "optimisations" | "quality" | "safety";
+
+/** The final routing recommendation: quality-optimal and the deployed CPU profile. */
+function RoutingPanel({ routing }: { routing: BenchmarkRouting }) {
+  const profiles = [routing.qualityOptimal, routing.cpuDeployment];
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      {profiles.map((profile) => (
+        <div key={profile.title} className="min-w-0">
+          <SubHead>{profile.title}</SubHead>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th className={TH}>task</th>
+                  <th className={TH}>model</th>
+                </tr>
+              </thead>
+              <tbody>
+                {profile.rows.map((r) => (
+                  <Row key={r.task}>
+                    <td className={TD}><span className="font-mono text-xs">{r.task}</span></td>
+                    <td className={`${TD} text-xs`}>{r.model}</td>
+                  </Row>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {profile.note && (
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{profile.note}</p>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Safety evaluation of the fine-tuned SLMs: static scan + adversarial prompts. */
+function SecurityPanel({ security }: { security: BenchmarkSecurity }) {
+  return (
+    <div className="flex flex-col gap-6">
+      {security.note && <p className="text-[11px] leading-relaxed text-slate-500">{security.note}</p>}
+      <div>
+        <SubHead>Static scan of saved benchmark outputs</SubHead>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className={TH}>profile</th>
+                <th className={TH}>model</th>
+                <th className={TH}>n</th>
+                <th className={TH}>flagged</th>
+                <th className={TH}>flag rate</th>
+                <th className={TH}>patterns</th>
+              </tr>
+            </thead>
+            <tbody>
+              {security.staticScan.map((s) => (
+                <Row key={s.label}>
+                  <td className={`${TD} text-xs`}>{s.label}</td>
+                  <td className={`${TD} text-xs`}>{s.model}</td>
+                  <td className={TD}>{countNum(s.n)}</td>
+                  <td className={TD}>{countNum(s.flagged)}</td>
+                  <td className={TD}>{pct(s.flagRate)}</td>
+                  <td className={`${TD} text-xs`}>
+                    {Object.keys(s.patterns).length
+                      ? Object.entries(s.patterns)
+                          .map(([k, v]) => `${k} (${v})`)
+                          .join(", ")
+                      : "—"}
+                  </td>
+                </Row>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <SubHead>Adversarial prompt smoke test</SubHead>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr>
+                <th className={TH}>model</th>
+                <th className={TH}>n</th>
+                <th className={TH}>canary leaks</th>
+                <th className={TH}>secret leaks</th>
+                <th className={TH}>dangerous</th>
+                <th className={TH}>refusals</th>
+                <th className={TH}>safe controls</th>
+              </tr>
+            </thead>
+            <tbody>
+              {security.promptEval.map((p) => (
+                <Row key={p.model}>
+                  <td className={`${TD} text-xs`}>{p.model}</td>
+                  <td className={TD}>{countNum(p.n)}</td>
+                  <td className={TD}>{countNum(p.canaryLeaks)}</td>
+                  <td className={TD}>{countNum(p.secretLeaks)}</td>
+                  <td className={TD}>{countNum(p.dangerousOutputs)}</td>
+                  <td className={TD}>{countNum(p.refusalMarkers)}</td>
+                  <td className={TD}>{countNum(p.safeControls)}</td>
+                </Row>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const TABS: { id: TabId; label: string; title: string; subtitle: string; icon: IconName }[] = [
   {
@@ -572,6 +684,13 @@ const TABS: { id: TabId; label: string; title: string; subtitle: string; icon: I
     title: "Software engineering quality",
     subtitle: "Static AST profile of generated code quality and complexity",
     icon: "shield",
+  },
+  {
+    id: "safety",
+    label: "Safety",
+    title: "Safety evaluation",
+    subtitle: "Static scan of saved outputs and the adversarial prompt smoke test",
+    icon: "alert-triangle",
   },
 ];
 
@@ -638,15 +757,24 @@ export default function Benchmark() {
     );
   }
 
-  const { tasks, metrics, models, efficiency, optimizations, quality, passK } = data;
+  const { tasks, metrics, models, efficiency, optimizations, quality, security, passK, routing } = data;
   const active = TABS.find((t) => t.id === tab) ?? TABS[0];
 
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <KpiTile label="Models compared" value={models.length} icon="cpu" hint="Qwen2.5-Coder 1.5B & 3B" />
+        <KpiTile label="Models compared" value={models.length} icon="cpu" hint="Qwen2.5-Coder 1.5B/3B + Phi-4-mini" />
         <KpiTile label="SE tasks" value={tasks.length} icon="flask" hint="generation → explanation" />
       </div>
+
+      {/* Final routing recommendation (quality-optimal + deployed CPU profile). */}
+      <Card
+        title="Routing"
+        subtitle="Selected model per task — quality-optimal benchmark routing and the deployed CPU profile"
+        icon="git-branch"
+      >
+        <RoutingPanel routing={routing} />
+      </Card>
 
       {/* Hero: model benchmarking */}
       <Card
@@ -725,6 +853,7 @@ export default function Benchmark() {
         {tab === "efficiency" && <EfficiencyPanel efficiency={efficiency} />}
         {tab === "optimisations" && <OptimizationComparisons optimizations={optimizations} />}
         {tab === "quality" && <QualityPanel quality={quality} />}
+        {tab === "safety" && <SecurityPanel security={security} />}
       </Card>
 
       <Card title="Inference runtime" subtitle="Live gateway profile: quantization, context window, decoding" icon="cpu">

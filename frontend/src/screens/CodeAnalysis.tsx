@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router-dom";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import type { Monaco } from "@monaco-editor/react";
+import type { editor as MonacoEditor } from "monaco-editor";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
@@ -572,6 +573,77 @@ export default function CodeAnalysis() {
   const canReview = !!repoFullName && (selectedPr != null || !!selectedFile);
   const analyzeDisabled = !repoFullName || !targetPath || analysisQuery.isFetching;
 
+  // --- Code completion ------------------------------------------------------
+  // Single-shot fill-in-the-middle through the code-completion SLM. The editor
+  // text is the prefix; the model's real continuation is inserted at the cursor.
+  const [completionCode, setCompletionCode] = useState("");
+  const [completionResult, setCompletionResult] = useState("");
+  const [completionModel, setCompletionModel] = useState<string | null>(null);
+  const [completionUsage, setCompletionUsage] = useState<{
+    prompt_tokens?: number;
+    completion_tokens?: number;
+  } | null>(null);
+  const [completionLoading, setCompletionLoading] = useState(false);
+  const [completionError, setCompletionError] = useState<ApiError | null>(null);
+  const completionEditorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
+
+  const useCurrentFile = () => {
+    if (!fileContent.data?.content) return;
+    setCompletionCode(fileContent.data.content);
+    setCompletionResult("");
+    setCompletionModel(null);
+    setCompletionUsage(null);
+    setCompletionError(null);
+  };
+
+  const requestCompletion = async () => {
+    if (!completionCode.trim()) return;
+    setCompletionLoading(true);
+    setCompletionError(null);
+    try {
+      const res = await apiPost<{
+        completion: string;
+        model?: string | null;
+        usage?: { prompt_tokens?: number; completion_tokens?: number };
+      }>("/api/completion", {
+        prefix: completionCode,
+        language: languageOf(selectedFile),
+        fail: fail ?? undefined,
+        max_tokens: 128,
+      });
+      setCompletionResult(res.completion ?? "");
+      setCompletionModel(res.model ?? null);
+      setCompletionUsage(res.usage ?? null);
+    } catch (err) {
+      setCompletionError(err instanceof ApiError ? err : new ApiError(errorMessage(err), "INTERNAL", 0));
+    } finally {
+      setCompletionLoading(false);
+    }
+  };
+
+  const insertCompletion = () => {
+    if (!completionResult) return;
+    const editor = completionEditorRef.current;
+    const position = editor?.getPosition();
+    if (!editor || !position) {
+      setCompletionCode((c) => c + completionResult);
+      return;
+    }
+    editor.executeEdits("devslm-completion", [
+      {
+        range: {
+          startLineNumber: position.lineNumber,
+          startColumn: position.column,
+          endLineNumber: position.lineNumber,
+          endColumn: position.column,
+        },
+        text: completionResult,
+        forceMoveMarkers: true,
+      },
+    ]);
+    editor.focus();
+  };
+
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
       <Card
@@ -889,6 +961,16 @@ export default function CodeAnalysis() {
                   <Icon name="file-code" size={11} />
                   {f.path}:{f.line} · {f.category}
                 </p>
+                {f.suggested_patch?.trim() ? (
+                  <details className="mt-2 rounded-lg border border-line bg-surface/60">
+                    <summary className="cursor-pointer px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400 hover:text-slate-300">
+                      Suggested fix
+                    </summary>
+                    <pre className="overflow-auto border-t border-line px-2.5 py-2 font-mono text-[11px] leading-relaxed text-success">
+                      {f.suggested_patch}
+                    </pre>
+                  </details>
+                ) : null}
                 {(activeReview?.pr ?? selectedPr) != null && (
                   <Button
                     size="xs"
@@ -941,9 +1023,119 @@ export default function CodeAnalysis() {
       </Card>
 
       <Card
+        title="Code Completion"
+        subtitle="Fill-in-the-middle continuation from the code-completion SLM (task: code_completion)"
+        className="lg:col-span-4"
+        icon="sparkles"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="xs"
+              variant="secondary"
+              uppercase
+              disabled={!fileContent.data?.content}
+              title={fileContent.data?.content ? "Load the selected file's current content" : "Select a file to load"}
+              onClick={useCurrentFile}
+            >
+              Use selected file
+            </Button>
+            <Button
+              size="xs"
+              variant="primary"
+              uppercase
+              icon="sparkles"
+              loading={completionLoading}
+              disabled={completionLoading || !completionCode.trim()}
+              onClick={() => void requestCompletion()}
+            >
+              {completionLoading ? "Completing…" : "Complete"}
+            </Button>
+          </div>
+        }
+      >
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Code before the cursor</span>
+            <div className="h-[260px] overflow-hidden rounded-xl border border-line bg-surface">
+              <Editor
+                height="100%"
+                language={languageOf(selectedFile)}
+                theme="devslm-dark"
+                beforeMount={defineDevslmTheme}
+                value={completionCode}
+                onChange={(value) => setCompletionCode(value ?? "")}
+                onMount={(ed) => {
+                  completionEditorRef.current = ed;
+                }}
+                options={{
+                  minimap: { enabled: false },
+                  fontSize: 12,
+                  scrollBeyondLastLine: false,
+                  lineNumbersMinChars: 3,
+                  tabSize: 4,
+                }}
+              />
+            </div>
+            <span className="text-[10px] text-slate-500">
+              Type or paste code, place the cursor where the completion should go, then press Complete.
+            </span>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Model completion</span>
+              {completionModel && <Pill label={completionModel} tone="slate" />}
+            </div>
+            <div className="flex h-[260px] flex-col gap-2 overflow-auto rounded-xl border border-line bg-surface p-3">
+              {completionError ? (
+                <ErrorState
+                  error={completionError}
+                  onRetry={() => void requestCompletion()}
+                  onNewThread={() => void requestCompletion()}
+                />
+              ) : completionLoading ? (
+                <div className="flex items-center gap-2 text-xs text-slate-400" role="status" aria-label="Loading">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-700 border-t-slate-100" />
+                  Running real inference on the code-completion SLM…
+                </div>
+              ) : completionResult ? (
+                <>
+                  <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-success">
+                    {completionResult}
+                  </pre>
+                  <div className="mt-auto flex items-center gap-2">
+                    <Button size="xs" variant="primary" uppercase icon="check" onClick={insertCompletion}>
+                      Insert at cursor
+                    </Button>
+                    {completionUsage && (
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {completionUsage.prompt_tokens ?? 0} in · {completionUsage.completion_tokens ?? 0} out
+                      </span>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <EmptyState
+                  title="No completion yet"
+                  hint="Enter code on the left and press Complete — the model returns a real continuation."
+                  icon="sparkles"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card
         title="Review history"
         subtitle={
-          repoFullName ? (reviewRuns ? `${reviewRuns.length} runs · persisted` : "…") : repoPending ? "loading…" : "no repository"
+          repoFullName
+            ? reviewRuns
+              ? `${repoFullName} · ${reviewRuns.length} runs · persisted`
+              : repoFullName
+            : repoPending
+              ? "loading…"
+              : "no repository"
         }
         className="lg:col-span-4"
         icon="clock"

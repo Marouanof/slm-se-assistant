@@ -8,6 +8,7 @@ import type {
   AuditEntry,
   CiRun,
   CiStep,
+  CiDebugState,
   CoverageResponse,
   DashboardData,
   DatasetRow,
@@ -36,6 +37,7 @@ import type {
   TestsResponse,
   TrajectoryRow,
   TreeNode,
+  WorkflowGraph,
   AuthStatus,
   AuthUser,
   ChatHistory,
@@ -300,6 +302,14 @@ export const usePipeline = (repo?: string, runId?: string | null) =>
     refetchInterval: PIPELINE_POLL_MS,
   });
 
+export const useCiDebug = (repo?: string, runId?: string | null) =>
+  useQuery({
+    queryKey: ["ci-debug", repo, runId],
+    queryFn: () => apiGet<CiDebugState>(`/api/ci/runs/${runId}/debug?repo=${enc(repo ?? "")}`),
+    enabled: !!repo && !!runId,
+    refetchInterval: PIPELINE_POLL_MS,
+  });
+
 export const useAuthStatus = () =>
   useQuery({
     queryKey: ["auth-status"],
@@ -351,6 +361,14 @@ export const useTrajectories = (limit = 50) =>
     queryKey: ["ops-trajectories", limit],
     queryFn: () => apiGet<{ trajectories: TrajectoryRow[] }>(`/api/ops/trajectories?limit=${limit}`),
     refetchInterval: 15_000,
+  });
+
+/** Compiled LangGraph topology for the workflow graph view (structure is static). */
+export const useWorkflowGraph = () =>
+  useQuery({
+    queryKey: ["workflow-graph"],
+    queryFn: () => apiGet<WorkflowGraph>("/api/agents/workflow/graph"),
+    staleTime: Infinity,
   });
 
 export const usePrompts = () =>

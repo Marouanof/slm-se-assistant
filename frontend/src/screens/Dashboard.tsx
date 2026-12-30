@@ -96,6 +96,76 @@ function statusTone(status: string): string {
   }
 }
 
+type Tone = "success" | "warning" | "danger" | "info";
+
+/** Map the two real agent signals (live status + latest run outcome) onto the
+ *  four states the spec asks for: Idle, Running, Completed, Failed. */
+function agentState(status: string, lastStatus: string | null): {
+  label: "idle" | "running" | "completed" | "failed";
+  tone: Tone;
+  dot: string;
+} {
+  if (status === "running") return { label: "running", tone: "warning", dot: "bg-warn" };
+  if (lastStatus === "done") return { label: "completed", tone: "success", dot: "bg-success" };
+  if (lastStatus === "error" || lastStatus === "failed")
+    return { label: "failed", tone: "danger", dot: "bg-danger" };
+  return { label: "idle", tone: "info", dot: "bg-press" };
+}
+
+function coverageTone(value: number | null): Tone {
+  if (value == null) return "info";
+  if (value >= 0.8) return "success";
+  if (value >= 0.5) return "warning";
+  return "danger";
+}
+
+function gradeTone(grade: string): Tone {
+  switch (grade) {
+    case "A":
+    case "B":
+      return "success";
+    case "C":
+      return "warning";
+    case "D":
+      return "danger";
+    default:
+      return "info";
+  }
+}
+
+const TONE_TEXT: Record<Tone, string> = {
+  success: "text-success",
+  warning: "text-warn",
+  danger: "text-danger",
+  info: "text-fg",
+};
+
+function QualityMetric({
+  label,
+  value,
+  hint,
+  tone = "info",
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone?: Tone;
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line bg-raised/40 px-4 py-3.5">
+      <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500">
+        {label}
+      </span>
+      <span
+        className={`text-3xl font-bold leading-none tracking-[-0.03em] tabular-nums ${TONE_TEXT[tone]}`}
+      >
+        {value}
+      </span>
+      <span className="text-[11px] text-slate-500">{hint}</span>
+    </div>
+  );
+}
+
 function StatusRow({
   icon,
   label,
@@ -160,6 +230,7 @@ export default function Dashboard() {
   const connect = useConnectRepo();
 
   const stats = dashboardQuery.data?.stats;
+  const quality = dashboardQuery.data?.quality;
   const activity = dashboardQuery.data?.recentActivity ?? [];
 
   const filteredActivity = useMemo(
@@ -228,11 +299,23 @@ export default function Dashboard() {
             />
           </Card>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {dashboardQuery.isPending ? (
-              Array.from({ length: 4 }).map((_, i) => <SkeletonKpiTile key={i} />)
+              Array.from({ length: 6 }).map((_, i) => <SkeletonKpiTile key={i} />)
             ) : (
               <>
+                <KpiTile
+                  label="Connected repositories"
+                  value={stats ? formatNumber(stats.repositories) : "—"}
+                  hint={
+                    stats
+                      ? `${formatNumber(stats.threatsBlocked)} blocked`
+                      : undefined
+                  }
+                  to="/code"
+                  icon="layers"
+                  accent="mint"
+                />
                 <KpiTile
                   label="Code reviews"
                   value={stats ? formatNumber(stats.codeReviews) : "—"}
@@ -268,16 +351,23 @@ export default function Dashboard() {
                   accent="pink"
                 />
                 <KpiTile
-                  label="Repositories"
-                  value={stats ? formatNumber(stats.repositories) : "—"}
+                  label="Successful test runs"
+                  value={stats ? formatNumber(stats.successfulTestRuns) : "—"}
                   hint={
                     stats
-                      ? `${formatNumber(stats.threatsBlocked)} blocked`
+                      ? `${formatNumber(stats.testRuns)} ${stats.testRuns === 1 ? "run" : "runs"}`
                       : undefined
                   }
-                  to="/code"
-                  icon="layers"
-                  accent="mint"
+                  to="/tests"
+                  icon="check"
+                  accent="success"
+                />
+                <KpiTile
+                  label="Avg inference latency"
+                  value={stats && stats.avgLatencyMs > 0 ? formatNumber(stats.avgLatencyMs) : "—"}
+                  hint="ms per call"
+                  icon="gauge"
+                  accent="slate"
                 />
               </>
             )}
@@ -385,7 +475,7 @@ export default function Dashboard() {
           ) : (
             <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {agentDirectory.map((agent) => {
-                const isRunning = agent.status === "running";
+                const state = agentState(agent.status, agent.lastStatus);
                 return (
                   <button
                     key={agent.id}
@@ -399,18 +489,15 @@ export default function Dashboard() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            isRunning ? "bg-success" : "bg-press"
+                          className={`h-2 w-2 shrink-0 rounded-full ${state.dot} ${
+                            state.label === "running" ? "animate-pulse" : ""
                           }`}
                         />
                         <span className="truncate text-sm font-medium text-slate-100 group-hover:text-fg">
                           {agent.name}
                         </span>
                       </div>
-                      <Pill
-                        label={isRunning ? "running" : "idle"}
-                        tone={isRunning ? "success" : "info"}
-                      />
+                      <Pill label={state.label} tone={state.tone} />
                     </div>
 
                     <div className="flex flex-col gap-2">
@@ -537,6 +624,59 @@ export default function Dashboard() {
           />
         </Card>
       </div>
+
+      {/* 4. Quality Overview — platform-wide, from persisted measurements */}
+      <Card
+        title="Quality Overview"
+        subtitle="Coverage, vulnerabilities, complexity & maintainability"
+        icon="gauge"
+      >
+        {dashboardQuery.isError ? (
+          <QueryError
+            error={dashboardQuery.error}
+            onRetry={() => void dashboardQuery.refetch()}
+            title="Couldn't load quality overview"
+          />
+        ) : dashboardQuery.isPending ? (
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" role="status" aria-label="Loading">
+            <span className="sr-only">Loading quality overview…</span>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-[104px] rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <QualityMetric
+              label="Code coverage"
+              value={
+                quality?.coverageMeasured ? `${Math.round((quality?.coverage ?? 0) * 100)}%` : "—"
+              }
+              hint={quality?.coverageMeasured ? "measured (avg)" : "not measured"}
+              tone={coverageTone(quality?.coverage ?? null)}
+            />
+            <QualityMetric
+              label="Vulnerabilities"
+              value={formatNumber(quality?.vulnerabilities ?? 0)}
+              hint={`${formatNumber(quality?.issues ?? 0)} open ${
+                (quality?.issues ?? 0) === 1 ? "issue" : "issues"
+              }`}
+              tone={(quality?.vulnerabilities ?? 0) > 0 ? "danger" : "success"}
+            />
+            <QualityMetric
+              label="Code complexity"
+              value={quality?.complexityMeasured ? (quality?.complexity ?? 0).toFixed(1) : "—"}
+              hint={quality?.complexityMeasured ? "avg (AST)" : "not measured"}
+              tone="info"
+            />
+            <QualityMetric
+              label="Maintainability"
+              value={quality?.maintainability ?? "—"}
+              hint="grade A–D"
+              tone={gradeTone(quality?.maintainability ?? "")}
+            />
+          </div>
+        )}
+      </Card>
 
       {/* 3. Recent Activity — full-width aligned feed */}
       <Card

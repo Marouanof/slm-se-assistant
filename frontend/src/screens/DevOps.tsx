@@ -3,19 +3,20 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { CodeBlock, Prose } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
 import { Skeleton, SkeletonTable } from "../components/Skeleton";
-import { QueryError } from "../components/ErrorState";
+import { ErrorState, QueryError } from "../components/ErrorState";
 import { Toggle } from "../components/Toggle";
 import { useToast } from "../components/Toast";
-import { apiPost, apiPut, errorMessage, sseUrl } from "../api/client";
-import { useCiRuns, useDeployHistory, useEnvironments, usePipeline } from "../api/queries";
+import { ApiError, apiPost, apiPut, errorMessage, sseUrl, streamPost } from "../api/client";
+import { useCiDebug, useCiRuns, useDeployHistory, useEnvironments, usePipeline } from "../api/queries";
 import { useActiveRepo, useActiveRepoPending } from "../lib/useActiveRepo";
 import { useSSE } from "../lib/sse";
-import type { CiRun } from "../api/types";
+import type { CiFailedStep, CiRun } from "../api/types";
 
 export default function DevOps() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -26,6 +27,12 @@ export default function DevOps() {
   const [step, setStep] = useState("");
   const [detail, setDetail] = useState<CiRun | null>(null);
   const [deploying, setDeploying] = useState<string | null>(null);
+  const [debugPhase, setDebugPhase] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [debugText, setDebugText] = useState("");
+  const [debugError, setDebugError] = useState<ApiError | null>(null);
+  const [debugFailedSteps, setDebugFailedSteps] = useState<CiFailedStep[]>([]);
+  const [rerunning, setRerunning] = useState(false);
+  const debugAbortRef = useRef<AbortController | null>(null);
   const toast = useToast();
   const qc = useQueryClient();
 
@@ -92,6 +99,21 @@ export default function DevOps() {
   const activeIdx = steps.findIndex((s) => s.state === "active");
   const progressPct = steps.length ? ((doneCount + (activeIdx >= 0 ? 0.5 : 0)) / steps.length) * 100 : 0;
 
+  const debugQuery = useCiDebug(repoName, runId);
+  const persistedDiagnosis = debugQuery.data?.diagnosis ?? "";
+  const selectedRun = runs.find((r) => r.id === runId) ?? null;
+  const isFailed = selectedRun?.conclusion === "failure";
+
+  // A different run means a fresh failure context — drop the previous stream.
+  useEffect(() => {
+    debugAbortRef.current?.abort();
+    debugAbortRef.current = null;
+    setDebugPhase("idle");
+    setDebugText("");
+    setDebugError(null);
+    setDebugFailedSteps([]);
+  }, [runId]);
+
   async function promote(env: string) {
     if (!repo || deploying) return;
     setDeploying(`promote:${env}`);
@@ -146,6 +168,65 @@ export default function DevOps() {
       toast(`Auto-debug ${enabled ? "enabled" : "disabled"}`);
     } catch (err) {
       toast(errorMessage(err), "error");
+    }
+  }
+
+  async function runDebug() {
+    if (!repoName || !runId || debugPhase === "running") return;
+    setDebugPhase("running");
+    setDebugText("");
+    setDebugError(null);
+    setDebugFailedSteps([]);
+    const controller = new AbortController();
+    debugAbortRef.current = controller;
+    try {
+      await streamPost(
+        `/api/ci/runs/${runId}/debug`,
+        { repo: repoName },
+        (ev) => {
+          if (ev === "[DONE]") return;
+          const e = ev as { phase?: string; failedSteps?: CiFailedStep[]; delta?: string };
+          if (e.phase === "context") {
+            setDebugFailedSteps(e.failedSteps ?? []);
+            return;
+          }
+          if (typeof e.delta === "string") setDebugText((prev) => prev + e.delta);
+        },
+        controller.signal,
+      );
+      setDebugPhase((p) => (p === "running" ? "done" : p));
+    } catch (err) {
+      if (controller.signal.aborted) {
+        setDebugPhase("idle");
+        return;
+      }
+      setDebugError(err instanceof ApiError ? err : new ApiError(errorMessage(err), "INTERNAL", 0));
+      setDebugPhase("error");
+    } finally {
+      debugAbortRef.current = null;
+      void qc.invalidateQueries({ queryKey: ["ci-debug", repoName, runId] });
+      void qc.invalidateQueries({ queryKey: ["agent-status"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    }
+  }
+
+  function stopDebug() {
+    debugAbortRef.current?.abort();
+    debugAbortRef.current = null;
+    setDebugPhase("idle");
+  }
+
+  async function rerun() {
+    if (!repoName || !runId || rerunning) return;
+    setRerunning(true);
+    try {
+      await apiPost(`/api/ci/runs/${runId}/rerun`, { repo: repoName });
+      toast("Re-run requested on GitHub Actions", "success");
+      void qc.invalidateQueries({ queryKey: ["ci-runs", repoName] });
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      setRerunning(false);
     }
   }
 
@@ -401,6 +482,117 @@ export default function DevOps() {
       </div>
 
       <Card
+        title="Automated debugging"
+        subtitle={
+          runId
+            ? `${runId} · ${selectedRun?.conclusion ?? selectedRun?.status ?? ""}`
+            : repoName || "no repository"
+        }
+        icon="sparkles"
+      >
+        {!repoName && (
+          repoPending ? (
+            <Skeleton className="h-16 w-full rounded-xl" />
+          ) : (
+            <EmptyState title="No repository" hint="Connect GitHub from the Dashboard." icon="git-branch" />
+          )
+        )}
+        {repoName && !runId && (
+          <EmptyState
+            title="No run selected"
+            hint="Select a workflow run above to diagnose a failure or re-run the pipeline."
+            icon="sparkles"
+          />
+        )}
+        {repoName && !!runId && (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {debugPhase === "running" ? (
+                <Button variant="danger" size="sm" icon="x" onClick={stopDebug}>
+                  Stop
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon="sparkles"
+                  onClick={() => void runDebug()}
+                  disabled={!isFailed}
+                >
+                  Diagnose failure
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="rotate-ccw"
+                loading={rerunning}
+                disabled={rerunning}
+                onClick={() => void rerun()}
+              >
+                Re-run pipeline
+              </Button>
+              {debugPhase === "running" && (
+                <span className="flex items-center gap-1.5 text-xs text-slate-400">
+                  <Icon name="loader" size={12} className="animate-spin" /> Debugging agent working…
+                </span>
+              )}
+            </div>
+
+            {!isFailed && debugPhase !== "running" && !persistedDiagnosis && (
+              <p className="text-xs text-slate-500">
+                This run did not fail — automated debugging is triggered by failed runs. You can still re-run the pipeline.
+              </p>
+            )}
+
+            {!!debugFailedSteps.length && (
+              <div className="flex flex-wrap gap-1.5">
+                {debugFailedSteps.map((f, i) => (
+                  <Pill key={`${f.jobId}-${i}`} label={`${f.jobName} / ${f.stepName} · ${f.conclusion}`} tone="danger" />
+                ))}
+              </div>
+            )}
+
+            {debugPhase === "error" && debugError && (
+              <ErrorState error={debugError} onRetry={() => void runDebug()} />
+            )}
+
+            {(() => {
+              const content = debugText || persistedDiagnosis;
+              if (content) return <Diagnosis content={content} />;
+              if (debugPhase === "running") {
+                return <p className="text-xs text-slate-400">Streaming diagnosis…</p>;
+              }
+              if (debugPhase === "error") return null;
+              if (debugQuery.isError) {
+                return (
+                  <QueryError
+                    error={debugQuery.error}
+                    onRetry={() => void debugQuery.refetch()}
+                    title="Couldn't load saved diagnosis"
+                  />
+                );
+              }
+              if (isFailed) {
+                return (
+                  <p className="text-xs text-slate-500">
+                    Failure detected. Run the Debugging Agent to get the root cause, evidence, and a proposed fix.
+                  </p>
+                );
+              }
+              return null;
+            })()}
+
+            {debugPhase === "done" && (
+              <p className="text-[11px] text-slate-500">
+                Diagnosis saved{debugQuery.data?.model ? ` · ${debugQuery.data.model}` : ""} — re-read from storage on reload.
+              </p>
+            )}
+          </div>
+        )}
+      </Card>
+
+      <Card
         title="Deployment history"
         subtitle={repoName ? (deployHistory ? `${deployHistory.length} records · persisted` : "…") : "no repository"}
         icon="rocket"
@@ -489,6 +681,22 @@ function DetailRow({ k, v }: { k: string; v?: string }) {
     <div className="flex items-center justify-between border-b border-line py-1.5">
       <span className="uppercase tracking-[0.14em] text-slate-500">{k}</span>
       <span className="text-slate-300">{v ?? "—"}</span>
+    </div>
+  );
+}
+
+/** Render the debug diagnosis: prose as text, fenced blocks as code. */
+function Diagnosis({ content }: { content: string }) {
+  const parts = content.split(/```(?:[a-zA-Z0-9_-]*)\n?/);
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line bg-raised/50 p-3.5">
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <CodeBlock key={i} code={part.replace(/\n$/, "")} />
+        ) : part.trim() ? (
+          <Prose key={i}>{part}</Prose>
+        ) : null,
+      )}
     </div>
   );
 }

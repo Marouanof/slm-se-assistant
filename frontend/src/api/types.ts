@@ -31,14 +31,29 @@ export interface DashboardStats {
   codeReviews: number;
   testsGenerated: number;
   testSuites: number;
+  testRuns: number;
+  successfulTestRuns: number;
   issuesDetected: number;
   criticalIssues: number;
   repositories: number;
   threatsBlocked: number;
+  avgLatencyMs: number;
+}
+
+/** Platform-wide quality overview, aggregated from persisted measurements. */
+export interface DashboardQuality {
+  coverage: number | null;
+  coverageMeasured: boolean;
+  vulnerabilities: number;
+  issues: number;
+  complexity: number | null;
+  complexityMeasured: boolean;
+  maintainability: string;
 }
 
 export interface DashboardData {
   stats: DashboardStats;
+  quality: DashboardQuality;
   recentActivity: ActivityItem[];
 }
 
@@ -359,6 +374,24 @@ export interface BenchmarkPassK {
   }>;
 }
 
+/** A single task → model line of the final routing recommendation. */
+export interface BenchmarkRoutingRow {
+  task: string;
+  model: string;
+}
+
+export interface BenchmarkRoutingProfile {
+  title: string;
+  rows: BenchmarkRoutingRow[];
+  note?: string;
+}
+
+/** The final routing recommendation: quality-optimal and the deployed CPU profile. */
+export interface BenchmarkRouting {
+  qualityOptimal: BenchmarkRoutingProfile;
+  cpuDeployment: BenchmarkRoutingProfile;
+}
+
 /**
  * The offline Kaggle T4 study: real aggregates from the fine-tuning teams'
  * results directory. Unavailable metrics are marked `available: false` rather
@@ -375,6 +408,7 @@ export interface BenchmarkSummary {
   quality: BenchmarkQuality;
   security: BenchmarkSecurity;
   passK: BenchmarkPassK;
+  routing: BenchmarkRouting;
   limitations: string[];
 }
 
@@ -571,6 +605,25 @@ export interface CiStep {
   state: string;
 }
 
+/** A failing job/step of a CI run, sent to the Debugging Agent (DevOps §4). */
+export interface CiFailedStep {
+  jobId: number;
+  jobName: string;
+  stepName: string;
+  conclusion: string;
+}
+
+/** Persisted Debugging-agent diagnosis for one CI run (DevOps §4). */
+export interface CiDebugState {
+  runId: string;
+  repo: string;
+  threadId: string;
+  status: string;
+  diagnosis: string;
+  model: string;
+  createdAt: string | null;
+}
+
 export type AuthMode = "password" | "pin";
 
 export interface AuthUser {
@@ -685,6 +738,70 @@ export interface TrajectoryRow {
   costUsd: number;
   steps: TrajectoryStep[];
   createdAt: string;
+}
+
+/** The compiled LangGraph topology, served by GET /api/agents/workflow/graph. */
+export interface WorkflowGraph {
+  nodes: string[];
+  agents: Record<string, string>;
+  edges: [string, string][];
+  fixEdge: [string, string];
+  entry: string;
+}
+
+/** One agent's real output from a workflow node. */
+export interface WorkflowNodeOutput {
+  node: string;
+  agent: string;
+  text: string;
+}
+
+export interface WorkflowChangedFile {
+  filename: string;
+  status: string;
+  additions: number;
+  deletions: number;
+}
+
+export interface WorkflowExecution {
+  stepsCompleted: number;
+  totalNodes: number;
+  nodes: string[];
+  toolsInvoked: number;
+  testsGenerated: number;
+  issuesDiscovered: number;
+  issueLines: string[];
+  fixesProposed: number;
+}
+
+export interface WorkflowTarget {
+  kind: "pull" | "branch";
+  pr?: number;
+  base?: string;
+  head?: string;
+  aheadBy?: number;
+}
+
+export interface WorkflowBudget {
+  steps: number;
+  tokens: number;
+  costUsd: number;
+  elapsedS: number;
+  limits: { maxSteps: number; maxTokens: number; maxCostUsd: number; maxSeconds: number };
+}
+
+/** Final SSE frame of a workflow run. */
+export interface WorkflowDoneEvent {
+  node: "done";
+  log: string[];
+  trajectory: TrajectoryStep[];
+  outputs: WorkflowNodeOutput[];
+  iterations: number;
+  budget: WorkflowBudget;
+  stoppedReason: string;
+  execution: WorkflowExecution;
+  changedFiles: WorkflowChangedFile[];
+  target: WorkflowTarget;
 }
 
 export interface PromptVersionRow {
