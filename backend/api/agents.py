@@ -57,7 +57,9 @@ class ChatBody(BaseModel):
 
 class WorkflowBody(BaseModel):
     repo: str
-    pr: int
+    pr: int | None = None
+    base: str | None = None
+    head: str | None = None
 
 
 class StopBody(BaseModel):
@@ -253,22 +255,71 @@ def status(session: Session = Depends(get_session)):
     return out
 
 
+@router.get("/workflow/graph")
+def workflow_graph():
+    """The compiled LangGraph topology, so the UI renders the real graph."""
+    return {
+        "nodes": agent_graph.NODES,
+        "agents": agent_graph.NODE_AGENT,
+        "edges": agent_graph.GRAPH_EDGES,
+        "fixEdge": agent_graph.FIX_EDGE,
+        "entry": agent_graph.NODES[0],
+    }
+
+
 @router.post("/workflow/run")
 async def workflow_run(body: WorkflowBody, request: Request):
     if not body.repo:
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_REQUIRED"}})
-    try:
-        diff = await github_app.get_pull_diff(body.repo, body.pr)
-    except (httpx.HTTPError, GitHubNotConfigured) as exc:
-        raise github_error(exc) from exc
 
-    source = f"pull:{body.repo}#{body.pr}"
+    changed_files: list[dict] = []
+    target: dict = {}
+    if body.pr:
+        # PR mode: analyse the pull request's own diff.
+        try:
+            diff = await github_app.get_pull_diff(body.repo, body.pr)
+        except (httpx.HTTPError, GitHubNotConfigured) as exc:
+            raise github_error(exc) from exc
+        source = f"pull:{body.repo}#{body.pr}"
+        thread = f"workflow:{body.repo}#{body.pr}"
+        ref: int | str = int(body.pr)
+        target = {"kind": "pull", "pr": body.pr}
+    else:
+        # Branch mode: diff a source branch against a base branch. This lets a
+        # workflow run on work the fix/test flows committed but never turned into
+        # a PR.
+        if not (body.base and body.head):
+            raise HTTPException(
+                status_code=400,
+                detail={"error": {
+                    "code": "WORKFLOW_TARGET_REQUIRED",
+                    "message": "Provide a pull request, or a base and head branch.",
+                }},
+            )
+        try:
+            compare = await github_app.compare_branches(body.repo, body.base, body.head)
+        except (httpx.HTTPError, GitHubNotConfigured) as exc:
+            raise github_error(exc) from exc
+        changed_files = compare["files"]
+        if not changed_files:
+            raise HTTPException(
+                status_code=400,
+                detail={"error": {
+                    "code": "EMPTY_CHANGE_SET",
+                    "message": f"{body.head} has no changes relative to {body.base}.",
+                }},
+            )
+        diff = compare["diff"]
+        source = f"branch:{body.repo}#{body.head}"
+        thread = f"workflow:{body.repo}#{body.head}"
+        ref = f"{body.base}...{body.head}"
+        target = {"kind": "branch", "base": body.base, "head": body.head, "aheadBy": compare["aheadBy"]}
+
     if get_flag("input_validation"):
         diff, _ = _guard_untrusted(diff[:60_000], source, "code-review")
     else:
         diff = diff[:60_000]
 
-    thread = f"workflow:{body.repo}#{body.pr}"
     running_id = _record_run("code-review", thread, "running", node="plan", pr_number=body.pr)
     traj_id = _start_trajectory(thread, body.repo, body.pr)
     node_agent = {
@@ -284,7 +335,7 @@ async def workflow_run(body: WorkflowBody, request: Request):
     async def gen():
         final: dict = {}
         try:
-            async for event in agent_graph.run_workflow(body.repo, body.pr, context=diff):
+            async for event in agent_graph.run_workflow(body.repo, ref, context=diff):
                 if await request.is_disconnected():
                     _finish_run(running_id, "error", node="disconnected")
                     _finish_trajectory(traj_id, "stopped", "client disconnected", {})
@@ -294,6 +345,7 @@ async def workflow_run(body: WorkflowBody, request: Request):
                     _record_run(node_agent[node], thread, "done", node=node, pr_number=body.pr)
                 if node == "done":
                     final = event
+                    event = {**event, "changedFiles": changed_files, "target": target}
                 yield {"data": json.dumps(event)}
             reason = final.get("stoppedReason", "")
             _finish_run(running_id, "stopped" if reason else "done", node="done")

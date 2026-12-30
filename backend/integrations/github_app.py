@@ -364,6 +364,50 @@ async def get_pull_diff(repo: str, pr: int, *, force: bool = False) -> str:
     return text
 
 
+async def compare_branches(repo: str, base: str, head: str, *, force: bool = False) -> dict:
+    """Real change set between two branches, without requiring an open PR.
+
+    Returns the unified diff plus the changed-file metadata, so the multi-agent
+    workflow can run on a branch the moment it exists (the fix/test flows commit
+    to ``devslm/...`` branches but never open a PR).
+    """
+    cache_key = f"compare_branches:{repo}:{base}:{head}"
+    if not force:
+        cached, hit = _cache_get(cache_key)
+        if hit:
+            return cached  # type: ignore[return-value]
+    client = _client()
+    meta = await client.get(
+        f"{GITHUB_API}/repos/{repo}/compare/{base}...{head}",
+        headers=_headers(),
+    )
+    meta.raise_for_status()
+    payload = meta.json()
+    diff_resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/compare/{base}...{head}",
+        headers=_headers("application/vnd.github.v3.diff"),
+    )
+    diff_resp.raise_for_status()
+    files = [
+        {
+            "filename": f.get("filename", ""),
+            "status": f.get("status", ""),
+            "additions": int(f.get("additions") or 0),
+            "deletions": int(f.get("deletions") or 0),
+        }
+        for f in payload.get("files", [])
+    ]
+    result = {
+        "diff": diff_resp.text,
+        "files": files,
+        "aheadBy": int(payload.get("ahead_by") or 0),
+        "behindBy": int(payload.get("behind_by") or 0),
+        "status": payload.get("status", ""),
+    }
+    _cache_set(cache_key, result, ttl=60.0)
+    return result
+
+
 # --------------------------------------------------------------------------------------
 # Issues / code search (read-only)
 # --------------------------------------------------------------------------------------
@@ -542,6 +586,20 @@ async def get_job_logs(repo: str, job_id: str | int) -> str:
         return ""
     resp.raise_for_status()
     return resp.text
+
+
+async def rerun_workflow_run(repo: str, run_id: str | int) -> None:
+    """Re-run a workflow run (all jobs) on GitHub.
+
+    GitHub answers 201 with an empty body on success; a rejected re-run (e.g.
+    the run is still in progress) raises so the caller reports the real error
+    instead of a fabricated success.
+    """
+    client = _client()
+    resp = await client.post(
+        f"{GITHUB_API}/repos/{repo}/actions/runs/{run_id}/rerun", headers=_headers()
+    )
+    resp.raise_for_status()
 
 
 # --------------------------------------------------------------------------------------

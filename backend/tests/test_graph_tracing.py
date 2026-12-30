@@ -57,6 +57,40 @@ async def test_run_workflow_streams_every_node(client, monkeypatch):
     assert final["stoppedReason"] == ""
 
 
+async def test_run_workflow_done_event_reports_execution_results(client, monkeypatch):
+    """The final event carries each agent's real output and the derived
+    Execution Results (imp.md §5) — steps, tests, issues and fixes are derived
+    from the run's own artifacts, never hardcoded."""
+
+    async def fake_complete(messages, **kwargs):
+        return {
+            "text": (
+                "def test_alpha():\n    assert True\n\n"
+                "def test_beta():\n    assert True\n"
+                "critical bug found in the change set"
+            ),
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "latency_ms": 7},
+        }
+
+    monkeypatch.setattr("agents.graph.complete", fake_complete)
+    final = [event async for event in graph.run_workflow("octo/demo", 1, context="diff")][-1]
+
+    # Each node's own output is preserved for the UI's "Agent outputs".
+    # (The review → code fix loop re-runs code/test/review, so later entries repeat.)
+    nodes_out = [o["node"] for o in final["outputs"]]
+    assert nodes_out[:5] == graph.NODES[:5]
+    assert set(nodes_out) == set(graph.NODES)
+    assert all(o["agent"] for o in final["outputs"])
+
+    execution = final["execution"]
+    assert execution["totalNodes"] == len(graph.NODES)
+    assert execution["stepsCompleted"] >= len(graph.NODES)
+    assert execution["testsGenerated"] == 2  # two test_ functions in the test node output
+    assert execution["issuesDiscovered"] >= 1
+    assert execution["fixesProposed"] == 2  # review flagged a defect twice (bounded loop)
+    assert execution["toolsInvoked"] == 0  # the stub never returns a tool choice
+
+
 def test_budget_charge_enforces_limits():
     from agents.budget import AutonomyBudget, BudgetExceeded
 
@@ -144,6 +178,40 @@ def test_workflow_run_persists_trajectory(client, repo, monkeypatch):
     assert row["tokens"] > 0
     assert any(s["node"] == "review" for s in row["steps"])
     assert client.get(f"/api/ops/trajectories/{row['id']}").json()["id"] == row["id"]
+
+
+def test_workflow_branch_mode_requires_target(client, repo):
+    """Branch mode needs both a base and a head, not just a repository."""
+    resp = client.post("/api/agents/workflow/run", json={"repo": repo["fullName"]})
+    assert resp.status_code == 400
+    assert resp.json()["detail"]["error"]["code"] == "WORKFLOW_TARGET_REQUIRED"
+
+
+def test_workflow_branch_mode_compares_and_persists(client, repo, monkeypatch):
+    """A workflow runs on a repository change set (branch vs main) with no PR."""
+    import json
+
+    async def fake_complete(messages, **kwargs):
+        return {"text": "ok", "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+
+    monkeypatch.setattr("agents.graph.complete", fake_complete)
+    head = "devslm/edit/app.py"
+    resp = client.post(
+        "/api/agents/workflow/run",
+        json={"repo": repo["fullName"], "base": "main", "head": head},
+    )
+    assert resp.status_code == 200
+    payloads = [ln[5:].strip() for ln in resp.text.splitlines() if ln.startswith("data:")]
+    done = json.loads([p for p in payloads if p != "[DONE]"][-1])
+    assert done["node"] == "done"
+    assert done["target"] == {"kind": "branch", "base": "main", "head": head, "aheadBy": 1}
+    assert done["changedFiles"][0]["filename"] == "src/app.py"
+    assert done["execution"]["stepsCompleted"] >= len(graph.NODES)
+
+    rows = client.get("/api/ops/trajectories").json()["trajectories"]
+    row = next(t for t in rows if t["threadId"] == f"workflow:{repo['fullName']}#{head}")
+    assert row["status"] == "done"
+    assert any(s["node"] == "plan" for s in row["steps"])
 
 
 def test_trajectory_not_found(client):

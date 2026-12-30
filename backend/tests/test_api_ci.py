@@ -156,3 +156,157 @@ def test_ci_step_states():
     assert _step_state("completed", "failure") == "failed"
     assert _step_state("completed", "success") == "done"
     assert _step_state("queued", None) == "pending"
+
+
+def _persist_run(client, repo, run_id: str, conclusion: str = "failure") -> None:
+    payload = {
+        "repository": {"full_name": repo["fullName"]},
+        "workflow_run": {
+            "id": run_id,
+            "name": "ci",
+            "status": "completed",
+            "conclusion": conclusion,
+            "head_branch": "main",
+            "head_sha": "abcdef1234567890",
+            "html_url": f"https://example.test/run/{run_id}",
+        },
+    }
+    body = json.dumps(payload).encode()
+    resp = client.post("/api/ci/webhook", content=body, headers={"X-Hub-Signature-256": _sign(body)})
+    assert resp.status_code == 200
+
+
+def test_ci_debug_streams_and_persists_diagnosis(client, repo, monkeypatch):
+    """POST /debug hands the real failure to the Debugging agent, streams the
+    diagnosis and persists it so the panel can re-read it (imp.md DevOps §4)."""
+    run_id = "888001"
+    _persist_run(client, repo, run_id, "failure")
+
+    async def fake_stream(messages, **kwargs):
+        assert messages[-1]["role"] == "user"
+        assert "Repository:" in messages[-1]["content"]
+        yield ("token", "Root cause: ")
+        yield ("token", "missing pages:write permission.")
+        yield ("usage", {"completion_tokens": 4})
+
+    monkeypatch.setattr("api.ci.stream_chat", fake_stream)
+    text = client.post(f"/api/ci/runs/{run_id}/debug", json={"repo": repo["fullName"]}).text
+    assert "Root cause" in text
+    assert "[DONE]" in text
+
+    state = client.get(f"/api/ci/runs/{run_id}/debug?repo={repo['fullName']}").json()
+    assert state["status"] == "done"
+    assert "missing pages:write permission" in state["diagnosis"]
+    assert state["threadId"] == f"ci-debug:{repo['fullName']}#{run_id}"
+
+    from sqlmodel import Session, select
+
+    from db.models import AgentRun
+
+    from db.session import engine
+
+    with Session(engine) as session:
+        runs = session.exec(select(AgentRun)).all()
+    assert any(r.agent_id == "debug" and r.thread_id == state["threadId"] for r in runs)
+
+
+def test_ci_debug_unknown_run_404(client, repo):
+    assert client.post("/api/ci/runs/nope/debug", json={"repo": repo["fullName"]}).status_code == 404
+
+
+def test_ci_debug_requires_repo(client):
+    assert client.post("/api/ci/runs/1001/debug", json={"repo": ""}).status_code == 400
+
+
+def test_ci_rerun_triggers_real_github_call(client, repo):
+    from integrations import github_app
+
+    github_app.rerun_workflow_run.calls.clear()
+    resp = client.post("/api/ci/runs/1001/rerun", json={"repo": repo["fullName"]})
+    assert resp.status_code == 200
+    assert resp.json()["rerun"] is True
+    assert github_app.rerun_workflow_run.calls[-1] == (repo["fullName"], "1001")
+
+
+def test_auto_debug_schedules_agent_for_failed_run(client, repo, monkeypatch):
+    """Auto-debug (on by default) hands a newly-detected failed run to the
+    Debugging agent exactly once."""
+    from api import ci
+    from integrations import github_app
+
+    async def _failed_runs(r, limit=20):
+        return [{
+            "id": 888002,
+            "name": "ci",
+            "head_branch": "main",
+            "head_sha": "abcdef",
+            "status": "completed",
+            "conclusion": "failure",
+            "html_url": "https://example.test/run/888002",
+            "created_at": "2026-01-01T00:00:00Z",
+        }]
+
+    async def _recorder(repo_full, run_id, thread):
+        return None
+
+    monkeypatch.setattr(github_app, "list_workflow_runs", _failed_runs)
+    monkeypatch.setattr(ci, "_background_debug", _recorder)
+
+    thread = f"ci-debug:{repo['fullName']}#888002"
+    ci._AUTO_DEBUG_INFLIGHT.discard(thread)
+    client.get(f"/api/ci/runs?repo={repo['fullName']}")
+    assert thread in ci._AUTO_DEBUG_INFLIGHT
+    ci._AUTO_DEBUG_INFLIGHT.discard(thread)
+
+
+def test_auto_debug_disabled_does_not_schedule(client, repo, monkeypatch):
+    from api import ci
+    from integrations import github_app
+
+    async def _failed_runs(r, limit=20):
+        return [{
+            "id": 888003,
+            "name": "ci",
+            "head_branch": "main",
+            "head_sha": "abcdef",
+            "status": "completed",
+            "conclusion": "failure",
+            "html_url": "https://example.test/run/888003",
+            "created_at": "2026-01-01T00:00:00Z",
+        }]
+
+    async def _recorder(repo_full, run_id, thread):
+        return None
+
+    monkeypatch.setattr(github_app, "list_workflow_runs", _failed_runs)
+    monkeypatch.setattr(ci, "_background_debug", _recorder)
+
+    client.put(f"/api/repos/{repo['id']}/settings/auto-debug", json={"enabled": False})
+    try:
+        thread = f"ci-debug:{repo['fullName']}#888003"
+        ci._AUTO_DEBUG_INFLIGHT.discard(thread)
+        client.get(f"/api/ci/runs?repo={repo['fullName']}")
+        assert thread not in ci._AUTO_DEBUG_INFLIGHT
+    finally:
+        client.put(f"/api/repos/{repo['id']}/settings/auto-debug", json={"enabled": True})
+
+
+def test_ci_debug_helpers_extract_failures():
+    from agents import ci_debug
+
+    jobs = [
+        {
+            "id": 1,
+            "name": "build",
+            "conclusion": "failure",
+            "steps": [
+                {"name": "checkout", "conclusion": "success"},
+                {"name": "test", "conclusion": "failure"},
+            ],
+        }
+    ]
+    failed = ci_debug.failed_steps(jobs)
+    assert failed == [{"jobId": 1, "jobName": "build", "stepName": "test", "conclusion": "failure"}]
+    lines = ci_debug.error_lines("2026-01-01T00:00:00Z ok\n2026-01-01T00:00:01Z ##[error]boom")
+    assert lines[-1] == "##[error]boom"
+    assert ci_debug.thread_for("octo/demo", 5) == "ci-debug:octo/demo#5"

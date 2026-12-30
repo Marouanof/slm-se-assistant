@@ -20,6 +20,7 @@ from api import (
     analyze,
     auth,
     ci,
+    completion,
     deploy,
     evaluation,
     metrics,
@@ -82,6 +83,7 @@ app.include_router(repos.router, dependencies=_protected)
 app.include_router(metrics.router, dependencies=_protected)
 app.include_router(agents.router, dependencies=_protected)
 app.include_router(analyze.router, dependencies=_protected)
+app.include_router(completion.router, dependencies=_protected)
 app.include_router(tests.router, dependencies=_protected)
 app.include_router(quality.router, dependencies=_protected)
 app.include_router(models.router, dependencies=_protected)

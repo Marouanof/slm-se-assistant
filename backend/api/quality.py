@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
 from api.common import github_error, repo_identity, severity_counts
-from db.models import Finding, ScanRun
+from db.models import Finding, ScanRun, Setting
 from db.session import get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
@@ -488,9 +488,26 @@ def _maintainability(weighted: int) -> str:
     return "D"
 
 
-async def _run_adapters(repo: str, path: str, ref: str | None) -> list[dict]:
+def _complexity_key(repo: str, path: str) -> str:
+    return f"complexity::{repo}::{path}"
+
+
+def set_complexity(repo: str, path: str, value: float, session: Session) -> None:
+    """Persist a measured file complexity so the dashboard can aggregate it
+    without re-fetching file content on every load."""
+    key = _complexity_key(repo, path)
+    row = session.get(Setting, key)
+    if row is None:
+        session.add(Setting(key=key, value=str(value)))
+    else:
+        row.value = str(value)
+        session.add(row)
+    session.commit()
+
+
+async def _run_adapters(repo: str, path: str, ref: str | None) -> tuple[str, list[dict]]:
     _, content = await _fetch(repo, path, ref)
-    return [adapter.run(path, content) for adapter in ADAPTERS]
+    return content, [adapter.run(path, content) for adapter in ADAPTERS]
 
 
 @router.get("/summary")
@@ -528,6 +545,8 @@ async def summary(
         try:
             _, content = await _fetch(repo, path, ref)
             complexity = _complexity(content)
+            if complexity is not None:
+                set_complexity(repo, path, complexity, session)
         except HTTPException:
             complexity = None
     return {
@@ -556,7 +575,10 @@ async def scan(
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_AND_PATH_REQUIRED"}})
     ref = ref or branch
     canonical = repo_identity(session, repo)
-    results = await _run_adapters(canonical, path, ref)
+    content, results = await _run_adapters(canonical, path, ref)
+    measured = _complexity(content)
+    if measured is not None:
+        set_complexity(canonical, path, measured, session)
     for result in results:
         _persist_findings(session, canonical, result, path)
     issues = [issue for r in results for issue in r.get("issues", [])]
@@ -651,4 +673,5 @@ async def adapters(
 ):
     if not repo or not path:
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_AND_PATH_REQUIRED"}})
-    return await _run_adapters(repo, path, ref or branch)
+    _, results = await _run_adapters(repo, path, ref or branch)
+    return results

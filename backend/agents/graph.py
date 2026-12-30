@@ -104,6 +104,18 @@ NODE_AGENT = {
     "monitor": "devops",
 }
 
+# Static description of the compiled graph, so the UI renders the real topology
+# (including the conditional fix loop) instead of a hand-drawn mock.
+GRAPH_EDGES = [
+    ["plan", "analyze"],
+    ["analyze", "code"],
+    ["code", "test"],
+    ["test", "review"],
+    ["review", "deploy"],
+    ["deploy", "monitor"],
+]
+FIX_EDGE = ["review", "code"]  # conditional edge, taken while fixes are needed
+
 _NODE_PROMPTS = {
     "plan": ("You are the planner.", "Outline the steps to resolve this PR."),
     "analyze": (code_review.SYSTEM_PROMPT, "Analyze the change set."),
@@ -121,11 +133,12 @@ _TOOL_CHOICE = re.compile(r"\{.*\}", re.DOTALL)
 
 class WorkflowState(TypedDict, total=False):
     repo: str
-    pr: int
+    pr: int | str
     context: str
     node: str
     log: list[str]
     trajectory: list[dict]
+    outputs: list[dict]
     iterations: int
     needs_fix: bool
     budget: AutonomyBudget
@@ -232,6 +245,12 @@ def _make_node(name: str):
             "summary": text[:160],
         }
         trajectory = [*state.get("trajectory", []), step]
+        # Full (capped) node output, so the UI can show each agent's real answer
+        # and derive execution results from it.
+        outputs = [
+            *state.get("outputs", []),
+            {"node": name, "agent": NODE_AGENT.get(name, ""), "text": text[:4000]},
+        ]
 
         # `analyze` also runs the autonomous tool loop.
         if name == "analyze":
@@ -240,7 +259,9 @@ def _make_node(name: str):
 
         log = list(state.get("log", []))
         log.append(f"{name}: {text[:160]}")
-        update: WorkflowState = {**state, "node": name, "log": log, "trajectory": trajectory}
+        update: WorkflowState = {
+            **state, "node": name, "log": log, "trajectory": trajectory, "outputs": outputs,
+        }
 
         if name == "review":
             needs_fix = bool(_FIX_MARKERS.search(text))
@@ -273,7 +294,48 @@ def build_graph():
     return graph.compile()
 
 
-async def run_workflow(repo: str, pr: int, context: str = "") -> AsyncIterator[dict]:
+_TEST_FN = re.compile(r"(?m)^\s*(?:async\s+)?def\s+test_\w+|^\s*(?:it|test)\s*\(")
+_ISSUE_LINE = re.compile(
+    r"\b(critical|high|medium|low|bug|vulnerab\w*|defect|regression|incorrect|smell\w*)\b", re.I
+)
+
+
+def summarize_execution(state: WorkflowState) -> dict:
+    """Derive the imp.md "Execution Results" from the run's real artifacts.
+
+    Every number comes from the actual graph execution: node steps, the real
+    branch change set, the model's own test output, and lines in the agents'
+    review text that declare a severity. Nothing is hardcoded.
+    """
+    trajectory = state.get("trajectory") or []
+    node_steps = [s for s in trajectory if s.get("node") != "tool"]
+    tool_steps = [s for s in trajectory if s.get("node") == "tool"]
+    outputs = {o.get("node"): o.get("text", "") for o in (state.get("outputs") or [])}
+
+    tests = 0
+    if outputs.get("test"):
+        tests = len(_TEST_FN.findall(outputs["test"]))
+
+    issue_lines: list[str] = []
+    for node in ("analyze", "review"):
+        for line in (outputs.get(node) or "").splitlines():
+            stripped = line.strip(" \t-*#0123456789.")
+            if stripped and _ISSUE_LINE.search(stripped) and len(stripped) <= 300:
+                issue_lines.append(stripped)
+
+    return {
+        "stepsCompleted": len(node_steps),
+        "totalNodes": len(NODES),
+        "nodes": [s.get("node") for s in node_steps],
+        "toolsInvoked": len(tool_steps),
+        "testsGenerated": tests,
+        "issuesDiscovered": len(issue_lines),
+        "issueLines": issue_lines[:20],
+        "fixesProposed": int(state.get("iterations", 0)),
+    }
+
+
+async def run_workflow(repo: str, pr: int | str, context: str = "") -> AsyncIterator[dict]:
     """Stream {node, log, trajectory} transitions as the graph executes.
 
     A run that exceeds its autonomy budget stops cleanly and emits a final
@@ -283,7 +345,8 @@ async def run_workflow(repo: str, pr: int, context: str = "") -> AsyncIterator[d
     budget = AutonomyBudget.from_settings()
     state: WorkflowState = {
         "repo": repo, "pr": pr, "context": context, "node": "plan",
-        "log": [], "trajectory": [], "iterations": 0, "needs_fix": False, "budget": budget,
+        "log": [], "trajectory": [], "outputs": [], "iterations": 0,
+        "needs_fix": False, "budget": budget,
     }
     stopped_reason = ""
     try:
@@ -298,7 +361,9 @@ async def run_workflow(repo: str, pr: int, context: str = "") -> AsyncIterator[d
         "node": "done",
         "log": state.get("log", []),
         "trajectory": state.get("trajectory", []),
+        "outputs": state.get("outputs", []),
         "iterations": state.get("iterations", 0),
         "budget": budget.snapshot(),
         "stoppedReason": stopped_reason,
+        "execution": summarize_execution(state),
     }

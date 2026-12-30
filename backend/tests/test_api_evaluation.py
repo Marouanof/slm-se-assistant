@@ -84,14 +84,24 @@ def test_evaluation_harness_writes_real_run(client, monkeypatch, repo):
 def test_benchmark_summary_serves_offline_study(client):
     data = client.get("/api/evaluation/benchmark").json()
     assert data["available"] is True
-    # Both Qwen sizes, base and fine-tuned, are part of the comparison.
+    # Both Qwen sizes, base and fine-tuned, plus the Phi-4-mini pair, are compared.
     families = {m["family"] for m in data["models"]}
-    assert families == {"Qwen"}
-    assert len(data["models"]) == 5
+    assert families == {"Qwen", "Phi"}
+    assert len(data["models"]) == 7
     assert sum(t["n"] for t in data["tasks"]) == 670
     assert data["limitations"], "honesty constraints must be shipped with the numbers"
 
     by_id = {m["id"]: m for m in data["models"]}
+    assert {"phi4-base", "phi4-v3"} <= set(by_id)
+
+    # The final per-task routing recommendation ships with the study.
+    routing = data["routing"]
+    qo = {r["task"]: r["model"] for r in routing["qualityOptimal"]["rows"]}
+    cpu = {r["task"]: r["model"] for r in routing["cpuDeployment"]["rows"]}
+    assert qo["code_completion"] == "Phi-4-mini base"
+    assert qo["code_generation"] == "Qwen2.5-Coder-3B base"
+    assert cpu["code_completion"] == "Qwen2.5-Coder-3B base"
+    assert cpu["code_explanation"] == "Qwen2.5-Coder-1.5B SFT v3"
 
     qwen3_codegen = next(
         t for t in by_id["qwen3-base"]["tasks"] if t["task"] == "code_generation"

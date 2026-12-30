@@ -20,6 +20,7 @@ from db.models import (
     Repository,
     ReviewRun,
     ScanRun,
+    Setting,
     ThreatEvent,
     Trajectory,
     WorkflowRun,
@@ -81,6 +82,53 @@ def dashboard(
         or 0
     )
     threats_blocked = int(session.exec(select(func.count()).select_from(ThreatEvent)).one() or 0)
+
+    # Test execution outcomes: a suite counts as "run" once a sandbox result was
+    # persisted, and "successful" when that run had no failures and no collection
+    # error. Both are read back from the stored results — never a demo number.
+    test_runs = 0
+    successful_test_runs = 0
+    for suite in session.exec(select(GeneratedSuite)).all():
+        try:
+            last_result = json.loads(suite.last_result or "{}")
+        except ValueError:
+            last_result = {}
+        if isinstance(last_result, dict) and "passed" in last_result:
+            test_runs += 1
+            if not last_result.get("collectionError") and int(last_result.get("failed") or 0) == 0:
+                successful_test_runs += 1
+
+    avg_latency = session.exec(select(func.avg(LLMTrace.latency_ms))).one()
+
+    # Quality overview is aggregated from persisted state only: open findings for
+    # vulnerabilities/grade, measured coverage and file complexity written by the
+    # scan/summary/test paths. Anything never measured stays null (never faked).
+    open_findings = session.exec(select(Finding).where(Finding.status == "open")).all()
+    critical_quality = sum(1 for f in open_findings if f.severity == "critical")
+    warnings_quality = sum(1 for f in open_findings if f.severity == "warning")
+    weighted = critical_quality * 3 + warnings_quality
+    coverage_values: list[float] = []
+    complexity_values: list[float] = []
+    for setting in session.exec(select(Setting)).all():
+        key = setting.key or ""
+        if key.startswith("coverage::"):
+            # Only repo-level keys (``coverage::<repo>``) aggregate platform-wide;
+            # per-file keys carry a third segment and are ignored here.
+            if len(key.split("::")) == 2:
+                try:
+                    coverage_values.append(float(setting.value))
+                except ValueError:
+                    pass
+        elif key.startswith("complexity::"):
+            try:
+                complexity_values.append(float(setting.value))
+            except ValueError:
+                pass
+
+    from api.quality import _maintainability
+
+    coverage = round(sum(coverage_values) / len(coverage_values), 4) if coverage_values else None
+    complexity = round(sum(complexity_values) / len(complexity_values), 1) if complexity_values else None
 
     repo_names = {
         r.id: f"{r.owner}/{r.name}"
@@ -291,10 +339,22 @@ def dashboard(
             "codeReviews": code_reviews,
             "testsGenerated": tests_generated,
             "testSuites": test_suites,
+            "testRuns": test_runs,
+            "successfulTestRuns": successful_test_runs,
             "issuesDetected": issues_detected,
             "criticalIssues": critical_issues,
             "repositories": repositories,
             "threatsBlocked": threats_blocked,
+            "avgLatencyMs": int(round(avg_latency)) if avg_latency else 0,
+        },
+        "quality": {
+            "coverage": coverage,
+            "coverageMeasured": coverage is not None,
+            "vulnerabilities": critical_quality,
+            "issues": len(open_findings),
+            "complexity": complexity,
+            "complexityMeasured": complexity is not None,
+            "maintainability": _maintainability(weighted),
         },
         "recentActivity": recent_activity,
     }

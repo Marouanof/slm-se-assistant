@@ -127,6 +127,16 @@ async def _get_pull_diff(repo: str, pr: int):
     return FAKE_DIFF
 
 
+async def _compare_branches(repo: str, base: str, head: str, *, force: bool = False):
+    return {
+        "diff": FAKE_DIFF,
+        "files": [{"filename": "src/app.py", "status": "modified", "additions": 1, "deletions": 0}],
+        "aheadBy": 1,
+        "behindBy": 0,
+        "status": "ahead",
+    }
+
+
 async def _list_workflow_runs(repo: str, limit: int = 20):
     return [{
         "id": 1001,
@@ -155,6 +165,13 @@ async def _get_run_jobs(repo: str, run_id):
 
 async def _get_job_logs(repo: str, job_id):
     return "checkout\nbuild ok\n"
+
+
+async def _rerun_workflow_run(repo: str, run_id):
+    _rerun_workflow_run.calls.append((repo, str(run_id)))
+
+
+_rerun_workflow_run.calls = []
 
 
 async def _create_pr_comment(repo: str, pr: int, body: str, path=None, line=None):
@@ -194,9 +211,11 @@ def fake_github(monkeypatch):
         "get_file": _get_file,
         "list_pulls": _list_pulls,
         "get_pull_diff": _get_pull_diff,
+        "compare_branches": _compare_branches,
         "list_workflow_runs": _list_workflow_runs,
         "get_run_jobs": _get_run_jobs,
         "get_job_logs": _get_job_logs,
+        "rerun_workflow_run": _rerun_workflow_run,
         "create_pr_comment": _create_pr_comment,
         "commit_file": _commit_file,
         "create_deployment": _create_deployment,

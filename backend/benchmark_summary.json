@@ -115,6 +115,40 @@
         { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.9667, "compileOk": 1.0 } },
         { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.6, "mutationKillRate": 0.9389, "syntaxOk": 1.0 } }
       ]
+    },
+    {
+      "id": "phi4-base",
+      "label": "Phi-4-mini",
+      "family": "Phi",
+      "kind": "Base",
+      "quantization": "FP16",
+      "params": "3.8B",
+      "fp16VramGb": 11.6,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.6736, "compileOk": 1.0 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.3494, "editSimilarity": 0.75 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.4691, "accuracy": 0.57 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.1531, "headingsOk": 1.0 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.6667, "compileOk": 0.9667 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.1059, "mutationKillRate": 1.0, "syntaxOk": 0.7529 } }
+      ]
+    },
+    {
+      "id": "phi4-v3",
+      "label": "Phi-4-mini SFT v3",
+      "family": "Phi",
+      "kind": "Fine-tuned (SFT v3)",
+      "quantization": "FP16",
+      "params": "3.8B",
+      "fp16VramGb": 12.1,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.2975, "compileOk": 0.8802 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.3373, "editSimilarity": 0.7587 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.0, "accuracy": 0.49 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.2209, "headingsOk": 1.0 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.6, "compileOk": 0.8333 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.3647, "mutationKillRate": 0.9505, "syntaxOk": 0.8941 } }
+      ]
     }
   ],
   "efficiency": {
@@ -288,6 +322,32 @@
       { "model": "Qwen2.5-Coder-3B (Q4_K_M)", "task": "code_generation", "n": 242, "passAt1Sampled": 0.7322, "passAt5": 0.7893, "solved": 191, "compileRate": 0.995 },
       { "model": "Qwen2.5-Coder-1.5B SFT v3 (Q4_K_M)", "task": "code_refactoring", "n": 60, "passAt1Sampled": 0.9833, "passAt5": 0.9833, "solved": 59, "compileRate": 1.0 }
     ]
+  },
+  "routing": {
+    "qualityOptimal": {
+      "title": "Benchmark routing (quality-optimal)",
+      "rows": [
+        { "task": "code_generation", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "bug_detection", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "code_refactoring", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "code_explanation", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "unit_test_generation", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "code_completion", "model": "Phi-4-mini base" }
+      ],
+      "note": "Optional quality upgrade: Qwen2.5-Coder-3B SFT v3 for unit_test_generation only. Phi-4-mini SFT v3 is documented as a negative result and is not deployed: its explanation gain is not statistically robust, and it regresses on code generation, unit tests and completion."
+    },
+    "cpuDeployment": {
+      "title": "CPU deployment routing (Q4_K_M)",
+      "rows": [
+        { "task": "code_generation", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "bug_detection", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "code_completion", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "code_refactoring", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "code_explanation", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "unit_test_generation", "model": "Qwen2.5-Coder-1.5B SFT v3" }
+      ],
+      "note": "The quantization evaluation, CPU demo and reference integration client use this two-model deployment profile."
+    }
   },
   "limitations": [
     "Each model was evaluated with the same prompts, private tests and sandbox, but the benchmark has a single seed (42) and no human evaluation; a ±0.4–1.7 point swing per example is possible on the 670-example set.",

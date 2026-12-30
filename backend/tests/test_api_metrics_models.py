@@ -126,6 +126,19 @@ def test_metrics_dashboard_aggregates_stats_and_activity(client, repo):
         assert stats["criticalIssues"] >= 1
         assert stats["repositories"] >= 1
         assert stats["threatsBlocked"] >= 1
+        # Successful test runs counted from persisted suite results.
+        assert stats["testRuns"] >= 1
+        assert stats["successfulTestRuns"] >= 1
+        assert stats["avgLatencyMs"] >= 0
+
+        quality = data["quality"]
+        assert set(quality) == {
+            "coverage", "coverageMeasured", "vulnerabilities", "issues",
+            "complexity", "complexityMeasured", "maintainability",
+        }
+        assert quality["vulnerabilities"] >= 1
+        assert quality["issues"] >= 1
+        assert quality["maintainability"] in {"A", "B", "C", "D"}
 
         activity = data["recentActivity"]
         assert len(activity) >= 7
