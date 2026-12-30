@@ -236,6 +236,54 @@ def test_parse_findings_never_invents_unknown_paths():
     assert parse_findings(text, set(), "") == []
 
 
+def test_parse_findings_prose_never_uses_fence_as_message():
+    from api.analyze import parse_findings
+
+    text = "```json\n1. src/app.py:7 — severity: warning category: bug unchecked index\n```"
+    findings = parse_findings(text, {"src/app.py"}, "src/app.py")
+    assert findings, findings
+    assert "\x60\x60\x60" not in findings[0]["message"]
+    assert findings[0]["line"] == 7
+
+
+def test_parse_findings_salvages_json_with_invalid_escapes():
+    """Real model output shape: fenced array, messages quoting Python regexes
+    with unescaped \\w/\\s — invalid JSON as a whole, salvageable per object."""
+    from api.analyze import parse_findings
+
+    text = (
+        "```json\n[\n"
+        '    {"path": "src/app.py", "line": 10, "category": "style", "severity": "warning", '
+        '"message": "Use re.sub(r\'[^\\w\\s-]\', \'\', title) instead", "suggested_patch": ""}\n'
+        "]\n```"
+    )
+    findings = parse_findings(text, {"src/app.py"}, "src/app.py")
+    assert [f["line"] for f in findings] == [10]
+    assert "\\w" in findings[0]["message"]
+
+
+def test_list_review_findings_returns_persisted_rows(client, repo, monkeypatch):
+    async def fake_complete(messages, **kwargs):
+        # The review endpoint contract is JSON-only with bounded completion.
+        assert kwargs.get("max_tokens") == 1024
+        assert "numbered list" not in messages[0]["content"]
+        return {
+            "text": json.dumps([{
+                "path": "src/app.py", "line": 3, "category": "bug", "severity": "warning",
+                "message": "persisted bug", "suggested_patch": "",
+            }]),
+            "usage": {},
+        }
+
+    monkeypatch.setattr("api.analyze.complete", fake_complete)
+    client.post("/api/analyze", json={"repo": repo["fullName"], "file": "src/app.py"})
+    rows = client.get(
+        f"/api/findings?repo={repo['fullName']}&path=src/app.py"
+    ).json()
+    assert [r["message"] for r in rows] == ["persisted bug"]
+    assert client.get("/api/findings").status_code == 400
+
+
 def test_analyze_endpoint_persists_findings(client, repo, monkeypatch):
     async def fake_complete(messages, **kwargs):
         return {

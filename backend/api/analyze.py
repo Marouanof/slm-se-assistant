@@ -72,6 +72,45 @@ def _normalize_path(candidate: str, allowed: set[str], default: str) -> str:
     return default
 
 
+_INVALID_ESCAPE = re.compile(r"\\(?![\"\\/bfnrtu])")
+
+
+def _repair_escapes(text: str) -> str:
+    """Double-escape invalid JSON escapes (\w, \s, \d…) the model emits when
+    quoting Python regexes inside JSON strings, so the value round-trips."""
+    return _INVALID_ESCAPE.sub(r"\\\\", text)
+
+
+def _balanced_objects(text: str) -> list[str]:
+    """Every balanced ``{...}`` substring (string-aware), in order."""
+    out: list[str] = []
+    depth = 0
+    start = -1
+    in_str = False
+    escaped = False
+    for i, ch in enumerate(text):
+        if in_str:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth == 0 and start >= 0:
+                out.append(text[start : i + 1])
+                start = -1
+    return out
+
+
 def _extract_json(text: str) -> list[dict] | None:
     candidate = text.strip()
     fenced = _JSON_FENCE.search(candidate)
@@ -79,17 +118,31 @@ def _extract_json(text: str) -> list[dict] | None:
         candidate = fenced.group(1).strip()
     start = candidate.find("[")
     end = candidate.rfind("]")
-    if start < 0 or end <= start:
-        return None
-    try:
-        parsed = json.loads(candidate[start : end + 1])
-    except ValueError:
-        return None
-    if isinstance(parsed, dict):
-        parsed = parsed.get("findings", [])
-    if not isinstance(parsed, list):
-        return None
-    return [item for item in parsed if isinstance(item, dict)]
+    if start >= 0 and end > start:
+        blob = candidate[start : end + 1]
+        for attempt in (blob, _repair_escapes(blob)):
+            try:
+                parsed = json.loads(attempt)
+            except ValueError:
+                continue
+            if isinstance(parsed, dict):
+                parsed = parsed.get("findings", [])
+            if isinstance(parsed, list):
+                return [item for item in parsed if isinstance(item, dict)]
+    # Salvage per-object: a fenced array whose items contain unescaped
+    # backslashes (Python regexes quoted in messages) is invalid JSON as a
+    # whole, but each object parses once its escapes are repaired.
+    items: list[dict] = []
+    for obj in _balanced_objects(candidate):
+        for attempt in (obj, _repair_escapes(obj)):
+            try:
+                parsed = json.loads(attempt)
+            except ValueError:
+                continue
+            if isinstance(parsed, dict):
+                items.append(parsed)
+            break
+    return items or None
 
 
 def _from_dicts(items: list[dict], allowed: set[str], default_path: str) -> list[dict]:
@@ -118,7 +171,16 @@ def _from_dicts(items: list[dict], allowed: set[str], default_path: str) -> list
                 "suggested_patch": str(item.get("suggested_patch") or ""),
             }
         )
-    return out
+    # Small models often loop, re-emitting the same finding at shifted line
+    # numbers; collapse exact repeats (keep the first) and cap the count.
+    seen: set[tuple[str, str, str, str]] = set()
+    deduped: list[dict] = []
+    for item in out:
+        key = (item["path"], item["category"], item["severity"], item["message"])
+        if key not in seen:
+            seen.add(key)
+            deduped.append(item)
+    return deduped[:20]
 
 
 def _from_prose(text: str, allowed: set[str], default_path: str) -> list[dict]:
@@ -131,7 +193,22 @@ def _from_prose(text: str, allowed: set[str], default_path: str) -> list[dict]:
         return []
     sev = _SEVERITY.search(text)
     cat = _CATEGORY.search(text)
-    message = next((ln.strip() for ln in text.splitlines() if ln.strip()), "Review finding")
+
+    def _meaningful(line: str) -> str:
+        line = line.strip()
+        # Drop markdown fences (including the language tag, e.g. ```json)
+        # and list numbering so a fence line never becomes the message.
+        if line.startswith("```"):
+            return ""
+        line = re.sub(r"^\d+[.)]\s*", "", line)
+        return line
+
+    message = next(
+        (ln for ln in (_meaningful(raw) for raw in text.splitlines()) if ln and ln not in ("[", "]", "{", "}")),
+        "",
+    )
+    if not message:
+        return []
     fenced = _JSON_FENCE.search(text)
     return [
         {
@@ -234,12 +311,26 @@ async def _load_context(body: ReviewContext) -> tuple[str, set[str], str]:
 
 async def _review(body: ReviewContext, fail: str | None = None) -> tuple[dict, set[str], str]:
     context, allowed, default_path = await _load_context(body)
+    # NOTE: code_review.SYSTEM_PROMPT asks for a numbered list; sending it
+    # together with the JSON-only instruction below produced prose replies
+    # the JSON parser could not read (degrading into fence-junk findings).
+    # This endpoint's contract is structured JSON, so it uses a format-free
+    # system prompt and a bounded, low-temperature completion.
     result = await complete(
         [
-            {"role": "system", "content": f"{code_review.SYSTEM_PROMPT}\n\n{_JSON_INSTRUCTION}"},
+            {
+                "role": "system",
+                "content": (
+                    "You are the DevSLM Code Review agent. Review the provided file or "
+                    "diff for security issues, bugs, style problems and performance "
+                    "problems. Be terse and specific.\n\n" + _JSON_INSTRUCTION
+                ),
+            },
             {"role": "user", "content": context},
         ],
         model=body.model,
+        temperature=0.1,
+        max_tokens=1024,
         fail=fail,
     )
     return result, allowed, default_path
@@ -370,6 +461,34 @@ def list_reviews(repo: str = "", limit: int = 30, session: Session = Depends(get
         stmt = stmt.where(ReviewRun.repo == repo)
     stmt = stmt.order_by(ReviewRun.created_at.desc()).limit(max(1, min(limit, 200)))
     return [_review_out(row) for row in session.exec(stmt).all()]
+
+
+@router.get("/findings")
+def list_review_findings(
+    repo: str = "",
+    path: str | None = None,
+    pr: int | None = None,
+    session: Session = Depends(get_session),
+):
+    """Persisted AI-review findings (review categories only).
+
+    The Code Analysis page reads these on load so a completed review's
+    findings are still there after a reload, instead of only existing in
+    the SSE stream of the session that ran it. Static-scan findings live
+    under their own categories and are served by the quality/security APIs.
+    """
+    if not repo:
+        raise HTTPException(status_code=400, detail={"error": {"code": "REPO_REQUIRED"}})
+    stmt = select(Finding).where(
+        Finding.repo == repo, Finding.category.in_(list(REVIEW_CATEGORIES))  # type: ignore[attr-defined]
+    )
+    if path:
+        stmt = stmt.where(Finding.path == path)
+    if pr is not None:
+        pr_row = _pr_row(session, repo, pr)
+        stmt = stmt.where(Finding.pr_id == (pr_row.id if pr_row else -1))
+    stmt = stmt.order_by(Finding.id)
+    return [_finding_out(row) for row in session.exec(stmt).all()]
 
 
 @router.get("/reviews/{run_id}")

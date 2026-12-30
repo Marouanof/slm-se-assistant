@@ -63,3 +63,36 @@ def test_chat_routes_task_and_persists_history(client, monkeypatch):
     cleared = client.delete(f"/api/agents/test-gen/history?threadId={thread}").json()
     assert cleared["cleared"] == 2
     assert client.get(f"/api/agents/test-gen/history?threadId={thread}").json()["messages"] == []
+
+
+def test_chat_survives_repo_context_failure(client, monkeypatch):
+    """A transient GitHub/DNS failure while fetching repo context must not
+    abort the chat: warn, answer ungrounded, and persist BOTH messages
+    (previously the user message was stored with no assistant reply)."""
+    import httpx
+
+    async def failing_context(repo, prompt):
+        raise httpx.ConnectError("No address associated with hostname", request=httpx.Request("GET", "https://api.github.com"))
+
+    async def fake_stream(messages, model="m", fail=None, task=None, **kwargs):
+        yield ("token", "ungrounded answer")
+        yield ("usage", {"prompt_tokens": 1, "completion_tokens": 1})
+
+    monkeypatch.setattr("api.agents._repo_context", failing_context)
+    monkeypatch.setattr("api.agents.stream_chat", fake_stream)
+    thread = "context-failure-thread"
+    resp = client.post(
+        "/api/agents/test-gen/chat",
+        json={
+            "threadId": thread,
+            "repo": "octo/demo",
+            "messages": [{"role": "user", "content": "explain add in src/app.py"}],
+        },
+    )
+    assert resp.status_code == 200
+    assert "repo_context_unavailable" in resp.text
+    assert "ungrounded answer" in resp.text
+
+    history = client.get(f"/api/agents/test-gen/history?threadId={thread}").json()
+    roles = [(m["role"], m["content"]) for m in history["messages"]]
+    assert roles == [("user", "explain add in src/app.py"), ("assistant", "ungrounded answer")]

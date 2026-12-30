@@ -447,11 +447,17 @@ async def chat(agent_id: str, body: ChatBody, request: Request):
                 try:
                     context = await _repo_context(repo, user_text)
                 except (httpx.HTTPError, GitHubNotConfigured) as exc:
+                    # Repository context is an enhancement, not a prerequisite:
+                    # a transient GitHub/DNS failure must not abort the whole
+                    # chat (that left the persisted user message with no reply).
+                    # Warn visibly and answer without the repo context.
                     mapped = github_error(exc)
-                    _finish_run(run_id, "error", node="context")
-                    yield {"data": json.dumps({"error": mapped.detail["error"]})}
-                    yield {"data": "[DONE]"}
-                    return
+                    audit.log(
+                        "repo_context_unavailable", agent_id, "chat",
+                        {"repo": repo, "error": mapped.detail["error"].get("code")},
+                    )
+                    context = ""
+                    yield {"data": json.dumps({"warning": "repo_context_unavailable", "repo": repo})}
                 if get_flag("input_validation") and context:
                     context, context_threats = _guard_untrusted(context, f"repo:{repo}", agent_id)
 

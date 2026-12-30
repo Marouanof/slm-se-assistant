@@ -133,13 +133,13 @@ class _RetryClient(httpx.AsyncClient):
 
     async def send(self, request, **kwargs):  # type: ignore[override]
         last_exc: Exception | None = None
-        for attempt in range(2):
+        for attempt in range(4):
             try:
                 return await super().send(request, **kwargs)
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                 last_exc = exc
-                if attempt < 1:
-                    await asyncio.sleep(0.35)
+                if attempt < 3:
+                    await asyncio.sleep(min(0.35 * (2 ** attempt), 2.0))
         assert last_exc is not None
         raise last_exc
 

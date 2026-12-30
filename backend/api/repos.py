@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from db.models import PullRequest, Repository
+from db.models import Finding, PullRequest, Repository
 from db.session import get_session
 from integrations import github_app
 from security import audit
@@ -98,28 +98,71 @@ async def _sync_live_repos(
     except httpx.HTTPError as exc:
         raise _github_error(exc) from exc
 
-    existing_map = {
-        (r.owner, r.name): r for r in session.exec(select(Repository)).all()
-    }
+    def _key(owner: str, name: str) -> tuple[str, str]:
+        # GitHub owner/name matching is case-insensitive; keying on the exact
+        # casing could cache the same repository twice.
+        return (owner.lower(), name.lower())
+
+    existing_map: dict[tuple[str, str], Repository] = {}
+    duplicate_rows: list[Repository] = []
+    for cached in session.exec(select(Repository)).all():
+        key = _key(cached.owner, cached.name)
+        if key in existing_map:
+            duplicate_rows.append(cached)
+        else:
+            existing_map[key] = cached
+
     rows: list[tuple[Repository, bool]] = []
     dirty = False
+    live_keys: set[tuple[str, str]] = set()
     for item in live:
         full_name = item.get("full_name", "")
         if "/" not in full_name:
             continue
         owner, name = full_name.split("/", 1)
         default_branch = item.get("default_branch") or "main"
-        row = existing_map.get((owner, name))
+        key = _key(owner, name)
+        live_keys.add(key)
+        row = existing_map.get(key)
         if row is None:
             row = Repository(owner=owner, name=name, default_branch=default_branch)
             session.add(row)
-            existing_map[(owner, name)] = row
+            existing_map[key] = row
             dirty = True
         elif row.default_branch != default_branch:
             row.default_branch = default_branch
             session.add(row)
             dirty = True
         rows.append((row, bool(item.get("private"))))
+
+    # Prune cached rows GitHub no longer returns (deleted, renamed, transferred,
+    # or no longer accessible to the configured token). Without this the rows
+    # linger in the persistent pgdata volume forever and the dashboard counts
+    # them (metrics counts Repository rows) even though /api/repos only ever
+    # returns the live set — e.g. "8 repositories" for 3 real ones. Findings
+    # and pull requests hang off the repository by FK, so delete children first;
+    # string-keyed history (reviews, scans, suites, CI runs) is retained.
+    stale_rows = duplicate_rows + [
+        row for key, row in existing_map.items() if key not in live_keys
+    ]
+    if stale_rows:
+        stale_ids = [row.id for row in stale_rows if row.id is not None]
+        stale_prs = (
+            session.exec(select(PullRequest).where(PullRequest.repo_id.in_(stale_ids))).all()
+            if stale_ids
+            else []
+        )
+        stale_pr_ids = [pr.id for pr in stale_prs if pr.id is not None]
+        if stale_pr_ids:
+            for finding in session.exec(
+                select(Finding).where(Finding.pr_id.in_(stale_pr_ids))
+            ).all():
+                session.delete(finding)
+        for pr in stale_prs:
+            session.delete(pr)
+        for row in stale_rows:
+            session.delete(row)
+        dirty = True
     if dirty:
         session.flush()
         ids_and_flags = [(row.id, private) for row, private in rows if row.id is not None]

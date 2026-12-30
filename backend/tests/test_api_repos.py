@@ -21,6 +21,48 @@ def test_connect_repo_syncs_live(client):
     assert body["repos"] == 1
 
 
+def test_sync_prunes_repos_no_longer_on_github(client, repo):
+    """Cached rows GitHub no longer returns must be pruned, not linger.
+
+    Regression: the dashboard counts Repository rows while /api/repos returns
+    only the live set, so stale rows (deleted/transferred repos, or a former
+    token's repos) inflated the stat (8 shown for 3 real repositories).
+    """
+    from sqlmodel import Session, select
+
+    from db.models import Finding, PullRequest, Repository
+    from db.session import engine
+
+    with Session(engine) as session:
+        stale = Repository(owner="octo", name="deleted-demo", default_branch="main")
+        session.add(stale)
+        session.commit()
+        session.refresh(stale)
+        pr = PullRequest(repo_id=stale.id, number=1, title="old", author="alice")
+        session.add(pr)
+        session.commit()
+        session.refresh(pr)
+        session.add(
+            Finding(pr_id=pr.id, repo="octo/deleted-demo", path="src/app.py", line=1,
+                    category="bug", severity="warning", message="stale finding")
+        )
+        session.commit()
+        stale_id = stale.id
+
+    # The stubbed GitHub only returns octo/demo; listing repos runs the sync.
+    repos = client.get("/api/repos").json()
+    assert [r["fullName"] for r in repos] == ["octo/demo"]
+
+    with Session(engine) as session:
+        assert session.get(Repository, stale_id) is None
+        assert (
+            session.exec(select(PullRequest).where(PullRequest.repo_id == stale_id)).all() == []
+        )
+
+    stats = client.get("/api/metrics/dashboard").json()["stats"]
+    assert stats["repositories"] == len(repos)
+
+
 def test_list_branches_marks_default(client, repo):
     branches = client.get(f"/api/repos/{repo['id']}/branches").json()
     assert branches
