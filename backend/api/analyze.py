@@ -18,7 +18,6 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
-from agents import code_review
 from agents.llm_client import LLMError, complete
 from api.common import github_error, repo_identity, severity_counts
 from config import settings

@@ -139,3 +139,39 @@ def test_simulate_tool_requires_approval(client):
     })
     assert resp.status_code == 409
     assert resp.json()["detail"]["error"]["code"] == "APPROVAL_REQUIRED"
+
+
+def test_double_resolve_approval_returns_409(client, repo):
+    created = client.post(
+        "/api/deploy/promote",
+        json={"env": "canary", "repo": repo["fullName"], "version": "v8.8.8"},
+    ).json()
+    approval_id = created["approvalId"]
+    first = client.post(f"/api/security/approvals/{approval_id}/deny")
+    assert first.status_code == 200
+    second = client.post(f"/api/security/approvals/{approval_id}/approve")
+    assert second.status_code == 409
+    assert second.json()["detail"]["error"]["code"] == "APPROVAL_ALREADY_RESOLVED"
+
+
+def test_security_findings_sorted_by_severity(client, repo):
+    from sqlmodel import Session
+
+    from api.security import SCAN_CATEGORY
+    from db.models import Finding
+    from db.session import engine
+
+    with Session(engine) as session:
+        rows = [
+            Finding(repo=repo["fullName"], path="a.py", line=1, category=SCAN_CATEGORY, severity="info", message="info item"),
+            Finding(repo=repo["fullName"], path="b.py", line=1, category=SCAN_CATEGORY, severity="warning", message="warn item"),
+            Finding(repo=repo["fullName"], path="c.py", line=1, category=SCAN_CATEGORY, severity="critical", message="crit item"),
+        ]
+        for row in rows:
+            session.add(row)
+        session.commit()
+
+    findings = client.get(f"/api/security/findings?repo={repo['fullName']}").json()
+    rank = {"critical": 0, "warning": 1, "info": 2}
+    severities = [rank.get(f["severity"], 3) for f in findings]
+    assert severities == sorted(severities)

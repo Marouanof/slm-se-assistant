@@ -29,130 +29,122 @@ def test_metrics_dashboard_aggregates_stats_and_activity(client, repo):
 
     now = datetime.now(timezone.utc)
     full_name = repo["fullName"]
+    added = [
+        ReviewRun(
+            repo=full_name,
+            pr_number=7,
+            status="done",
+            findings=2,
+            critical=1,
+            warning=1,
+            created_at=now + timedelta(seconds=10),
+        ),
+        Finding(
+            repo=full_name,
+            path="src/app.py",
+            line=10,
+            category="security",
+            severity="critical",
+            message="Unsafe eval",
+            created_at=now + timedelta(seconds=10),
+        ),
+        AgentRun(
+            agent_id="code-review",
+            thread_id="chat-test-dashboard",
+            repo_id=repo["id"],
+            status="done",
+            node="done",
+            updated_at=now + timedelta(seconds=11),
+        ),
+        AgentRun(
+            agent_id="test-gen",
+            thread_id="test-suite-thread",
+            repo_id=repo["id"],
+            status="done",
+            node="generate",
+            tests_generated=3,
+            updated_at=now + timedelta(seconds=12),
+        ),
+        GeneratedSuite(
+            repo=full_name,
+            path="src/dashboard_probe.py",
+            type="unit",
+            tests='[{"id":"1","name":"test_add","code":"assert True"}]',
+            last_result='{"passed": 1, "failed": 0}',
+            updated_at=now + timedelta(seconds=12),
+        ),
+        ScanRun(
+            kind="security",
+            repo=full_name,
+            files_scanned=4,
+            findings=1,
+            critical=0,
+            warning=1,
+            created_at=now + timedelta(seconds=13),
+        ),
+        ThreatEvent(
+            category="input_blocked",
+            severity="warning",
+            detector="prompt_injection",
+            detail="Blocked prompt injection",
+            agent_id="code-review",
+            created_at=now + timedelta(seconds=14),
+        ),
+        WorkflowRun(
+            id="wf-dashboard-test",
+            repo=full_name,
+            name="ci",
+            branch="main",
+            sha="abcdef1234567",
+            status="completed",
+            conclusion="success",
+            created_at=now + timedelta(seconds=15),
+        ),
+        DeploymentRecord(
+            repo=full_name,
+            environment="staging",
+            action="promote",
+            ref="main",
+            version="v1.2.3",
+            status="deployed",
+            created_at=now + timedelta(seconds=16),
+        ),
+    ]
     with Session(engine) as session:
-        session.add(
-            ReviewRun(
-                repo=full_name,
-                pr_number=7,
-                status="done",
-                findings=2,
-                critical=1,
-                warning=1,
-                created_at=now - timedelta(minutes=5),
-            )
-        )
-        session.add(
-            Finding(
-                repo=full_name,
-                path="src/app.py",
-                line=10,
-                category="security",
-                severity="critical",
-                message="Unsafe eval",
-                created_at=now - timedelta(minutes=5),
-            )
-        )
-        session.add(
-            AgentRun(
-                agent_id="code-review",
-                thread_id="chat-test-dashboard",
-                repo_id=repo["id"],
-                status="done",
-                node="done",
-                updated_at=now - timedelta(minutes=4),
-            )
-        )
-        session.add(
-            AgentRun(
-                agent_id="test-gen",
-                thread_id="test-suite-thread",
-                repo_id=repo["id"],
-                status="done",
-                node="generate",
-                tests_generated=3,
-                updated_at=now - timedelta(minutes=3),
-            )
-        )
-        session.add(
-            GeneratedSuite(
-                repo=full_name,
-                path="src/app.py",
-                type="unit",
-                tests='[{"id":"1","name":"test_add","code":"assert True"}]',
-                last_result='{"passed": 1, "failed": 0}',
-                updated_at=now - timedelta(minutes=3),
-            )
-        )
-        session.add(
-            ScanRun(
-                kind="security",
-                repo=full_name,
-                files_scanned=4,
-                findings=1,
-                critical=0,
-                warning=1,
-                created_at=now - timedelta(minutes=2),
-            )
-        )
-        session.add(
-            ThreatEvent(
-                category="input_blocked",
-                severity="warning",
-                detector="prompt_injection",
-                detail="Blocked prompt injection",
-                agent_id="code-review",
-                created_at=now - timedelta(minutes=1),
-            )
-        )
-        session.add(
-            WorkflowRun(
-                id="wf-dashboard-test",
-                repo=full_name,
-                name="ci",
-                branch="main",
-                sha="abcdef1234567",
-                status="completed",
-                conclusion="success",
-                created_at=now - timedelta(seconds=30),
-            )
-        )
-        session.add(
-            DeploymentRecord(
-                repo=full_name,
-                environment="staging",
-                action="promote",
-                ref="main",
-                version="v1.2.3",
-                status="deployed",
-                created_at=now - timedelta(seconds=10),
-            )
-        )
+        for obj in added:
+            session.add(obj)
         session.commit()
 
-    resp = client.get("/api/metrics/dashboard?limit=15")
-    assert resp.status_code == 200
-    data = resp.json()
-    stats = data["stats"]
-    assert stats["codeReviews"] >= 1
-    assert stats["testsGenerated"] >= 3
-    assert stats["issuesDetected"] >= 1
-    assert stats["criticalIssues"] >= 1
-    assert stats["repositories"] >= 1
-    assert stats["threatsBlocked"] >= 1
+    try:
+        resp = client.get("/api/metrics/dashboard?limit=15")
+        assert resp.status_code == 200
+        data = resp.json()
+        stats = data["stats"]
+        assert stats["codeReviews"] >= 1
+        assert stats["testsGenerated"] >= 3
+        assert stats["issuesDetected"] >= 1
+        assert stats["criticalIssues"] >= 1
+        assert stats["repositories"] >= 1
+        assert stats["threatsBlocked"] >= 1
 
-    activity = data["recentActivity"]
-    assert len(activity) >= 7
-    categories = {item["category"] for item in activity}
-    assert categories == {"agents", "testing", "code_analysis", "security", "devops"}
-    timestamps = [item["timestamp"] for item in activity]
-    assert timestamps == sorted(timestamps, reverse=True)
-    # Workflow generate rows must not duplicate into the agents category.
-    assert not any(
-        item["category"] == "agents" and "test-suite-thread" in item["target"]
-        for item in activity
-    )
-    assert any(item["title"] == "Promote → staging" and item["status"] == "deployed" for item in activity)
-    assert any(item["title"] == "Unit tests" and item["status"] == "passed" for item in activity)
+        activity = data["recentActivity"]
+        assert len(activity) >= 7
+        categories = {item["category"] for item in activity}
+        assert categories == {"agents", "testing", "code_analysis", "security", "devops"}
+        timestamps = [item["timestamp"] for item in activity]
+        assert timestamps == sorted(timestamps, reverse=True)
+        # Workflow generate rows must not duplicate into the agents category.
+        assert not any(
+            item["category"] == "agents" and "test-suite-thread" in item["target"]
+            for item in activity
+        )
+        assert any(item["title"] == "Promote → staging" and item["status"] == "deployed" for item in activity)
+        assert any(item["title"] == "Unit tests" and item["status"] == "passed" for item in activity)
+    finally:
+        with Session(engine) as session:
+            for obj in added:
+                session.delete(session.merge(obj))
+            session.commit()
 
 
 def test_models_merges_gateway_and_evaluations(client, monkeypatch):

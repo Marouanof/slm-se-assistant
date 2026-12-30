@@ -20,7 +20,7 @@ from agents.llm_client import complete
 from api.common import github_error, repo_identity
 from config import settings
 from db.models import AgentRun, GeneratedSuite, Setting, utcnow
-from db.session import get_session
+from db.session import engine, get_session
 from integrations import github_app
 from integrations.github_app import GitHubNotConfigured
 from security import audit, sandbox
@@ -516,12 +516,12 @@ async def commit(body: CommitBody, session: Session = Depends(get_session)):
 
 
 @router.post("/tests/run/stream")
-async def run_stream(body: RunBody, request: Request, session: Session = Depends(get_session)):
+async def run_stream(body: RunBody, request: Request):
     """Live progress for RUN ALL: streams the sandbox's real pytest output."""
 
     async def gen():
         queue: asyncio.Queue[str | None] = asyncio.Queue()
-        runner = asyncio.create_task(_run_and_measure_stream(body, queue, session))
+        runner = asyncio.create_task(_run_and_measure_stream(body, queue))
         seen = 0
         try:
             while True:
@@ -534,13 +534,17 @@ async def run_stream(body: RunBody, request: Request, session: Session = Depends
                 seen += 1
                 yield {"data": json.dumps({"step": line, "progress": min(95, 10 + seen * 6)})}
             result = await runner
-            measured = get_coverage(body.repo, body.path, session)
+            with Session(engine) as session:
+                measured = get_coverage(body.repo, body.path, session)
             payload = {"done": True, **result,
                        "coverage": measured if measured is not None else result.get("coverage")}
             yield {"data": json.dumps(payload)}
             yield {"data": "[DONE]"}
         except HTTPException as exc:
             yield {"data": json.dumps({"error": exc.detail.get("error", {"code": "RUN_FAILED"})})}
+            yield {"data": "[DONE]"}
+        except Exception as exc:
+            yield {"data": json.dumps({"error": {"code": "RUN_FAILED", "message": str(exc)}})}
             yield {"data": "[DONE]"}
         finally:
             if not runner.done():
@@ -550,13 +554,19 @@ async def run_stream(body: RunBody, request: Request, session: Session = Depends
 
 
 async def _run_and_measure_stream(
-    body: RunBody, queue: "asyncio.Queue[str | None]", session: Session
+    body: RunBody, queue: "asyncio.Queue[str | None]"
 ) -> dict:
-    suite = get_suite(session, body.repo, body.path, body.type)
+    with Session(engine) as session:
+        suite = get_suite(session, body.repo, body.path, body.type)
     if not suite:
+        queue.put_nowait(None)
         raise HTTPException(status_code=409, detail={"error": {"code": "NO_SUITE", "message": "generate tests first"}})
     code = _selected_code(suite, body.test_ids)
-    files, target = await _repo_files(body.repo, body.path, body.ref)
+    try:
+        files, target = await _repo_files(body.repo, body.path, body.ref)
+    except (httpx.HTTPError, GitHubNotConfigured) as exc:
+        queue.put_nowait(None)
+        raise github_error(exc) from exc
     filename = f"test_{re.sub(r'[^A-Za-z0-9_]', '_', body.path)}.py"
     result = await _execute(code, files, target, filename=filename, queue=queue)
     if result.get("error") == "SANDBOX_UNAVAILABLE":
@@ -564,16 +574,17 @@ async def _run_and_measure_stream(
             status_code=503,
             detail={"error": {"code": "SANDBOX_UNAVAILABLE", "message": result.get("output", "")}},
         )
-    if result.get("coverage") is not None:
-        set_coverage(body.repo, body.path, float(result["coverage"]), session)
-    else:
-        clear_coverage(body.repo, body.path, session)
-    row = _suite_row(session, body.repo, body.path, body.type)
-    if row is not None:
-        row.last_result = json.dumps(result)
-        row.updated_at = utcnow()
-        session.add(row)
-        session.commit()
+    with Session(engine) as session:
+        if result.get("coverage") is not None:
+            set_coverage(body.repo, body.path, float(result["coverage"]), session)
+        else:
+            clear_coverage(body.repo, body.path, session)
+        row = _suite_row(session, body.repo, body.path, body.type)
+        if row is not None:
+            row.last_result = json.dumps(result)
+            row.updated_at = utcnow()
+            session.add(row)
+            session.commit()
     audit.log("tests_run", "test-gen", "run_tests",
               {"repo": body.repo, "path": body.path, "sandboxed": result.get("sandboxed")})
     return result

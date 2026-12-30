@@ -168,6 +168,16 @@ async def _resolve(approval_id: int, status: str, session: Session):
     row = session.get(Approval, approval_id)
     if row is None:
         raise HTTPException(status_code=404, detail={"error": {"code": "APPROVAL_NOT_FOUND"}})
+    if row.status != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": {
+                    "code": "APPROVAL_ALREADY_RESOLVED",
+                    "message": f"Approval #{approval_id} was already {row.status}.",
+                }
+            },
+        )
     deployment = None
     if status == "approved" and row.tool_name == "deploy":
         payload = parse_payload(row.payload)
@@ -290,15 +300,21 @@ def scans(
     return [_scan_out(row) for row in session.exec(stmt).all()]
 
 
+_SEVERITY_RANK = {"critical": 0, "warning": 1, "info": 2}
+
+
 @router.get("/findings")
 def findings(repo: str = "", session: Session = Depends(get_session)):
     if not repo:
         raise HTTPException(status_code=400, detail={"error": {"code": "REPO_REQUIRED"}})
-    rows = session.exec(
-        select(Finding)
-        .where(Finding.repo == repo, Finding.category == SCAN_CATEGORY)
-        .order_by(Finding.severity.desc(), Finding.path, Finding.line)
-    ).all()
+    rows = list(
+        session.exec(
+            select(Finding)
+            .where(Finding.repo == repo, Finding.category == SCAN_CATEGORY)
+            .order_by(Finding.path, Finding.line)
+        ).all()
+    )
+    rows.sort(key=lambda f: (_SEVERITY_RANK.get(f.severity, 3), f.path, f.line))
     return [_finding_public(row) for row in rows]
 
 
