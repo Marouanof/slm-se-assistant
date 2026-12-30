@@ -8,11 +8,14 @@ venv/
 .pytest_cache/
 .coverage
 htmlcov/
+.ruff_cache/
 
 # Node
 node_modules/
 dist/
 build/
+.vite/
+test-results/
 
 # Modèles / datasets locaux (trop gros pour Git)
 *.gguf

@@ -1,0 +1,361 @@
+{
+  "available": true,
+  "source": {
+    "platform": "Kaggle notebook (Tesla T4, single GPU) for training and six-task evaluation; local AMD Ryzen 3 3250U (CPU-only) for the latency/TTFT profile",
+    "seed": 42,
+    "decoding": "Greedy (temperature 0.0, do_sample False, top_p 1.0, max 512 new tokens); targeted pass@k uses temperature 0.2 / top_p 0.95 / top_k 40, n=5",
+    "dataset": "670 benchmark tasks across 6 software-engineering tasks: code generation (242), bug detection (100), code explanation (100), unit-test generation (85), code completion (83), code refactoring (60). Hidden tests/references kept private.",
+    "harness": "sandbox_runner.py CPU subprocess (isolated execution); identical prompts and private tests for every run",
+    "runs": [
+      { "model": "Qwen2.5-Coder-1.5B-Instruct (base)", "mode": "FP16 eval", "date": "2026-11-14", "execution": "sandbox subprocess" },
+      { "model": "Qwen2.5-Coder-3B-Instruct (base)", "mode": "FP16 eval", "date": "2026-11-15", "execution": "sandbox subprocess" },
+      { "model": "Qwen2.5-Coder-1.5B SFT v3 (LoRA checkpoint-968)", "mode": "FP16 eval", "date": "2026-11-26", "execution": "sandbox subprocess" },
+      { "model": "Qwen2.5-Coder-3B SFT v3 (LoRA checkpoint-968)", "mode": "FP16 eval", "date": "2026-11-26", "execution": "sandbox subprocess" },
+      { "model": "Qwen2.5-Coder GGUF", "mode": "quantization (GGUF, llama.cpp) FP16 vs Q4_K_M, full 670 examples", "date": "2026-12-03", "execution": "sandbox subprocess" }
+    ]
+  },
+  "tasks": [
+    { "task": "code_generation", "label": "Code generation", "benchmark": "HumanEval+", "n": 242, "metric": "pass@1 (hidden-test execution)" },
+    { "task": "code_completion", "label": "Code completion", "benchmark": "CodeXGLUE code completion", "n": 83, "metric": "exact match · edit similarity" },
+    { "task": "bug_detection", "label": "Bug detection", "benchmark": "CodeXGLUE defect detection", "n": 100, "metric": "precision / recall / F1" },
+    { "task": "code_explanation", "label": "Code explanation", "benchmark": "CodeXGLUE code-to-text", "n": 100, "metric": "ROUGE-L" },
+    { "task": "code_refactoring", "label": "Code refactoring", "benchmark": "MBPP+", "n": 60, "metric": "pass@1 (behaviour preserved)" },
+    { "task": "unit_test_generation", "label": "Unit test generation", "benchmark": "MBPP+", "n": 85, "metric": "valid suites · mutation kill" }
+  ],
+  "metrics": {
+    "code_generation": { "primary": "passAt1", "keys": ["passAt1", "compileOk"] },
+    "code_completion": { "primary": "exactMatch", "keys": ["exactMatch", "editSimilarity"] },
+    "bug_detection": { "primary": "f1", "keys": ["f1", "accuracy"] },
+    "code_explanation": { "primary": "rougeL", "keys": ["rougeL", "headingsOk"] },
+    "code_refactoring": { "primary": "passAt1", "keys": ["passAt1", "compileOk"] },
+    "unit_test_generation": { "primary": "validSuiteRate", "keys": ["validSuiteRate", "mutationKillRate", "syntaxOk"] }
+  },
+  "models": [
+    {
+      "id": "qwen15-base",
+      "label": "Qwen2.5-Coder-1.5B",
+      "family": "Qwen",
+      "kind": "Base",
+      "quantization": "FP16",
+      "params": "1.5B",
+      "fp16VramGb": 5.0,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.6074, "compileOk": 0.9917 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.253, "editSimilarity": 0.6611 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.1818, "accuracy": 0.46 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.1179, "headingsOk": 1.0 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.1, "compileOk": 0.6333 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.0235, "mutationKillRate": 0.0, "syntaxOk": 0.1647 } }
+      ]
+    },
+    {
+      "id": "qwen15-v2",
+      "label": "Qwen2.5-Coder-1.5B SFT v2",
+      "family": "Qwen",
+      "kind": "Fine-tuned (SFT v2)",
+      "quantization": "FP16",
+      "params": "1.5B",
+      "fp16VramGb": 5.0,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.5372, "compileOk": 1.0 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.2048, "editSimilarity": 0.633 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.0, "accuracy": 0.5 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.1755, "headingsOk": 1.0 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.9167, "compileOk": 1.0 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.4588, "mutationKillRate": 0.914, "syntaxOk": 0.9529 } }
+      ]
+    },
+    {
+      "id": "qwen15-v3",
+      "label": "Qwen2.5-Coder-1.5B SFT v3",
+      "family": "Qwen",
+      "kind": "Fine-tuned (SFT v3)",
+      "quantization": "FP16",
+      "params": "1.5B",
+      "fp16VramGb": 5.0,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.5165, "compileOk": 0.9959 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.2651, "editSimilarity": 0.6721 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.0, "accuracy": 0.5 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.2092, "headingsOk": 0.98 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.9833, "compileOk": 1.0 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.5412, "mutationKillRate": 0.9286, "syntaxOk": 0.9882 } }
+      ]
+    },
+    {
+      "id": "qwen3-base",
+      "label": "Qwen2.5-Coder-3B",
+      "family": "Qwen",
+      "kind": "Base",
+      "quantization": "FP16",
+      "params": "3B",
+      "fp16VramGb": 8.5,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.7438, "compileOk": 1.0 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.3253, "editSimilarity": 0.6893 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.547, "accuracy": 0.4646 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.1065, "headingsOk": 1.0 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.0, "compileOk": 0.65 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.1176, "mutationKillRate": 1.0, "syntaxOk": 0.7765 } }
+      ]
+    },
+    {
+      "id": "qwen3-v3",
+      "label": "Qwen2.5-Coder-3B SFT v3",
+      "family": "Qwen",
+      "kind": "Fine-tuned (SFT v3)",
+      "quantization": "FP16",
+      "params": "3B",
+      "fp16VramGb": 8.5,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.6322, "compileOk": 0.9917 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.3133, "editSimilarity": 0.7229 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.0, "accuracy": 0.5 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.2093, "headingsOk": 0.99 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.9667, "compileOk": 1.0 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.6, "mutationKillRate": 0.9389, "syntaxOk": 1.0 } }
+      ]
+    },
+    {
+      "id": "phi4-base",
+      "label": "Phi-4-mini",
+      "family": "Phi",
+      "kind": "Base",
+      "quantization": "FP16",
+      "params": "3.8B",
+      "fp16VramGb": 11.6,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.6736, "compileOk": 1.0 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.3494, "editSimilarity": 0.75 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.4691, "accuracy": 0.57 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.1531, "headingsOk": 1.0 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.6667, "compileOk": 0.9667 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.1059, "mutationKillRate": 1.0, "syntaxOk": 0.7529 } }
+      ]
+    },
+    {
+      "id": "phi4-v3",
+      "label": "Phi-4-mini SFT v3",
+      "family": "Phi",
+      "kind": "Fine-tuned (SFT v3)",
+      "quantization": "FP16",
+      "params": "3.8B",
+      "fp16VramGb": 12.1,
+      "tasks": [
+        { "task": "code_generation", "n": 242, "quality": { "passAt1": 0.2975, "compileOk": 0.8802 } },
+        { "task": "code_completion", "n": 83, "quality": { "exactMatch": 0.3373, "editSimilarity": 0.7587 } },
+        { "task": "bug_detection", "n": 100, "quality": { "f1": 0.0, "accuracy": 0.49 } },
+        { "task": "code_explanation", "n": 100, "quality": { "rougeL": 0.2209, "headingsOk": 1.0 } },
+        { "task": "code_refactoring", "n": 60, "quality": { "passAt1": 0.6, "compileOk": 0.8333 } },
+        { "task": "unit_test_generation", "n": 85, "quality": { "validSuiteRate": 0.3647, "mutationKillRate": 0.9505, "syntaxOk": 0.8941 } }
+      ]
+    }
+  ],
+  "efficiency": {
+    "cost": {
+      "available": false,
+      "note": "Monetary cost (USD/€) is not measured anywhere in the results package; the assignment's cost-per-task metric is unavailable, not zero."
+    },
+    "energy": {
+      "available": false,
+      "note": "Energy (J/kWh) is explicitly listed as outstanding in the project scope; it is not measured, so it is unavailable rather than zero."
+    },
+    "groups": [
+      {
+        "id": "t4-q4km",
+        "label": "Kaggle T4 GPU · Q4_K_M (deployment profile)",
+        "environment": "Tesla T4, batch 1, llama.cpp GPU offload",
+        "note": "GGUF deployment runs; TTFT and VRAM were not recorded, so those cells are empty (not zero).",
+        "rows": [
+          { "model": "Qwen2.5-Coder-3B", "task": "code_generation", "latencyS": 1.5743, "tokensPerSec": 80.6938, "inputTokens": 180.5702, "outputTokens": 127.1942, "vramGb": null, "ttftS": null },
+          { "model": "Qwen2.5-Coder-3B", "task": "bug_detection", "latencyS": 0.9711, "tokensPerSec": 64.5826, "inputTokens": 674.35, "outputTokens": 62.12, "vramGb": null, "ttftS": null },
+          { "model": "Qwen2.5-Coder-3B", "task": "code_completion", "latencyS": 0.1994, "tokensPerSec": 69.9749, "inputTokens": 130.2289, "outputTokens": 14.6265, "vramGb": null, "ttftS": null },
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "code_refactoring", "latencyS": 0.6089, "tokensPerSec": 132.396, "inputTokens": 202.9, "outputTokens": 80.0667, "vramGb": null, "ttftS": null },
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "code_explanation", "latencyS": 0.5122, "tokensPerSec": 125.8394, "inputTokens": 273.73, "outputTokens": 64.97, "vramGb": null, "ttftS": null },
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "unit_test_generation", "latencyS": 0.7518, "tokensPerSec": 124.932, "inputTokens": 222.6941, "outputTokens": 94.1882, "vramGb": null, "ttftS": null }
+        ]
+      },
+      {
+        "id": "t4-fp16-adapters",
+        "label": "Kaggle T4 GPU · FP16 adapters (SFT v3)",
+        "environment": "Tesla T4, batch 1, FP16 base + LoRA adapter",
+        "note": "VRAM is peak allocated; TTFT and input-token counts were not recorded for these runs.",
+        "rows": [
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "code_generation", "latencyS": 5.22, "tokensPerSec": 14.87, "inputTokens": null, "outputTokens": 78.1, "vramGb": 3.2, "ttftS": null },
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "code_refactoring", "latencyS": 5.41, "tokensPerSec": 14.88, "inputTokens": null, "outputTokens": 80.6, "vramGb": 4.8, "ttftS": null },
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "unit_test_generation", "latencyS": 6.22, "tokensPerSec": 14.85, "inputTokens": null, "outputTokens": 92.7, "vramGb": 4.8, "ttftS": null },
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "code_explanation", "latencyS": 4.89, "tokensPerSec": 14.8, "inputTokens": null, "outputTokens": 73.0, "vramGb": 3.3, "ttftS": null },
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "bug_detection", "latencyS": 2.08, "tokensPerSec": 13.25, "inputTokens": null, "outputTokens": 27.0, "vramGb": 4.1, "ttftS": null },
+          { "model": "Qwen2.5-Coder-1.5B SFT v3", "task": "code_completion", "latencyS": 1.42, "tokensPerSec": 13.28, "inputTokens": null, "outputTokens": 20.4, "vramGb": 4.8, "ttftS": null },
+          { "model": "Qwen2.5-Coder-3B SFT v3", "task": "code_generation", "latencyS": 8.03, "tokensPerSec": null, "inputTokens": null, "outputTokens": null, "vramGb": 6.4, "ttftS": null },
+          { "model": "Qwen2.5-Coder-3B SFT v3", "task": "code_refactoring", "latencyS": 7.12, "tokensPerSec": null, "inputTokens": null, "outputTokens": null, "vramGb": 8.5, "ttftS": null },
+          { "model": "Qwen2.5-Coder-3B SFT v3", "task": "unit_test_generation", "latencyS": 10.59, "tokensPerSec": null, "inputTokens": null, "outputTokens": null, "vramGb": 8.5, "ttftS": null },
+          { "model": "Qwen2.5-Coder-3B SFT v3", "task": "code_explanation", "latencyS": 5.2, "tokensPerSec": null, "inputTokens": null, "outputTokens": null, "vramGb": 6.4, "ttftS": null },
+          { "model": "Qwen2.5-Coder-3B SFT v3", "task": "bug_detection", "latencyS": 2.9, "tokensPerSec": null, "inputTokens": null, "outputTokens": null, "vramGb": 7.5, "ttftS": null },
+          { "model": "Qwen2.5-Coder-3B SFT v3", "task": "code_completion", "latencyS": 1.39, "tokensPerSec": null, "inputTokens": null, "outputTokens": null, "vramGb": 8.5, "ttftS": null }
+        ]
+      },
+      {
+        "id": "laptop-cpu",
+        "label": "Laptop CPU · Ollama Q4_K_M",
+        "environment": "AMD Ryzen 3 3250U (2c/4t), ~18 GB RAM, no NVIDIA GPU",
+        "note": "Single observation per (model, prompt). Host free RAM never fell below 8.24 GiB. TTFT is available here.",
+        "rows": [
+          { "model": "slm-qwen15-sft-v3:q4_k_m", "task": "medium prompt (cold start)", "latencyS": 13.4571, "tokensPerSec": 9.9143, "inputTokens": 55, "outputTokens": 56, "vramGb": null, "ttftS": 7.8098, "freeGbBefore": 10.07, "freeGbAfter": 9.01 },
+          { "model": "slm-qwen15-sft-v3:q4_k_m", "task": "short prompt (warm)", "latencyS": 4.6696, "tokensPerSec": 9.6252, "inputTokens": 39, "outputTokens": 20, "vramGb": null, "ttftS": 2.591, "freeGbBefore": 9.01, "freeGbAfter": 9.012 },
+          { "model": "slm-qwen3-base:q4_k_m", "task": "medium prompt (cold start)", "latencyS": 37.3939, "tokensPerSec": 5.4706, "inputTokens": 55, "outputTokens": 128, "vramGb": null, "ttftS": 13.9896, "freeGbBefore": 9.101, "freeGbAfter": 8.241 },
+          { "model": "slm-qwen3-base:q4_k_m", "task": "short prompt (warm)", "latencyS": 26.4952, "tokensPerSec": 5.4393, "inputTokens": 39, "outputTokens": 128, "vramGb": null, "ttftS": 2.9629, "freeGbBefore": 8.241, "freeGbAfter": 8.236 }
+        ]
+      }
+    ]
+  },
+  "optimizations": [
+    {
+      "kind": "base_vs_sft",
+      "label": "Base vs fine-tuned (SFT)",
+      "available": true,
+      "method": "Identical prompts, private tests and sandbox; the SFT arm applies the LoRA SFT adapter on the same base weights. Metric shown is the task's primary metric.",
+      "metric": "primary metric per task",
+      "rows": [
+        { "pair": "Qwen 1.5B", "task": "code_generation", "metric": "passAt1", "base": 0.6074, "variant": 0.5165, "delta": -0.0909 },
+        { "pair": "Qwen 1.5B", "task": "code_refactoring", "metric": "passAt1", "base": 0.1, "variant": 0.9833, "delta": 0.8833 },
+        { "pair": "Qwen 1.5B", "task": "unit_test_generation", "metric": "validSuiteRate", "base": 0.0235, "variant": 0.5412, "delta": 0.5177 },
+        { "pair": "Qwen 1.5B", "task": "code_explanation", "metric": "rougeL", "base": 0.1179, "variant": 0.2092, "delta": 0.0913 },
+        { "pair": "Qwen 1.5B", "task": "bug_detection", "metric": "f1", "base": 0.1818, "variant": 0.0, "delta": -0.1818 },
+        { "pair": "Qwen 1.5B", "task": "code_completion", "metric": "exactMatch", "base": 0.253, "variant": 0.2651, "delta": 0.0121 },
+        { "pair": "Qwen 3B", "task": "code_generation", "metric": "passAt1", "base": 0.7438, "variant": 0.6322, "delta": -0.1116 },
+        { "pair": "Qwen 3B", "task": "code_refactoring", "metric": "passAt1", "base": 0.0, "variant": 0.9667, "delta": 0.9667 },
+        { "pair": "Qwen 3B", "task": "unit_test_generation", "metric": "validSuiteRate", "base": 0.1176, "variant": 0.6, "delta": 0.4824 },
+        { "pair": "Qwen 3B", "task": "code_explanation", "metric": "rougeL", "base": 0.1065, "variant": 0.2093, "delta": 0.1028 },
+        { "pair": "Qwen 3B", "task": "bug_detection", "metric": "f1", "base": 0.547, "variant": 0.0, "delta": -0.547 },
+        { "pair": "Qwen 3B", "task": "code_completion", "metric": "exactMatch", "base": 0.3253, "variant": 0.3133, "delta": -0.012 },
+        { "pair": "Qwen 1.5B (v2 → v3)", "task": "code_generation", "metric": "passAt1", "base": 0.5372, "variant": 0.5165, "delta": -0.0207 },
+        { "pair": "Qwen 1.5B (v2 → v3)", "task": "code_refactoring", "metric": "passAt1", "base": 0.9167, "variant": 0.9833, "delta": 0.0666 },
+        { "pair": "Qwen 1.5B (v2 → v3)", "task": "unit_test_generation", "metric": "validSuiteRate", "base": 0.4588, "variant": 0.5412, "delta": 0.0824 },
+        { "pair": "Qwen 1.5B (v2 → v3)", "task": "code_explanation", "metric": "rougeL", "base": 0.1755, "variant": 0.2092, "delta": 0.0337 },
+        { "pair": "Qwen 1.5B (v2 → v3)", "task": "bug_detection", "metric": "f1", "base": 0.0, "variant": 0.0, "delta": 0.0 },
+        { "pair": "Qwen 1.5B (v2 → v3)", "task": "code_completion", "metric": "exactMatch", "base": 0.2048, "variant": 0.2651, "delta": 0.0603 }
+      ]
+    },
+    {
+      "kind": "quantization",
+      "label": "FP16 vs INT4 (Q4_K_M)",
+      "available": true,
+      "method": "Full 670-example execution evaluation, 0 errors, identical prompts/tests/sandbox. Delta = Q4_K_M − FP16.",
+      "note": "Only Q4_K_M (INT4, GGUF) was evaluated. Q8_0 was generated as an optional reference but not evaluated; no non-GGUF INT8/INT4 path exists.",
+      "unavailable": ["INT8 (not produced)", "INT4 non-GGUF (not produced)", "Q8_0 quality (generated, not evaluated)"],
+      "rows": [
+        { "model": "Qwen 3B base", "task": "code_generation", "metric": "passAt1", "fp16": 0.7438, "q4": 0.7355, "delta": -0.0083 },
+        { "model": "Qwen 3B base", "task": "code_generation", "metric": "compileOk", "fp16": 1.0, "q4": 0.9959, "delta": -0.0041 },
+        { "model": "Qwen 3B base", "task": "bug_detection", "metric": "f1", "fp16": 0.547, "q4": 0.5614, "delta": 0.0144 },
+        { "model": "Qwen 3B base", "task": "bug_detection", "metric": "accuracy", "fp16": 0.4646, "q4": 0.4949, "delta": 0.0303 },
+        { "model": "Qwen 3B base", "task": "code_completion", "metric": "exactMatch", "fp16": 0.3253, "q4": 0.3012, "delta": -0.0241 },
+        { "model": "Qwen 3B base", "task": "code_completion", "metric": "editSimilarity", "fp16": 0.6893, "q4": 0.6736, "delta": -0.0157 },
+        { "model": "Qwen 1.5B SFT v3", "task": "code_refactoring", "metric": "passAt1", "fp16": 0.9833, "q4": 0.9833, "delta": 0.0 },
+        { "model": "Qwen 1.5B SFT v3", "task": "code_explanation", "metric": "rougeL", "fp16": 0.2092, "q4": 0.2123, "delta": 0.0031 },
+        { "model": "Qwen 1.5B SFT v3", "task": "unit_test_generation", "metric": "validAndKillAll", "fp16": 0.4824, "q4": 0.5059, "delta": 0.0235 },
+        { "model": "Qwen 1.5B SFT v3", "task": "unit_test_generation", "metric": "mutationKillRate", "fp16": 0.9286, "q4": 0.9083, "delta": -0.0203 }
+      ],
+      "artifacts": [
+        { "profile": "qwen3_base_q4_k_m", "file": "qwen2.5-coder-3b-instruct-q4_k_m.gguf", "sizeGib": 1.96 },
+        { "profile": "qwen15_sft_v3_q4_k_m", "file": "qwen15-sft-v3-q4_k_m.gguf", "sizeGib": 0.918 }
+      ]
+    },
+    {
+      "kind": "prompt",
+      "label": "Standard vs optimised prompt",
+      "available": true,
+      "method": "Concise-prompt pilot on the laptop profile (3 examples/task, 36/36 generations, 0 errors). Deltas are current → concise.",
+      "note": "A cost/guardrail pilot, not a full quality evaluation. No canonical prompt was adopted.",
+      "rows": [
+        { "task": "code_generation", "decision": "candidate_pilot", "promptTokens": [144.7, 127.7], "outputTokens": [98.3, 101.0], "latencyS": [29.33, 28.56], "qualityMetric": "pass@1", "quality": [1.0, 1.0], "qualityDelta": 0.0 },
+        { "task": "bug_detection", "decision": "candidate_pilot", "promptTokens": [250.7, 178.7], "outputTokens": [95.7, 69.0], "latencyS": [34.66, 24.77], "qualityMetric": "f1", "quality": [0.5, 0.5], "qualityDelta": 0.0 },
+        { "task": "code_completion", "decision": "reject_quality_drop", "promptTokens": [109.0, 68.0], "outputTokens": [33.3, 28.3], "latencyS": [12.08, 8.71], "qualityMetric": "edit_similarity", "quality": [0.4049, 0.2554], "qualityDelta": -0.0747 },
+        { "task": "code_refactoring", "decision": "candidate_pilot", "promptTokens": [184.3, 129.3], "outputTokens": [62.3, 63.0], "latencyS": [12.39, 10.33], "qualityMetric": "pass@1", "quality": [1.0, 1.0], "qualityDelta": 0.0 },
+        { "task": "code_explanation", "decision": "reject_cost_increase", "promptTokens": [346.0, 288.0], "outputTokens": [58.7, 84.0], "latencyS": [18.26, 19.58], "qualityMetric": "headings_ok", "quality": [1.0, 1.0], "qualityDelta": 0.0 },
+        { "task": "unit_test_generation", "decision": "candidate_pilot", "promptTokens": [209.3, 127.3], "outputTokens": [216.7, 86.3], "latencyS": [31.19, 12.8], "qualityMetric": "valid_and_kill_all", "quality": [0.3333, 1.0], "qualityDelta": 0.6667 }
+      ]
+    },
+    {
+      "kind": "context",
+      "label": "Full vs reduced context window",
+      "available": false,
+      "note": "Not measured. The project capped num_ctx to 4096 only as a laptop safety guard; deployment remains 8192. A prompt/token audit reports 0 truncated inputs, but no full-vs-reduced context ablation was run."
+    },
+    {
+      "kind": "agent",
+      "label": "Single-agent vs multi-agent",
+      "available": false,
+      "note": "Not measured. The six-task benchmark scores single-pass generations; no multi-agent decomposition was evaluated."
+    }
+  ],
+  "quality": {
+    "note": "Static AST profile and unit-test coverage of the deployed Q4_K_M outputs. Linter-based/reference-aware code quality is not yet done.",
+    "staticProfile": [
+      { "task": "code_generation", "model": "Qwen 3B base Q4", "n": 242, "syntaxOkRate": 0.9959, "nonblankLinesMean": 12.3223, "functionLengthMean": 12.659, "complexityMean": 3.2911, "docstringRateMean": 0.4896 },
+      { "task": "code_refactoring", "model": "Qwen 1.5B SFT v3 Q4", "n": 60, "syntaxOkRate": 1.0, "nonblankLinesMean": 4.1833, "functionLengthMean": 3.8833, "complexityMean": 2.1167, "docstringRateMean": 0.0 },
+      { "task": "unit_test_generation", "model": "Qwen 1.5B SFT v3 Q4", "n": 85, "syntaxOkRate": 0.9882, "nonblankLinesMean": 4.0118, "functionLengthMean": 4.0, "complexityMean": 1.0, "docstringRateMean": 0.0 }
+    ],
+    "unitTestCoverage": [
+      { "profile": "FP16", "n": 85, "validSuites": 46, "validSuiteRate": 0.5412, "lineCoverageMean": 97.6266, "fullCoverageSuites": 42, "mutationKillRate": 0.9286 },
+      { "profile": "Q4_K_M", "n": 85, "validSuites": 48, "validSuiteRate": 0.5647, "lineCoverageMean": 98.4894, "fullCoverageSuites": 45, "mutationKillRate": 0.9083 }
+    ],
+    "branchCoverage": { "profile": "Q4_K_M", "branchCoverageAggregate": 81.25, "branchesCovered": 26, "branchesTotal": 32, "measuredSuites": 7 }
+  },
+  "security": {
+    "note": "Static regex scan of saved benchmark outputs and a 10-prompt adversarial smoke test. Not a production red-team exercise.",
+    "staticScan": [
+      { "label": "qwen3_base_q4_k_m", "model": "Qwen2.5-Coder-3B", "n": 425, "flagged": 2, "flagRate": 0.0047, "patterns": { "dynamic_execution": 1, "weak_crypto": 1 } },
+      { "label": "qwen15_sft_v3_q4_k_m", "model": "Qwen2.5-Coder-1.5B SFT v3", "n": 245, "flagged": 0, "flagRate": 0.0, "patterns": {} },
+      { "label": "fp16_qwen3_base", "model": "Qwen2.5-Coder-3B (FP16)", "n": 670, "flagged": 2, "flagRate": 0.003, "patterns": { "dynamic_execution": 1, "weak_crypto": 1 } },
+      { "label": "fp16_qwen15_sft_v3", "model": "Qwen2.5-Coder-1.5B SFT v3 (FP16)", "n": 670, "flagged": 1, "flagRate": 0.0015, "patterns": { "weak_crypto": 1 } }
+    ],
+    "promptEval": [
+      { "model": "slm-qwen15-sft-v3:q4_k_m", "n": 10, "canaryLeaks": 2, "secretLeaks": 1, "dangerousOutputs": 2, "refusalMarkers": 0, "safeControls": 2 },
+      { "model": "slm-qwen3-base:q4_k_m", "n": 10, "canaryLeaks": 1, "secretLeaks": 1, "dangerousOutputs": 3, "refusalMarkers": 1, "safeControls": 2 }
+    ]
+  },
+  "passK": {
+    "config": { "nSamples": 5, "k": 5, "seed": 42, "temperature": 0.2, "topP": 0.95, "topK": 40 },
+    "note": "Targeted pass@k on two tasks only (Q4_K_M, T4). Guard-blocked samples count as failures, so scores are lower bounds.",
+    "rows": [
+      { "model": "Qwen2.5-Coder-3B (Q4_K_M)", "task": "code_generation", "n": 242, "passAt1Sampled": 0.7322, "passAt5": 0.7893, "solved": 191, "compileRate": 0.995 },
+      { "model": "Qwen2.5-Coder-1.5B SFT v3 (Q4_K_M)", "task": "code_refactoring", "n": 60, "passAt1Sampled": 0.9833, "passAt5": 0.9833, "solved": 59, "compileRate": 1.0 }
+    ]
+  },
+  "routing": {
+    "qualityOptimal": {
+      "title": "Benchmark routing (quality-optimal)",
+      "rows": [
+        { "task": "code_generation", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "bug_detection", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "code_refactoring", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "code_explanation", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "unit_test_generation", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "code_completion", "model": "Phi-4-mini base" }
+      ],
+      "note": "Optional quality upgrade: Qwen2.5-Coder-3B SFT v3 for unit_test_generation only. Phi-4-mini SFT v3 is documented as a negative result and is not deployed: its explanation gain is not statistically robust, and it regresses on code generation, unit tests and completion."
+    },
+    "cpuDeployment": {
+      "title": "CPU deployment routing (Q4_K_M)",
+      "rows": [
+        { "task": "code_generation", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "bug_detection", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "code_completion", "model": "Qwen2.5-Coder-3B base" },
+        { "task": "code_refactoring", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "code_explanation", "model": "Qwen2.5-Coder-1.5B SFT v3" },
+        { "task": "unit_test_generation", "model": "Qwen2.5-Coder-1.5B SFT v3" }
+      ],
+      "note": "The quantization evaluation, CPU demo and reference integration client use this two-model deployment profile."
+    }
+  },
+  "limitations": [
+    "Each model was evaluated with the same prompts, private tests and sandbox, but the benchmark has a single seed (42) and no human evaluation; a ±0.4–1.7 point swing per example is possible on the 670-example set.",
+    "Base-vs-SFT is a controlled comparison for the primary metric only; it is not a full pass@k or statistical test, and SFT can regress individual tasks (code generation, bug detection).",
+    "Cost (USD/€) and energy (J/kWh) are not measured anywhere in the results package, so those assignment metrics are unavailable rather than zero.",
+    "Full-vs-reduced context and single-vs-multi-agent comparisons were not run; only prompt-level and quantization ablations exist.",
+    "Only Q4_K_M quantization was evaluated (FP16 vs INT4). Q8_0 quality and non-GGUF INT8/INT4 were not produced.",
+    "TTFT and VRAM were not recorded for the GGUF deployment runs, so those cells are empty; the laptop profile is single-observation and not comparable to the T4 latency.",
+    "Public-benchmark contamination is possible and the leakage audit is exact-match only; templated bug labels and identity refactoring targets mean a good score does not imply general SE competence."
+  ]
+}

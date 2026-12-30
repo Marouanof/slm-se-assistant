@@ -1,0 +1,164 @@
+name: DevSLM Assistant
+
+# Runs the DevSLM assistant inside CI/CD:
+#   * on a pull request → AI code review, test generation + sandboxed run,
+#     quality/security scan, then a single PR comment with the results;
+#   * on a push to the default branch → quality + dependency scan (deploy assist).
+#
+# The workflow talks to a running DevSLM backend. Configure repository secrets:
+#   DEVSLM_API_URL        e.g. https://devslm.example.com   (no trailing slash)
+#   DEVSLM_ADMIN_EMAIL    the DevSLM admin login
+#   DEVSLM_ADMIN_PASSWORD the DevSLM admin password
+# (or DEVSLM_API_TOKEN, a pre-issued JWT, instead of email+password)
+#
+# GitHub's GITHUB_TOKEN is used (with pull-requests:write) to post the comment.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: devslm-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Authenticate to DevSLM
+        id: auth
+        env:
+          API: ${{ secrets.DEVSLM_API_URL }}
+          TOKEN: ${{ secrets.DEVSLM_API_TOKEN }}
+          EMAIL: ${{ secrets.DEVSLM_ADMIN_EMAIL }}
+          PASSWORD: ${{ secrets.DEVSLM_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${API:-}" ]; then
+            echo "::error::DEVSLM_API_URL secret is not set"; exit 1
+          fi
+          if [ -n "${TOKEN:-}" ]; then
+            AUTH="$TOKEN"
+          else
+            AUTH=$(curl -fsS -X POST "$API/api/auth/login" \
+              -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r '.token')
+          fi
+          if [ -z "$AUTH" ] || [ "$AUTH" = "null" ]; then
+            echo "::error::Failed to obtain a DevSLM token"; exit 1
+          fi
+          echo "::add-mask::$AUTH"
+          echo "token=$AUTH" >> "$GITHUB_OUTPUT"
+
+      - name: Run AI code review
+        env:
+          API: ${{ secrets.DEVSLM_API_URL }}
+          TOKEN: ${{ steps.auth.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          curl -fsS -X POST "$API/api/analyze" \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"repo\":\"$REPO\",\"pr\":$PR}" > review.json
+          echo "findings=$(jq '.findings | length' review.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Generate and run tests for changed Python files
+        env:
+          API: ${{ secrets.DEVSLM_API_URL }}
+          TOKEN: ${{ steps.auth.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          : > tests.md
+          gh pr view "$PR" --json files -q '.files[].path' | grep '\.py$' | head -5 | while read -r path; do
+            [ -f "$path" ] || continue
+            gen=$(curl -fsS -X POST "$API/api/tests/generate" \
+              -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              -d "{\"repo\":\"$REPO\",\"path\":\"$path\",\"type\":\"unit\"}" || echo '{}')
+            count=$(echo "$gen" | jq '.tests | length' 2>/dev/null || echo 0)
+            run=$(curl -fsS -X POST "$API/api/tests/run" \
+              -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              -d "{\"repo\":\"$REPO\",\"path\":\"$path\",\"type\":\"unit\"}" || echo '{}')
+            passed=$(echo "$run" | jq '.passed // 0')
+            failed=$(echo "$run" | jq '.failed // 0')
+            cov=$(echo "$run" | jq '.coverage // "n/a"')
+            printf -- '- `%s` → generated %s test(s), sandbox: %s passed / %s failed, coverage %s\n' \
+              "$path" "$count" "$passed" "$failed" "$cov" >> tests.md
+          done
+          [ -s tests.md ] || echo '_No changed Python files in this PR._' > tests.md
+
+      - name: Quality and supply-chain scan
+        env:
+          API: ${{ secrets.DEVSLM_API_URL }}
+          TOKEN: ${{ steps.auth.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          curl -fsS "$API/api/quality/scan?repo=$REPO" -H "Authorization: Bearer $TOKEN" \
+            -o quality.json || echo '{}' > quality.json
+
+      - name: Compose and post PR comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          API: ${{ secrets.DEVSLM_API_URL }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          findings=$(jq -r '.findings[]? | "- **\(.severity)** \(.path):\(.line) — \(.message)"' review.json 2>/dev/null | head -20)
+          [ -n "$findings" ] || findings="_No review findings._"
+          quality=$(jq -r '.findings[]? | "- \(.severity) \(.tool) \(.path):\(.line) — \(.message)"' quality.json 2>/dev/null | head -20)
+          [ -n "$quality" ] || quality="_No quality/dependency findings._"
+          {
+            echo "## DevSLM assistant report"
+            echo
+            echo "### AI review"
+            echo "$findings"
+            echo
+            echo "### Generated tests"
+            cat tests.md
+            echo
+            echo "### Quality & supply chain"
+            echo "$quality"
+            echo
+            echo "_Automated by DevSLM ($API). Findings are advisory — review before merging._"
+          } > comment.md
+          gh pr comment "$PR" --body-file comment.md
+
+  deploy-assist:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate and scan default branch
+        env:
+          API: ${{ secrets.DEVSLM_API_URL }}
+          TOKEN: ${{ secrets.DEVSLM_API_TOKEN }}
+          EMAIL: ${{ secrets.DEVSLM_ADMIN_EMAIL }}
+          PASSWORD: ${{ secrets.DEVSLM_ADMIN_PASSWORD }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${API:-}" ]; then echo "::error::DEVSLM_API_URL secret is not set"; exit 1; fi
+          if [ -n "${TOKEN:-}" ]; then AUTH="$TOKEN"; else
+            AUTH=$(curl -fsS -X POST "$API/api/auth/login" -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r '.token')
+          fi
+          echo "::add-mask::$AUTH"
+          echo "== quality scan =="
+          curl -fsS "$API/api/quality/scan?repo=$REPO" -H "Authorization: Bearer $AUTH" | jq '.findings | length'
+          echo "== red-team harness =="
+          curl -fsS "$API/api/security/redteam" -H "Authorization: Bearer $AUTH" | jq '{precision, recall, f1}'

@@ -1,0 +1,322 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  /* Chart colors (read by Recharts via `var(--…)` and SVG attrs). The trend
+     line is lavender like the wireframe chart points; gridlines are the
+     hairline border color. */
+  --chart-grid: rgba(255, 255, 255, 0.09);
+  --chart-cursor: rgba(201, 208, 236, 0.45);
+  --chart-tick: #9d9da6;
+  --chart-brand: #c9d0ec;
+  --chart-warn: #ffa23a;
+  --chart-danger: #ff6b6b;
+  --chart-tooltip-bg: #151518;
+  --chart-tooltip-border: rgba(255, 255, 255, 0.09);
+  --chart-tooltip-fg: #f5f5f4;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-black text-fg font-sans antialiased;
+  margin: 0;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
+}
+
+/* Aurora glow pinned to the top of the main column (wireframe `.main`). */
+.app-glow {
+  background:
+    radial-gradient(48% 340px at 82% 0%, rgba(241, 240, 160, 0.10), transparent 70%),
+    radial-gradient(52% 340px at 38% 0%, rgba(201, 208, 236, 0.11), transparent 70%),
+    radial-gradient(42% 300px at 14% 0%, rgba(207, 221, 204, 0.06), transparent 72%);
+}
+
+/* Subtle dot-grid backdrop matching the onboarding canvas. */
+.app-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.115) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(96% 92% at 50% 24%, black 42%, rgba(0, 0, 0, 0.48) 82%, transparent 100%);
+  -webkit-mask-image: radial-gradient(96% 92% at 50% 24%, black 42%, rgba(0, 0, 0, 0.48) 82%, transparent 100%);
+}
+
+/* Logomark gradient tile (pale yellow -> mint -> lavender). */
+.logo-gradient {
+  background: linear-gradient(90deg, #f1f0a0 0%, #cfddcc 50%, #c9d0ec 100%);
+  box-shadow: 0 0 18px rgba(201, 208, 236, 0.25);
+}
+
+/* KPI tile tint: radial wash from the tile's accent (`--a`) plus a hairline
+   gradient along the bottom edge, per the wireframe KPI cards. */
+.kpi-tile {
+  background:
+    radial-gradient(120% 110% at 100% 0%, color-mix(in srgb, var(--a, #cfddcc) 14%, transparent), transparent 58%),
+    #0d0d0f;
+}
+.kpi-tile::after {
+  content: "";
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--a, #cfddcc), transparent);
+  opacity: 0.8;
+}
+
+/* Skeleton shimmer sweep (see components/Skeleton.tsx). */
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.09), transparent);
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-sweep {
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after {
+    animation: none;
+  }
+}
+
+/* Smooth transitions on interactive controls only (avoiding `*` prevents
+   compositing/diff overhead across Monaco, Recharts, and route switches). */
+a,
+button,
+input,
+select,
+textarea,
+[role="button"],
+[role="switch"] {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+  transition-duration: 130ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+button:active {
+  transition-duration: 80ms;
+}
+
+/* Crisp GPU-composited route transition (no layout/paint thrashing). */
+.page-enter {
+  animation: page-enter 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-enter {
+    animation: none;
+  }
+}
+
+/* Visible focus ring for keyboard users only (wireframe focus = pale yellow). */
+:focus-visible {
+  @apply outline-none ring-2 ring-ayellow/70 ring-offset-2 ring-offset-black;
+}
+
+::selection {
+  @apply bg-alav/40 text-fg;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-slate-700;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-600;
+}
+
+/* Native controls (repo select, scrollbars in Monaco panes) follow dark. */
+select,
+input,
+textarea {
+  color-scheme: dark;
+}
+
+/* --- Raycast-inspired onboarding & unlock visual system ----------------- */
+.onboarding-canvas {
+  background-color: #030305;
+  background-image:
+    radial-gradient(64% 48% at 50% -6%, rgba(201, 208, 236, 0.14), transparent 68%),
+    radial-gradient(42% 38% at 82% 18%, rgba(241, 240, 160, 0.075), transparent 72%),
+    radial-gradient(46% 42% at 18% 22%, rgba(207, 221, 204, 0.07), transparent 70%),
+    radial-gradient(90% 60% at 50% 108%, rgba(201, 208, 236, 0.05), transparent 65%);
+}
+
+.onboarding-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(72% 65% at 50% 34%, black 20%, rgba(0, 0, 0, 0.35) 75%, transparent 100%);
+  -webkit-mask-image: radial-gradient(72% 65% at 50% 34%, black 20%, rgba(0, 0, 0, 0.35) 75%, transparent 100%);
+}
+
+.onboarding-orb {
+  animation: aurora-breathe 9s ease-in-out infinite;
+}
+
+@keyframes aurora-breathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translate(-50%, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, 8px) scale(1.06);
+  }
+}
+
+.onboarding-logo-glow {
+  position: relative;
+}
+.onboarding-logo-glow::before {
+  content: "";
+  position: absolute;
+  inset: -26px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(241, 240, 160, 0.22) 0%,
+    rgba(207, 221, 204, 0.16) 38%,
+    rgba(201, 208, 236, 0.14) 60%,
+    transparent 76%
+  );
+  filter: blur(18px);
+  animation: logo-pulse 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes logo-pulse {
+  0%, 100% {
+    opacity: 0.75;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.step-enter {
+  animation: step-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.99);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.stagger-1 {
+  animation: fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+.stagger-2 {
+  animation: fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both;
+}
+.stagger-3 {
+  animation: fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+.stagger-4 {
+  animation: fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) 250ms both;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-shake {
+  animation: shake-x 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes shake-x {
+  10%, 90% {
+    transform: translateX(-2px);
+  }
+  20%, 80% {
+    transform: translateX(4px);
+  }
+  30%, 50%, 70% {
+    transform: translateX(-6px);
+  }
+  40%, 60% {
+    transform: translateX(6px);
+  }
+}
+
+.animate-pop-in {
+  animation: pop-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-orb,
+  .onboarding-logo-glow::before,
+  .step-enter,
+  .stagger-1,
+  .stagger-2,
+  .stagger-3,
+  .stagger-4,
+  .animate-shake,
+  .animate-pop-in {
+    animation: none !important;
+  }
+}

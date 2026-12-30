@@ -1,0 +1,53 @@
+[project]
+name = "devslm-backend"
+version = "0.1.0"
+description = "DevSLM API — real backend for the AI software engineering platform"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.115.5",
+    "uvicorn[standard]==0.32.1",
+    "sse-starlette==2.1.3",
+    "sqlmodel==0.0.22",
+    "pydantic==2.10.3",
+    "pydantic-settings==2.6.1",
+    "httpx==0.27.2",
+    "PyJWT==2.10.1",
+    "bcrypt==4.2.1",
+    "psycopg[binary]==3.2.3",
+    "langgraph==0.2.53",
+    "langchain-core==0.3.25",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["api*", "agents*", "db*", "security*", "integrations*", "llmops*", "mcp*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# Explicit rule set so `make lint` is deterministic across ruff versions: the
+# pyflakes/error defaults (ruff's documented default) rather than a moving
+# `ALL` set. The FastAPI `Depends(...)` default-argument idiom (B008) is a
+# deliberate pattern in every route, so it is not part of the gate.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.coverage.run]
+source = ["."]
+omit = ["tests/*", "sandbox/*"]
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:"]
