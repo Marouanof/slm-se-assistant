@@ -1,5 +1,10 @@
 # DevSLM Frontend
 
+> **Module owner and author:** OUALLALI Mohammed Amine (`@mohamed-amine-dev`)<br>
+> **Role:** Frontend & UI/UX Engineer<br>
+> **Module:** React/Vite/TypeScript frontend, design system, data layer and Playwright coverage<br>
+> **Academic context:** Cycle Ingénieur LSI — FST Tanger, Université Abdelmalek Essaâdi — 2026–2027
+
 <p align="center">
   <img src="../assets/devslm-logo.svg" alt="DevSLM logo: terminal prompt with circuit node on a pastel gradient tile" width="64" height="64">
 </p>
@@ -11,8 +16,8 @@
 The web interface for the DevSLM AI software engineering platform. It is a React + TypeScript single-page application built with Vite, styled with Tailwind CSS, and backed by the FastAPI API in `../backend/`.
 
 - Global project report: [`../README.md`](../README.md)
-- Platform overview: [`../PLATFORM_README.md`](../PLATFORM_README.md)
-- SLM research profile: [`../SLM_README.md`](../SLM_README.md)
+- Platform overview: [`../backend/PLATFORM_README.md`](../backend/PLATFORM_README.md)
+- SLM research profile: [`../research/SLM_README.md`](../research/SLM_README.md)
 
 ---
 
@@ -233,6 +238,6 @@ frontend/
 ## Related documentation
 
 - [README.md](../README.md) — global project report.
-- [PLATFORM_README.md](../PLATFORM_README.md) — complete platform architecture, backend, security, CI/CD and deployment guide.
-- [SLM_README.md](../SLM_README.md) — SLM benchmark, fine-tuning, quantization and CPU deployment study.
+- [backend/PLATFORM_README.md](../backend/PLATFORM_README.md) — complete platform architecture, backend, security, CI/CD and deployment guide.
+- [research/SLM_README.md](../research/SLM_README.md) — SLM benchmark, fine-tuning, quantization and CPU deployment study.
 - [LICENSE](../LICENSE) — MIT license.

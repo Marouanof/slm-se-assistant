@@ -1,13 +1,18 @@
 # SLM profile — benchmark, SFT v3, quantization and CPU deployment
 
+> **Module owner and author:** FAIK Marouane (`@Marouanof`)<br>
+> **Role:** Project Lead & SLM Research Engineer<br>
+> **Module:** SLM research, benchmark, SFT v3, quantization and CPU deployment<br>
+> **Academic context:** Cycle Ingénieur LSI — FST Tanger, Université Abdelmalek Essaâdi — 2026–2027
+
 <p align="center">
-  <img src="assets/slm-badges.svg" alt="Six tasks, 670 examples, Kaggle T4 training, Q4_K_M CPU deployment, Q8_0 reference, SFT v3 report">
+  <img src="../assets/slm-badges.svg" alt="Six tasks, 670 examples, Kaggle T4 training, Q4_K_M CPU deployment, Q8_0 reference, SFT v3 report">
 </p>
 
 <p align="center">
-  <a href="README.md">Global project report</a> ·
-  <a href="PLATFORM_README.md">Platform</a> ·
-  <a href="frontend/README.md">Frontend</a>
+  <a href="../README.md">Global project report</a> ·
+  <a href="../backend/PLATFORM_README.md">Platform</a> ·
+  <a href="../frontend/README.md">Frontend</a>
 </p>
 
 This document covers the SLM part of the project: the six-task benchmark,
@@ -24,7 +29,7 @@ not selected: it is larger, slower and lower on the unit-test valid-suite rate.
 Q4_K_M remains the deployment quantization.
 
 The canonical reports and notebook sources are under
-[`research/01_benchmark/current/`](research/01_benchmark/current/). That
+[`research/01_benchmark/current/`](01_benchmark/current/). That
 directory is the source of truth for the SLM results and the routing
 recommendation.
 
@@ -54,9 +59,9 @@ profiled on the CPU target.
 | CDC deliverable | Artifact | Status |
 |---|---|---|
 | Models ready to use | Q4_K_M GGUFs, manifest, checksums, Modelfiles and verifier | Q4_K_M package verified; private Kaggle package; Q8_0 is a reference only |
-| Evaluation report | [`final_report.md`](research/01_benchmark/current/final_report.md), [`quantized_report.md`](research/01_benchmark/current/quantization/quantized_report.md) and linked reports | Delivered |
+| Evaluation report | [`final_report.md`](01_benchmark/current/final_report.md), [`quantized_report.md`](01_benchmark/current/quantization/quantized_report.md) and linked reports | Delivered |
 | Reproducible benchmark | Harness, prompts, notebooks, scripts, reports and private data package with checksums | Delivered; private data and weights stay outside Git |
-| Demo ≤ 5 min | [`demo/`](research/01_benchmark/current/demo/) and [`integration_client.py`](research/01_benchmark/current/demo/integration_client.py) | Delivered |
+| Demo ≤ 5 min | [`demo/`](01_benchmark/current/demo/) and [`integration_client.py`](01_benchmark/current/demo/integration_client.py) | Delivered |
 
 ## Results at a glance
 
@@ -74,7 +79,7 @@ profile with the FP16 reference on the same routed tasks.
 | `unit_test_generation` | valid + kill all | 0.4824 | 0.5059 | +0.0235 |
 
 <p align="center">
-  <img src="assets/slm-quantization-gap.svg" alt="Bar chart of absolute gap vs FP16 across six tasks: code generation 0.0083, bug detection 0.0144, code completion 0.0241, code refactoring 0.0000, code explanation 0.0031, unit test generation 0.0235" width="900">
+  <img src="../assets/slm-quantization-gap.svg" alt="Bar chart of absolute gap vs FP16 across six tasks: code generation 0.0083, bug detection 0.0144, code completion 0.0241, code refactoring 0.0000, code explanation 0.0031, unit test generation 0.0235" width="900">
 </p>
 
 Q4_K_M is within noise of FP16. The only negative primary deltas are
@@ -98,7 +103,7 @@ Other measured results:
   vulnerability-detection metric.
 
 Full tables, ablations, confidence intervals and methods are in the
-[consolidated final report](research/01_benchmark/current/final_report.md).
+[consolidated final report](01_benchmark/current/final_report.md).
 
 ## Routing
 
@@ -134,20 +139,20 @@ two-model deployment profile.
 
 ## Key documents
 
-- [Current results index](research/01_benchmark/current/README.md)
-- [Consolidated final report](research/01_benchmark/current/final_report.md)
-- [Execution-based metrics and final routing](research/01_benchmark/current/execution_eval_results.md)
-- [Seven-model comparison](research/01_benchmark/current/comparison_sft_v3_all_models.md)
-- [SFT v3 data card](research/01_benchmark/current/sft_v3_data_card.md)
-- [Quantization report (Q4_K_M and Q8_0)](research/01_benchmark/current/quantization/quantized_report.md)
-- [Ollama quantization package](research/01_benchmark/current/quantization/README.md)
-- [Security audit and threat model](research/01_benchmark/current/security/security_report.md)
-- [Code-quality profiles (AST + Ruff)](research/01_benchmark/current/quality/README.md)
-- [Error-rate proxy](research/01_benchmark/current/errors/README.md)
-- [Local CPU TTFT/throughput profile](research/01_benchmark/current/performance/README.md)
-- [Full 670-example prompt A/B](research/01_benchmark/current/optimization/prompt_ab_full.md)
-- [Qwen2.5-7B generalist baseline](research/01_benchmark/current/baseline_generalist/generalist_baseline.md)
-- [Guarded 5-minute CPU demo](research/01_benchmark/current/demo/README.md)
+- [Current results index](01_benchmark/current/README.md)
+- [Consolidated final report](01_benchmark/current/final_report.md)
+- [Execution-based metrics and final routing](01_benchmark/current/execution_eval_results.md)
+- [Seven-model comparison](01_benchmark/current/comparison_sft_v3_all_models.md)
+- [SFT v3 data card](01_benchmark/current/sft_v3_data_card.md)
+- [Quantization report (Q4_K_M and Q8_0)](01_benchmark/current/quantization/quantized_report.md)
+- [Ollama quantization package](01_benchmark/current/quantization/README.md)
+- [Security audit and threat model](01_benchmark/current/security/security_report.md)
+- [Code-quality profiles (AST + Ruff)](01_benchmark/current/quality/README.md)
+- [Error-rate proxy](01_benchmark/current/errors/README.md)
+- [Local CPU TTFT/throughput profile](01_benchmark/current/performance/README.md)
+- [Full 670-example prompt A/B](01_benchmark/current/optimization/prompt_ab_full.md)
+- [Qwen2.5-7B generalist baseline](01_benchmark/current/baseline_generalist/generalist_baseline.md)
+- [Guarded 5-minute CPU demo](01_benchmark/current/demo/README.md)
 
 ## Repository layout
 
@@ -180,7 +185,7 @@ The canonical prompts are in
 `research/01_benchmark/harness/prompts/prompt_registry.py`. The current
 notebooks are under `research/01_benchmark/current/notebooks/`. Full Q4_K_M and
 Q8_0 reproduction and verification commands are in the
-[quantization README](research/01_benchmark/current/quantization/README.md).
+[quantization README](01_benchmark/current/quantization/README.md).
 
 ## Data and safety
 

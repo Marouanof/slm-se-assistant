@@ -1,18 +1,23 @@
 # DevSLM — AI Software Engineering Platform
 
+> **Module owner and author:** IBRAHIM ZARIOUH (`@ibrahimz-dev`)<br>
+> **Role:** Software Architect, Backend & DevSecOps Engineer<br>
+> **Module:** Platform architecture, FastAPI backend, inference gateway, agents, MCP, security and DevOps<br>
+> **Academic context:** Cycle Ingénieur LSI — FST Tanger, Université Abdelmalek Essaâdi — 2026–2027
+
 <p align="center">
-  <img src="assets/platform-badges.svg" alt="FastAPI backend, PostgreSQL database, React and Vite interface, Ollama with Q4_K_M runtime, Docker Compose and GitHub Actions">
+  <img src="../assets/platform-badges.svg" alt="FastAPI backend, PostgreSQL database, React and Vite interface, Ollama with Q4_K_M runtime, Docker Compose and GitHub Actions">
 </p>
 
 <p align="center">
-  <a href="README.md">Global project report</a> ·
-  <a href="SLM_README.md">SLM research</a> ·
-  <a href="frontend/README.md">Frontend</a>
+  <a href="../README.md">Global project report</a> ·
+  <a href="../research/SLM_README.md">SLM research</a> ·
+  <a href="../frontend/README.md">Frontend</a>
 </p>
 
 DevSLM is a local-first AI software engineering workspace that connects a React dashboard, a FastAPI backend, a multi-agent workflow engine, an inference gateway and small language models running on CPU through Ollama. It brings code review, test generation, debugging, documentation, CI/CD, deployment assistance and security controls into one application.
 
-> The global project report is **[README.md](README.md)**. The SLM benchmark, fine-tuning, quantization and deployment study has its own document: **[SLM profile — SLM_README.md](SLM_README.md)**.
+> The global project report is **[README.md](../README.md)**. The SLM benchmark, fine-tuning, quantization and deployment study has its own document: **[SLM profile — research/SLM_README.md](../research/SLM_README.md)**.
 
 ---
 
@@ -58,7 +63,7 @@ The application serves two quantized Qwen2.5-Coder profiles through the inferenc
 | Code generation, bug detection, code completion | `slm-qwen3-base:q4_k_m` |
 | Code refactoring, code explanation, unit-test generation | `slm-qwen15-sft-v3:q4_k_m` |
 
-The gateway resolves each request from an explicit task hint sent by the backend, applies greedy decoding, enforces a token cap and a free-RAM guard, and reports usage and latency metrics. The complete benchmark, SFT v3, quantization and CPU deployment study is documented in [SLM_README.md](SLM_README.md).
+The gateway resolves each request from an explicit task hint sent by the backend, applies greedy decoding, enforces a token cap and a free-RAM guard, and reports usage and latency metrics. The complete benchmark, SFT v3, quantization and CPU deployment study is documented in [research/SLM_README.md](../research/SLM_README.md).
 
 Model weights, GGUF archives and benchmark datasets are stored outside the repository and are never committed.
 
@@ -181,7 +186,7 @@ Use `make PY=python test` (and the same for `lint`) when the host interpreter is
 
 ## CI/CD workflow
 
-The workflow in [`.github/workflows/devslm.yml`](.github/workflows/devslm.yml) embeds DevSLM into GitHub Actions and is triggered manually with `workflow_dispatch`:
+The workflow in [`.github/workflows/devslm.yml`](../.github/workflows/devslm.yml) embeds DevSLM into GitHub Actions and is triggered manually with `workflow_dispatch`:
 
 - **Scan mode (default):** authenticates to a running DevSLM instance, runs the quality and dependency scan, and executes the red-team harness.
 - **Review mode (`mode=review` + `pr_number`):** authenticates, runs AI code review, generates and sandbox-runs tests for changed Python files, runs quality and dependency scans, then posts one consolidated PR comment.
@@ -230,22 +235,22 @@ Additional controls include local-first authentication with bcrypt-hashed creden
 ```text
 .
 ├── backend/                  FastAPI API, agents, security pipeline, MCP server, sandbox, tests
+│   └── PLATFORM_README.md    This platform overview and backend/DevSecOps report
 ├── frontend/                 React + Vite + TypeScript dashboard and Playwright suite
+│   └── README.md             Frontend module overview
 ├── inference-gateway/        /v1 inference contract, routing, RAM guard and telemetry
 ├── research/                 SLM benchmark, SFT, quantization and security study
+│   └── SLM_README.md         SLM profile and research report
 ├── assets/                   README visual assets: logo, SVG banner, badges and chart
 ├── .github/workflows/        DevSLM GitHub Actions integration
 ├── docker-compose.yml        PostgreSQL, Ollama, gateway, backend and frontend stack
 ├── Makefile                  Common development shortcuts
 ├── .env.example              Environment template
-├── README.md                 Global project report
-├── SLM_README.md             SLM profile and research report
-├── PLATFORM_README.md        This platform overview
-└── frontend/README.md        Frontend module overview
+└── README.md                 Global project report
 ```
 
 ---
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](../LICENSE).

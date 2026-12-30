@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="SLM_README.md">SLM research</a> ·
-  <a href="PLATFORM_README.md">Platform</a> ·
+  <a href="research/SLM_README.md">SLM research</a> ·
+  <a href="backend/PLATFORM_README.md">Platform</a> ·
   <a href="frontend/README.md">Frontend</a> ·
   <a href="research/01_benchmark/current/README.md">Research index</a>
 </p>
@@ -20,7 +20,7 @@
 | Project | DevSLM — AI Software Engineering Platform |
 | Document | Global project report |
 | Repository | [Marouanof/slm-se-assistant](https://github.com/Marouanof/slm-se-assistant) |
-| Contributors | Marouanof · ibrahimz-dev · mohamed-amine-dev |
+| Authors | FAIK Marouane ([@Marouanof](https://github.com/Marouanof)) · IBRAHIM ZARIOUH ([@ibrahimz-dev](https://github.com/ibrahimz-dev)) · OUALLALI Mohammed Amine ([@mohamed-amine-dev](https://github.com/mohamed-amine-dev)) |
 | License | MIT |
 | Status | Final |
 
@@ -83,11 +83,13 @@ The project pursues three complementary objectives:
 
 ## 2. Team and responsibility matrix
 
-| Contributor | Primary responsibility | Main deliverables | Module documentation |
-| --- | --- | --- | --- |
-| **Marouanof** | SLM research and evaluation | Benchmark harness, SFT v3 experiments, quantization study, CPU profile, security evaluation, model routing and public SLM report | [`SLM_README.md`](SLM_README.md) · [`research/01_benchmark/current/`](research/01_benchmark/current/README.md) |
-| **ibrahimz-dev** | Backend, platform integration and DevSecOps | FastAPI API, inference gateway integration, agents and workflows, MCP gateway, security pipeline, sandbox, CI/CD, deployment assistance and platform documentation | [`PLATFORM_README.md`](PLATFORM_README.md) |
-| **mohamed-amine-dev** | Frontend engineering | React/Vite/TypeScript application, screen composition, dark design system, API/SSE client layer and Playwright interface coverage | [`frontend/README.md`](frontend/README.md) |
+| Contributor | Role | Primary responsibility | Main deliverables | Module documentation |
+| --- | --- | --- | --- | --- |
+| **FAIK Marouane**<br>`@Marouanof` | Project Lead & SLM Research Engineer | SLM research and evaluation | Benchmark harness, SFT v3 experiments, quantization study, CPU profile, security evaluation, model routing and public SLM report | [`research/SLM_README.md`](research/SLM_README.md) · [`research/01_benchmark/current/`](research/01_benchmark/current/README.md) |
+| **IBRAHIM ZARIOUH**<br>`@ibrahimz-dev` | Software Architect, Backend & DevSecOps Engineer | Backend, platform integration and DevSecOps | FastAPI API, inference gateway integration, agents and workflows, MCP gateway, security pipeline, sandbox, CI/CD, deployment assistance and platform documentation | [`backend/PLATFORM_README.md`](backend/PLATFORM_README.md) |
+| **OUALLALI Mohammed Amine**<br>`@mohamed-amine-dev` | Frontend & UI/UX Engineer | Frontend engineering and user experience | React/Vite/TypeScript application, screen composition, dark design system, API/SSE client layer and Playwright interface coverage | [`frontend/README.md`](frontend/README.md) |
+
+Each module report (`research/SLM_README.md`, `backend/PLATFORM_README.md` and `frontend/README.md`) opens with an explicit ownership block naming its author, role, module scope and academic context.
 
 The three modules share one integration boundary: the frontend calls the authenticated backend over REST and server-sent events, the backend sends task hints to the inference gateway over the `/v1/*` contract, and the gateway resolves each task to the appropriate Q4_K_M Ollama tag.
 
@@ -451,8 +453,8 @@ At the platform level, the project transforms those models into a usable enginee
 | Document | Scope |
 | --- | --- |
 | [`README.md`](README.md) | This global project report. |
-| [`SLM_README.md`](SLM_README.md) | SLM profile, benchmark results, quantization, CPU deployment and SLM deliverables. |
-| [`PLATFORM_README.md`](PLATFORM_README.md) | Platform architecture, features, configuration, security, CI/CD and development guide. |
+| [`research/SLM_README.md`](research/SLM_README.md) | SLM profile, benchmark results, quantization, CPU deployment and SLM deliverables. |
+| [`backend/PLATFORM_README.md`](backend/PLATFORM_README.md) | Platform architecture, features, configuration, security, CI/CD and development guide. |
 | [`frontend/README.md`](frontend/README.md) | Frontend stack, screens, design system, data layer and Playwright tests. |
 
 ### SLM research artifacts
