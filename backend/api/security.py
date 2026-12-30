@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -40,25 +41,63 @@ MAX_SCAN_FILES = 60
 MAX_SCAN_CHARS = 60_000
 
 
+def _to_utc_iso(dt: datetime | None) -> str:
+    if dt is None:
+        return ""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc).isoformat()
+    return dt.astimezone(timezone.utc).isoformat()
+
+
 @router.get("/counts")
 def counts(window: str = "24h", session: Session = Depends(get_session)):
     def _count(category: str) -> int:
-        return session.exec(
-            select(func.count()).select_from(ThreatEvent).where(ThreatEvent.category == category)
+        return int(
+            session.exec(
+                select(func.count()).select_from(ThreatEvent).where(ThreatEvent.category == category)
+            ).one()
+            or 0
+        )
+
+    threats_detected = int(session.exec(select(func.count()).select_from(ThreatEvent)).one() or 0)
+    blocked_prompts = _count("input_blocked")
+    tool_violations = _count("tool_blocked")
+    output_redacted = _count("output_redacted")
+    input_secrets = _count("input_secret_scrubbed")
+    pending_approvals = int(
+        session.exec(
+            select(func.count()).select_from(Approval).where(Approval.status == "pending")
         ).one()
+        or 0
+    )
 
     return {
         "window": window,
-        "blockedPrompts": _count("input_blocked"),
-        "secretsFiltered": _count("output_redacted"),
-        "toolViolations": _count("tool_blocked"),
-        "unsafeOutputs": _count("output_redacted"),
+        # Overview metrics
+        "threatsDetected": threats_detected,
+        "blockedRequests": blocked_prompts + tool_violations,
+        "secretsDetected": output_redacted + input_secrets,
+        "pendingApprovals": pending_approvals,
+        # Legacy fields preserved for API compatibility
+        "blockedPrompts": blocked_prompts,
+        "secretsFiltered": output_redacted,
+        "toolViolations": tool_violations,
+        "unsafeOutputs": output_redacted,
     }
 
 
 def _threat_public(t: ThreatEvent) -> dict:
-    return {"id": t.id, "category": t.category, "severity": t.severity, "detector": t.detector,
-            "detail": t.detail, "rawInput": t.raw_input, "action": t.action, "agentId": t.agent_id}
+    return {
+        "id": t.id,
+        "category": t.category,
+        "severity": t.severity,
+        "detector": t.detector,
+        "detail": t.detail,
+        "rawInput": t.raw_input,
+        "action": t.action,
+        "agentId": t.agent_id,
+        "createdAt": _to_utc_iso(t.created_at),
+    }
 
 
 @router.get("/threats")

@@ -45,6 +45,63 @@ def test_ci_logs_stream(client, repo):
     assert "[DONE]" in body
 
 
+def test_ci_runs_prunes_stale_rows(client, repo):
+    """Runs GitHub no longer returns must not linger in the DevOps page.
+
+    Regression: /runs upserted live runs but returned every DB row for the
+    repo, so runs from a deleted/recreated repository (same name) kept
+    showing after a fresh start.
+    """
+    from sqlmodel import Session
+
+    from db.models import WorkflowRun
+    from db.session import engine
+
+    with Session(engine) as session:
+        session.add(WorkflowRun(id="999001", repo=repo["fullName"], name="stale"))
+        session.commit()
+
+    runs = client.get(f"/api/ci/runs?repo={repo['fullName']}").json()["runs"]
+    ids = [r["id"] for r in runs]
+    assert "999001" not in ids
+    assert "1001" in ids
+
+
+def test_github_client_survives_concurrent_calls():
+    """Regression: list_workflow_runs used `async with _client()`, closing the
+    shared pooled client — concurrent polls (DevOps page polls every 5s) then
+    failed with "Cannot open a client instance more than once" (HTTP 500)."""
+    import asyncio
+    import importlib
+
+    import httpx
+
+    from integrations import github_app
+
+    # conftest's autouse fake replaces list_workflow_runs on the module;
+    # reload to get the real implementation, then restore _client afterwards
+    # (the fixture teardown re-applies the fakes for subsequent tests).
+    real = importlib.reload(github_app)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"workflow_runs": [{"id": 1}]})
+
+    shared = real._RetryClient(transport=httpx.MockTransport(handler))
+    original_client = real._client
+    real._client = lambda: shared  # type: ignore[assignment]
+    try:
+        async def go():
+            return await asyncio.gather(
+                *[real.list_workflow_runs(f"octo/demo{i}") for i in range(5)]
+            )
+
+        results = asyncio.run(go())
+        assert all(r == [{"id": 1}] for r in results)
+        assert not shared.is_closed
+    finally:
+        real._client = original_client
+
+
 def test_webhook_persists_signed_run(client):
     payload = {
         "repository": {"full_name": "octo/demo"},

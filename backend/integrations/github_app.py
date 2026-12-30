@@ -133,18 +133,21 @@ class _RetryClient(httpx.AsyncClient):
 
     async def send(self, request, **kwargs):  # type: ignore[override]
         last_exc: Exception | None = None
-        for attempt in range(4):
+        for attempt in range(6):
             try:
                 return await super().send(request, **kwargs)
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                 last_exc = exc
-                if attempt < 3:
-                    await asyncio.sleep(min(0.35 * (2 ** attempt), 2.0))
+                if attempt < 5:
+                    await asyncio.sleep(min(0.35 * (2 ** attempt), 3.0))
         assert last_exc is not None
         raise last_exc
 
 
 def _client() -> httpx.AsyncClient:
+    # Shared pooled client: callers must NEVER use `async with _client()` —
+    # exiting the block closes the singleton and concurrent requests then
+    # fail with "Cannot open a client instance more than once".
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
@@ -375,10 +378,10 @@ async def list_issues(repo: str, state: str = "open", limit: int = 20, labels: s
     params: dict = {"state": state, "per_page": max(1, min(limit, 100))}
     if labels:
         params["labels"] = labels
-    async with _client() as client:
-        resp = await client.get(f"{GITHUB_API}/repos/{repo}/issues", headers=_headers(), params=params)
-        resp.raise_for_status()
-        items = resp.json()
+    client = _client()
+    resp = await client.get(f"{GITHUB_API}/repos/{repo}/issues", headers=_headers(), params=params)
+    resp.raise_for_status()
+    items = resp.json()
     issues = [
         {
             "number": it.get("number"),
@@ -399,14 +402,14 @@ async def search_code(repo: str, query: str, limit: int = 10) -> dict:
     """GitHub code search scoped to one repository (text-match fragments included)."""
     if not query.strip():
         return {"repo": repo, "query": query, "count": 0, "matches": [], "source": "github"}
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/search/code",
-            headers=_headers("application/vnd.github.text-match+json"),
-            params={"q": f"{query} repo:{repo}", "per_page": max(1, min(limit, 50))},
-        )
-        resp.raise_for_status()
-        items = resp.json().get("items", [])
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/search/code",
+        headers=_headers("application/vnd.github.text-match+json"),
+        params={"q": f"{query} repo:{repo}", "per_page": max(1, min(limit, 50))},
+    )
+    resp.raise_for_status()
+    items = resp.json().get("items", [])
     matches = [
         {
             "path": it.get("path", ""),
@@ -434,17 +437,17 @@ async def create_pr_comment(
     payload: dict = {"body": body}
     if path and line and line > 0:
         payload.update({"path": path, "line": line, "side": "RIGHT"})
-    async with _client() as client:
+    client = _client()
+    resp = await client.post(
+        f"{GITHUB_API}/repos/{repo}/pulls/{pr}/comments", headers=_headers(), json=payload
+    )
+    if resp.status_code >= 400 and path and line:
+        # Line may not be part of the diff; retry as a PR conversation comment.
         resp = await client.post(
-            f"{GITHUB_API}/repos/{repo}/pulls/{pr}/comments", headers=_headers(), json=payload
+            f"{GITHUB_API}/repos/{repo}/issues/{pr}/comments", headers=_headers(), json={"body": body}
         )
-        if resp.status_code >= 400 and path and line:
-            # Line may not be part of the diff; retry as a PR conversation comment.
-            resp = await client.post(
-                f"{GITHUB_API}/repos/{repo}/issues/{pr}/comments", headers=_headers(), json={"body": body}
-            )
-        resp.raise_for_status()
-        return resp.json()
+    resp.raise_for_status()
+    return resp.json()
 
 
 async def _get_default_branch(repo: str) -> str:
@@ -509,36 +512,36 @@ async def commit_file(
 
 
 async def list_workflow_runs(repo: str, limit: int = 20) -> list[dict]:
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/actions/runs",
-            headers=_headers(),
-            params={"per_page": limit},
-        )
-        resp.raise_for_status()
-        return resp.json().get("workflow_runs", [])
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/actions/runs",
+        headers=_headers(),
+        params={"per_page": limit},
+    )
+    resp.raise_for_status()
+    return resp.json().get("workflow_runs", [])
 
 
 async def get_run_jobs(repo: str, run_id: str | int) -> list[dict]:
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/actions/runs/{run_id}/jobs",
-            headers=_headers(),
-            params={"per_page": 100},
-        )
-        resp.raise_for_status()
-        return resp.json().get("jobs", [])
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/actions/runs/{run_id}/jobs",
+        headers=_headers(),
+        params={"per_page": 100},
+    )
+    resp.raise_for_status()
+    return resp.json().get("jobs", [])
 
 
 async def get_job_logs(repo: str, job_id: str | int) -> str:
-    async with _client() as client:
-        resp = await client.get(
-            f"{GITHUB_API}/repos/{repo}/actions/jobs/{job_id}/logs", headers=_headers()
-        )
-        if resp.status_code == 404:
-            return ""
-        resp.raise_for_status()
-        return resp.text
+    client = _client()
+    resp = await client.get(
+        f"{GITHUB_API}/repos/{repo}/actions/jobs/{job_id}/logs", headers=_headers()
+    )
+    if resp.status_code == 404:
+        return ""
+    resp.raise_for_status()
+    return resp.text
 
 
 # --------------------------------------------------------------------------------------
@@ -549,20 +552,20 @@ async def get_job_logs(repo: str, job_id: str | int) -> str:
 async def create_deployment(
     repo: str, ref: str, environment: str, description: str = "DevSLM promotion"
 ) -> dict:
-    async with _client() as client:
-        resp = await client.post(
-            f"{GITHUB_API}/repos/{repo}/deployments",
-            headers=_headers(),
-            json={
-                "ref": ref,
-                "environment": environment,
-                "description": description,
-                "auto_merge": False,
-                "required_contexts": [],
-            },
-        )
-        resp.raise_for_status()
-        return resp.json()
+    client = _client()
+    resp = await client.post(
+        f"{GITHUB_API}/repos/{repo}/deployments",
+        headers=_headers(),
+        json={
+            "ref": ref,
+            "environment": environment,
+            "description": description,
+            "auto_merge": False,
+            "required_contexts": [],
+        },
+    )
+    resp.raise_for_status()
+    return resp.json()
 
 
 async def create_deployment_status(
@@ -575,14 +578,14 @@ async def create_deployment_status(
     payload: dict = {"state": state, "description": description}
     if environment_url:
         payload["environment_url"] = environment_url
-    async with _client() as client:
-        resp = await client.post(
-            f"{GITHUB_API}/repos/{repo}/deployments/{deployment_id}/statuses",
-            headers=_headers(),
-            json=payload,
-        )
-        resp.raise_for_status()
-        return resp.json()
+    client = _client()
+    resp = await client.post(
+        f"{GITHUB_API}/repos/{repo}/deployments/{deployment_id}/statuses",
+        headers=_headers(),
+        json=payload,
+    )
+    resp.raise_for_status()
+    return resp.json()
 
 
 # --------------------------------------------------------------------------------------

@@ -23,9 +23,18 @@ def test_toggle_changes_behaviour(client):
 
 def test_counts_read_threat_table(client):
     counts = client.get("/api/security/counts").json()
-    assert set(counts) >= {"blockedPrompts", "secretsFiltered", "toolViolations", "unsafeOutputs"}
-    assert all(isinstance(counts[k], int) for k in
-               ("blockedPrompts", "secretsFiltered", "toolViolations", "unsafeOutputs"))
+    expected = {
+        "threatsDetected",
+        "blockedRequests",
+        "secretsDetected",
+        "pendingApprovals",
+        "blockedPrompts",
+        "secretsFiltered",
+        "toolViolations",
+        "unsafeOutputs",
+    }
+    assert set(counts) >= expected
+    assert all(isinstance(counts[k], int) for k in expected)
 
 
 def test_check_input_flags_injection(client):

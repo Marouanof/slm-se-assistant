@@ -85,6 +85,14 @@ async def runs(repo: str = "", session: Session = Depends(get_session)):
         raise github_error(exc) from exc
     for item in live:
         _sync_run(session, repo, item)
+    session.flush()
+    # Prune cached runs GitHub no longer returns (deleted workflows, or a
+    # deleted-and-recreated repository reusing the same name) so the DevOps
+    # page never shows the previous incarnation's runs after a fresh start.
+    live_ids = {str(item.get("id")) for item in live}
+    for stale in session.exec(select(WorkflowRun).where(WorkflowRun.repo == repo)).all():
+        if stale.id not in live_ids:
+            session.delete(stale)
     session.commit()
     rows = session.exec(
         select(WorkflowRun).where(WorkflowRun.repo == repo).order_by(WorkflowRun.created_at.desc())
