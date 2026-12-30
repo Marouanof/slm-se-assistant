@@ -2,7 +2,7 @@
 
 DevSLM is a local-first AI software engineering workspace that connects a React dashboard, a FastAPI backend, a multi-agent workflow engine, an inference gateway and small language models running on CPU through Ollama. It brings code review, test generation, debugging, documentation, CI/CD, deployment assistance and security controls into one application.
 
-> The SLM benchmark, fine-tuning, quantization and deployment study has its own document: **[SLM profile — README.md](README.md)**.
+> The global project report is **[README.md](README.md)**. The SLM benchmark, fine-tuning, quantization and deployment study has its own document: **[SLM profile — SLM_README.md](SLM_README.md)**.
 
 ---
 
@@ -60,7 +60,7 @@ The application serves two quantized Qwen2.5-Coder profiles through the inferenc
 | Code generation, bug detection, code completion | `slm-qwen3-base:q4_k_m` |
 | Code refactoring, code explanation, unit-test generation | `slm-qwen15-sft-v3:q4_k_m` |
 
-The gateway resolves each request from an explicit task hint sent by the backend, applies greedy decoding, enforces a token cap and a free-RAM guard, and reports usage and latency metrics. The complete benchmark, SFT v3, quantization and CPU deployment study is documented in [README.md](README.md); the external QLoRA fine-tuning package is in [finetune/README.md](finetune/README.md).
+The gateway resolves each request from an explicit task hint sent by the backend, applies greedy decoding, enforces a token cap and a free-RAM guard, and reports usage and latency metrics. The complete benchmark, SFT v3, quantization and CPU deployment study is documented in [SLM_README.md](SLM_README.md); the external QLoRA fine-tuning package is in [finetune/README.md](finetune/README.md).
 
 Model weights, GGUF archives and benchmark datasets are stored outside the repository and are never committed.
 
@@ -228,8 +228,10 @@ Additional controls include local-first authentication with bcrypt-hashed creden
 ├── docker-compose.yml        PostgreSQL, Ollama, gateway, backend and frontend stack
 ├── Makefile                  Common development shortcuts
 ├── .env.example              Environment template
-├── README.md                 SLM profile and research report
-└── PLATFORM_README.md        This platform overview
+├── README.md                 Global project report
+├── SLM_README.md             SLM profile and research report
+├── PLATFORM_README.md        This platform overview
+└── frontend/README.md        Frontend module overview
 ```
 
 ---

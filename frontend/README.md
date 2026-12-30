@@ -2,8 +2,9 @@
 
 The web interface for the DevSLM AI software engineering platform. It is a React + TypeScript single-page application built with Vite, styled with Tailwind CSS, and backed by the FastAPI API in `../backend/`.
 
+- Global project report: [`../README.md`](../README.md)
 - Platform overview: [`../PLATFORM_README.md`](../PLATFORM_README.md)
-- SLM research profile: [`../README.md`](../README.md)
+- SLM research profile: [`../SLM_README.md`](../SLM_README.md)
 
 ---
 
@@ -209,7 +210,8 @@ frontend/
 
 ## Related documentation
 
+- [README.md](../README.md) — global project report.
 - [PLATFORM_README.md](../PLATFORM_README.md) — complete platform architecture, backend, security, CI/CD and deployment guide.
-- [README.md](../README.md) — SLM benchmark, fine-tuning, quantization and CPU deployment study.
+- [SLM_README.md](../SLM_README.md) — SLM benchmark, fine-tuning, quantization and CPU deployment study.
 - [finetune/README.md](../finetune/README.md) — external QLoRA fine-tuning workflow.
 - [LICENSE](../LICENSE) — MIT license.
