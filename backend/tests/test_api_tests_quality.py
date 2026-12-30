@@ -151,6 +151,31 @@ def test_run_all_stream(client, repo, monkeypatch):
     assert "[DONE]" in body
 
 
+def test_verbose_pytest_output_parses_and_names_tests():
+    """RUN ALL uses `pytest -v` (per-test PASSED/FAILED lines) — the summary,
+    coverage and collection-error parsing must keep working on that format."""
+    from security.sandbox import _result
+
+    output = (
+        "============================= test session starts ==============================\n"
+        "test_generated.py::test_ok PASSED                                  [ 50%]\n"
+        "test_generated.py::test_bad FAILED                                 [100%]\n"
+        "================================== FAILURES ==================================\n"
+        "_______________________________ test_bad ________________________________\n"
+        "assert 1 == 2\n"
+        "=========================== short test summary info ============================\n"
+        "FAILED test_generated.py::test_bad - assert 1 == 2\n"
+        "========================= 1 failed, 1 passed in 0.42s ==========================\n"
+        "TOTAL                          120     70    42%\n"
+    )
+    result = _result("def test_ok():\n    assert True\n", output, runtime_ms=420, sandboxed=True)
+    assert result["passed"] == 1
+    assert result["failed"] == 1
+    assert result["coverage"] == 0.42
+    assert result["collectionError"] is False
+    assert "test_ok PASSED" in result["output"]
+
+
 # --- quality -----------------------------------------------------------------------------
 
 

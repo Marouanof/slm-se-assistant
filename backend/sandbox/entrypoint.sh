@@ -40,4 +40,6 @@ else
     COV="--cov=."
 fi
 
-exec python -m pytest -q -p no:cacheprovider $COV --cov-report=term-missing "/tmp/$TEST_FILE"
+# -v (not -q): the Tests page log must name every test PASSED/FAILED, not "..F.".
+# -u: unbuffered stdout so RUN ALL streams lines live instead of in one blob at exit.
+exec python -u -m pytest -v -p no:cacheprovider $COV --cov-report=term-missing "/tmp/$TEST_FILE"

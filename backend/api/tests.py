@@ -600,7 +600,7 @@ def _result_summary(result: dict) -> dict:
         "errors": result.get("errors", 0),
         "coverage": result.get("coverage"),
         "sandboxed": result.get("sandboxed", False),
-        "output": (result.get("output") or "")[-2000:],
+        "output": (result.get("output") or "")[-20000:],
     }
 
 

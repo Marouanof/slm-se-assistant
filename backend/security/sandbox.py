@@ -231,11 +231,13 @@ async def run_test_file_host(
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPATH": workdir,
             "COVERAGE_FILE": str(Path(workdir) / ".coverage"),
+            "PYTHONUNBUFFERED": "1",
             # GUI targets (e.g. PyQt apps) must import headlessly on the host.
             "QT_QPA_PLATFORM": os.environ.get("QT_QPA_PLATFORM", "offscreen"),
         }
         cov_arg = f"--cov={target}" if target else "--cov=."
-        cmd = ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", cov_arg, "--cov-report=term-missing", filename]
+        # -v/-u mirror the sandbox entrypoint: per-test lines, streamed live.
+        cmd = ["python", "-u", "-m", "pytest", "-v", "-p", "no:cacheprovider", cov_arg, "--cov-report=term-missing", filename]
         started = time.perf_counter()
         proc = await asyncio.create_subprocess_exec(
             *cmd, cwd=workdir,
