@@ -24,7 +24,7 @@
 | License | MIT |
 | Status | Final |
 
-> **Abstract.** DevSLM is an integrated software engineering platform that combines a local-first web workspace, a FastAPI backend, a multi-agent orchestration layer, a secure tool-execution pipeline and a CPU-friendly small language model (SLM) inference stack. The project evaluates six software engineering tasks on 670 execution-based examples, builds and evaluates an SFT v3 adapter with LoRA/QLoRA on Kaggle T4 GPUs, and deploys a two-model Q4_K_M profile through an inference gateway backed by Ollama. The selected deployment preserves FP16 quality within a maximum absolute gap of 0.0241 across the six tasks, completes all 670 examples with zero errors, and runs on a CPU-only laptop with a warm time-to-first-token median of approximately 2.3 seconds. The platform integrates these models into ten application screens, six specialist agents, a seven-node LangGraph workflow, an MCP tool gateway, a six-stage security pipeline and an automated GitHub Actions review workflow.
+> **Abstract.** DevSLM is an integrated software engineering platform that combines a local-first web workspace, a FastAPI backend, a multi-agent orchestration layer, a secure tool-execution pipeline and a CPU-friendly small language model (SLM) inference stack. The project evaluates six software engineering tasks on 670 execution-based examples, builds and evaluates an SFT v3 adapter with LoRA/QLoRA on Kaggle T4 GPUs, and deploys a two-model Q4_K_M profile through an inference gateway backed by Ollama. The selected deployment preserves FP16 quality within a maximum absolute gap of 0.0241 across the six tasks, completes all 670 examples with zero errors, and runs on a CPU-only laptop with a warm time-to-first-token median of approximately 2.3 seconds. The platform integrates these models into ten application screens, six specialist agents, a seven-node LangGraph workflow, an MCP tool gateway, a six-stage security pipeline and an on-demand GitHub Actions review and scan workflow.
 
 **Keywords:** small language models · code generation · software engineering · LoRA/QLoRA · quantization · CPU inference · multi-agent systems · DevSecOps · model evaluation
 
@@ -321,14 +321,14 @@ The MCP server implements JSON-RPC 2.0 over Streamable HTTP at `/mcp` and provid
 
 ### 5.5 CI/CD and DevOps integration
 
-The GitHub Actions workflow in [`.github/workflows/devslm.yml`](.github/workflows/devslm.yml) connects a running DevSLM instance to pull-request and default-branch events:
+The GitHub Actions workflow in [`.github/workflows/devslm.yml`](.github/workflows/devslm.yml) is triggered manually with `workflow_dispatch`, so the public repository does not depend on hosted backend credentials for every commit:
 
-- **Pull requests:** authenticate to DevSLM, run AI code review, generate and sandbox-run tests for changed Python files, run quality and dependency scans, and publish one consolidated PR comment.
-- **Push to `main` / `master`:** authenticate, run the quality scan and execute the red-team harness.
+- **Scan mode (default):** authenticate to DevSLM, run the quality and dependency scan, and execute the red-team harness.
+- **Review mode (`mode=review` with a PR number):** authenticate to DevSLM, run AI code review, generate and sandbox-run tests for changed Python files, run quality and dependency scans, and publish one consolidated PR comment.
 - **Deployment assistance:** promotion requests enter the approval queue; environment health checks use configurable staging, canary and production URLs.
 - **CI diagnosis:** failed GitHub Actions runs expose step logs and can trigger automated root-cause diagnosis that streams back to the DevOps screen.
 
-The workflow supports `DEVSLM_API_TOKEN` or `DEVSLM_ADMIN_EMAIL` + `DEVSLM_ADMIN_PASSWORD` authentication and uses GitHub's built-in `GITHUB_TOKEN` with pull-request write permission for comments.
+The workflow supports `DEVSLM_API_TOKEN` or `DEVSLM_ADMIN_EMAIL` + `DEVSLM_ADMIN_PASSWORD` authentication and, in review mode, uses GitHub's built-in `GITHUB_TOKEN` with pull-request write permission for comments.
 
 ---
 

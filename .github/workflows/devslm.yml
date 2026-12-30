@@ -1,11 +1,14 @@
 name: DevSLM Assistant
 
-# Runs the DevSLM assistant inside CI/CD:
-#   * on a pull request → AI code review, test generation + sandboxed run,
+# Manual DevSLM CI/CD integration.
+# The public repository has no hosted DevSLM backend configured, so the workflow
+# is intentionally triggered only by workflow_dispatch from the Actions tab.
+#   * mode=review + pr_number → AI code review, test generation + sandboxed run,
 #     quality/security scan, then a single PR comment with the results;
-#   * on a push to the default branch → quality + dependency scan (deploy assist).
+#   * mode=scan (default) → quality + dependency scan and red-team harness.
 #
-# The workflow talks to a running DevSLM backend. Configure repository secrets:
+# The workflow talks to a running DevSLM backend. Configure repository secrets
+# before launching it manually:
 #   DEVSLM_API_URL        e.g. https://devslm.example.com   (no trailing slash)
 #   DEVSLM_ADMIN_EMAIL    the DevSLM admin login
 #   DEVSLM_ADMIN_PASSWORD the DevSLM admin password
@@ -14,11 +17,20 @@ name: DevSLM Assistant
 # GitHub's GITHUB_TOKEN is used (with pull-requests:write) to post the comment.
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-  push:
-    branches: [main, master]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run the default quality/red-team scan or a pull-request review"
+        required: true
+        default: scan
+        type: choice
+        options:
+          - scan
+          - review
+      pr_number:
+        description: "Pull request number (required when mode=review)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -30,12 +42,20 @@ concurrency:
 
 jobs:
   review:
-    if: github.event_name == 'pull_request'
+    if: inputs.mode == 'review'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Validate pull request number
+        env:
+          PR: ${{ inputs.pr_number }}
+        run: |
+          if ! [[ "${PR:-}" =~ ^[0-9]+$ ]]; then
+            echo "::error::pr_number is required and must be numeric when mode=review"; exit 1
+          fi
 
       - name: Authenticate to DevSLM
         id: auth
@@ -67,7 +87,7 @@ jobs:
           API: ${{ secrets.DEVSLM_API_URL }}
           TOKEN: ${{ steps.auth.outputs.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
           curl -fsS -X POST "$API/api/analyze" \
@@ -80,7 +100,7 @@ jobs:
           API: ${{ secrets.DEVSLM_API_URL }}
           TOKEN: ${{ steps.auth.outputs.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ inputs.pr_number }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
@@ -116,7 +136,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           API: ${{ secrets.DEVSLM_API_URL }}
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
           findings=$(jq -r '.findings[]? | "- **\(.severity)** \(.path):\(.line) — \(.message)"' review.json 2>/dev/null | head -20)
@@ -140,10 +160,10 @@ jobs:
           gh pr comment "$PR" --body-file comment.md
 
   deploy-assist:
-    if: github.event_name == 'push'
+    if: inputs.mode != 'review'
     runs-on: ubuntu-latest
     steps:
-      - name: Authenticate and scan default branch
+      - name: Authenticate and scan repository
         env:
           API: ${{ secrets.DEVSLM_API_URL }}
           TOKEN: ${{ secrets.DEVSLM_API_TOKEN }}

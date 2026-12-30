@@ -181,12 +181,12 @@ Use `make PY=python test` (and the same for `lint`) when the host interpreter is
 
 ## CI/CD workflow
 
-The workflow in [`.github/workflows/devslm.yml`](.github/workflows/devslm.yml) embeds DevSLM into GitHub Actions:
+The workflow in [`.github/workflows/devslm.yml`](.github/workflows/devslm.yml) embeds DevSLM into GitHub Actions and is triggered manually with `workflow_dispatch`:
 
-- **Pull requests:** authenticates to a running DevSLM instance, runs AI code review, generates and sandbox-runs tests for changed Python files, runs quality and dependency scans, then posts one consolidated PR comment.
-- **Push to `main` / `master`:** authenticates and runs the quality scan plus the red-team harness.
+- **Scan mode (default):** authenticates to a running DevSLM instance, runs the quality and dependency scan, and executes the red-team harness.
+- **Review mode (`mode=review` + `pr_number`):** authenticates, runs AI code review, generates and sandbox-runs tests for changed Python files, runs quality and dependency scans, then posts one consolidated PR comment.
 
-Configure these repository secrets:
+Configure these repository secrets before dispatching the workflow:
 
 | Secret | Required | Description |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ Configure these repository secrets:
 | `DEVSLM_ADMIN_EMAIL` + `DEVSLM_ADMIN_PASSWORD` | Alternative | Local DevSLM login used to obtain a JWT. |
 | `DEVSLM_API_TOKEN` | Alternative | Pre-issued JWT; takes precedence over email/password login. |
 
-The workflow uses GitHub's built-in `GITHUB_TOKEN` with `pull-requests: write` to publish the PR comment.
+In review mode, the workflow uses GitHub's built-in `GITHUB_TOKEN` with `pull-requests: write` to publish the PR comment.
 
 ---
 
