@@ -7,8 +7,7 @@
 <p align="center">
   <a href="README.md">Global project report</a> ·
   <a href="PLATFORM_README.md">Platform</a> ·
-  <a href="frontend/README.md">Frontend</a> ·
-  <a href="finetune/README.md">Fine-tuning</a>
+  <a href="frontend/README.md">Frontend</a>
 </p>
 
 This document covers the SLM part of the project: the six-task benchmark,

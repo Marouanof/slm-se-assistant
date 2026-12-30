@@ -10,7 +10,6 @@
   <a href="SLM_README.md">SLM research</a> ·
   <a href="PLATFORM_README.md">Platform</a> ·
   <a href="frontend/README.md">Frontend</a> ·
-  <a href="finetune/README.md">Fine-tuning</a> ·
   <a href="research/01_benchmark/current/README.md">Research index</a>
 </p>
 
@@ -455,7 +454,6 @@ At the platform level, the project transforms those models into a usable enginee
 | [`SLM_README.md`](SLM_README.md) | SLM profile, benchmark results, quantization, CPU deployment and SLM deliverables. |
 | [`PLATFORM_README.md`](PLATFORM_README.md) | Platform architecture, features, configuration, security, CI/CD and development guide. |
 | [`frontend/README.md`](frontend/README.md) | Frontend stack, screens, design system, data layer and Playwright tests. |
-| [`finetune/README.md`](finetune/README.md) | External QLoRA fine-tuning workflow and notebook description. |
 
 ### SLM research artifacts
 
