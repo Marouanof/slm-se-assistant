@@ -1,9 +1,8 @@
-# SLM software-engineering assistant — SLM research
+# SLM profile — benchmark, SFT v3, quantization and CPU deployment
 
-This repository contains the SLM part of the project: the six-task benchmark,
-prompts, Kaggle notebooks, SFT v3 training and evaluation, quantization and the
-final routing recommendation. Backend, frontend, infrastructure, agents and
-DevOps are outside this scope.
+This document covers the SLM part of the project: the six-task benchmark,
+prompts, Kaggle notebooks, SFT v3 training and evaluation, quantization, CPU
+deployment and the final routing recommendation.
 
 The delivered CPU profile is a two-model Q4_K_M deployment:
 
@@ -156,10 +155,3 @@ This public repository must never contain:
 - model weights, adapters, checkpoints or training ZIPs;
 - notebook outputs or large result archives;
 - secrets, tokens or credentials.
-
-## Ownership
-
-| Area | Owner |
-|---|---|
-| SLM models, fine-tuning, benchmark, quantization, evaluation and reporting | SLM Owner |
-| Backend, frontend, infrastructure, agents/MCP, CI-CD and deployment | Application Owner |
