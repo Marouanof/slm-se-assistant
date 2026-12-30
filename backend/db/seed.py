@@ -50,11 +50,11 @@ def seed_all() -> None:
 
 
 def _seed_adapters() -> None:
-    """Register the known fine-tune produced by the Colab workflow.
+    """Register the known fine-tune produced by the external Colab workflow.
 
     This is platform configuration (what was trained and how), not fabricated
-    result data: it mirrors ``finetune/README.md`` and lets the Models screen
-    show the served adapter's provenance. Health/serving state is read live.
+    result data: it records the served adapter's provenance so the Models screen
+    can show it. Health/serving state is read live.
     """
     with Session(engine) as session:
         existing = session.exec(
@@ -78,7 +78,7 @@ def _seed_adapters() -> None:
                     "optim": "adamw_8bit",
                     "epochs": 1,
                 }),
-                notes="Trained externally on Google Colab with Unsloth; see finetune/README.md.",
+                notes="Trained externally on Google Colab with Unsloth (QLoRA).",
             )
         )
         session.commit()
