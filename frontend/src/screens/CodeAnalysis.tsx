@@ -11,9 +11,11 @@ import { EmptyState } from "../components/EmptyState";
 import { ErrorState, QueryError } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
+import { PageHeader } from "../components/PageHeader";
 import { Pill } from "../components/Pill";
 import { Select } from "../components/Select";
 import { Skeleton, SkeletonCodeLines, SkeletonField, SkeletonTable, SkeletonTreeRows } from "../components/Skeleton";
+import { Tabs } from "../components/Tabs";
 import { useToast } from "../components/Toast";
 import { ApiError, apiGet, apiPost, apiPut, devFail, errorMessage, sseUrl } from "../api/client";
 import {
@@ -644,113 +646,146 @@ export default function CodeAnalysis() {
     editor.focus();
   };
 
-  return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
-      <Card
-        title="Files"
-        subtitle={repo?.fullName ?? (repoPending ? "loading…" : "—")}
-        className="overflow-hidden lg:col-span-1"
-        icon="layers"
-        actions={<span className="text-[10px] uppercase tracking-[0.12em] text-slate-500">↑↓ · ⏎</span>}
-      >
-        <div
-          className="max-h-[560px] overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-alav/40"
-          tabIndex={0}
-          onKeyDown={onTreeKeyDown}
-        >
-          {tree == null && !treeError && treePending && <SkeletonTreeRows rows={10} />}
-          {treeError && (
-            <QueryError error={treeError} onRetry={() => void treeQuery.refetch()} title="Couldn't load the file tree" />
-          )}
-          {!repoPending && repoId == null && tree == null && !treeError && (
-            <EmptyState title="No repository" hint="Connect GitHub from the Dashboard." icon="git-branch" />
-          )}
-          {tree && (
-            <TreeBranch
-              node={tree}
-              depth={0}
-              prefix=""
-              expanded={expanded}
-              onToggle={toggleDir}
-              selectedFile={selectedFile}
-              cursorPath={visibleFiles[cursor]?.path}
-              onSelect={selectFile}
-              registerRef={registerRef}
-            />
-          )}
-        </div>
-      </Card>
+  // In-page navigation: the repository explorer / review workflow and the
+  // code-completion playground are separate views, so they no longer compete
+  // for the same vertical space.
+  const [tab, setTab] = useState<"analysis" | "completion">("analysis");
 
-      <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
-        <Card
-          title={diffEntry || diffPending ? "Diff" : "Code"}
-          subtitle={selectedFile ?? "select a file"}
-          icon="code"
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              {branchesPending ? (
-                <SkeletonField className="h-[26px] w-40 sm:w-44" />
-              ) : (
-              <Select
-                className="w-40 sm:w-44"
-                value={effectiveBranch}
-                onChange={(e) => {
-                  setSelectedBranch(e.target.value);
-                  setDraft(null);
-                  setDraftPath(null);
-                  setActiveReview(null);
-                  setAnalysisToken(0);
-                }}
-                disabled={selectedPr != null || isDirty || !branchOptions.length}
-                title={
-                  selectedPr != null
-                    ? "Branch applies in file mode — clear the PR selection to switch branches"
-                    : isDirty
-                      ? "Save or discard your edits before switching branch"
-                      : "Branch to browse, scan and review (write-mode saves branch from this)"
+  return (
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <PageHeader
+        title="Code Analysis"
+        description="Browse the repository, review a diff, and run AI review alongside static analysis without panels fighting for the same space."
+      />
+
+      <Tabs
+        value={tab}
+        onChange={(id) => setTab(id === "completion" ? "completion" : "analysis")}
+        tabs={[
+          { id: "analysis", label: "Code Analysis", icon: "code" },
+          { id: "completion", label: "Code Completion", icon: "sparkles" },
+        ]}
+      />
+
+      {tab === "analysis" && (
+          <div className="flex flex-col gap-6">
+            {/* Row 1: Repository explorer paired with the code/diff editor */}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <Card
+                title="Files"
+                subtitle={repo?.fullName ?? (repoPending ? "loading…" : "—")}
+                className="flex min-w-0 flex-col overflow-hidden lg:col-span-5 xl:col-span-4"
+                bodyClassName="flex min-h-0 flex-1 flex-col"
+                icon="layers"
+                actions={
+                  <span className="shrink-0 whitespace-nowrap text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                    ↑↓ · ⏎
+                  </span>
                 }
               >
-                {!branchOptions.length && <option value="">default branch</option>}
-                {branchOptions.map((b) => (
-                  <option key={b.name} value={b.name}>
-                    {b.name}
-                    {b.default ? " (default)" : ""}
-                  </option>
-                ))}
-              </Select>
-              )}
-              {pullsPending ? (
-                <SkeletonField className="h-[26px] w-40" />
-              ) : (
-              <Select
-                className="w-40"
-                value={selectedPr ?? ""}
-                onChange={(e) => setSelectedPr(e.target.value ? Number(e.target.value) : null)}
-                disabled={!pulls?.length}
-                title={pulls?.length ? "Review a pull request instead of a file" : "No open pull requests — file mode"}
-              >
-                <option value="">{pulls?.length ? "File mode" : "File mode (no open PRs)"}</option>
-                {(pulls ?? []).map((p) => (
-                  <option key={p.id} value={p.number}>
-                    #{p.number} · {p.title.slice(0, 24)}
-                  </option>
-                ))}
-              </Select>
-              )}
-              <Button
-                size="xs"
-                variant={editMode ? "primary" : "secondary"}
-                uppercase
+                <div className="relative min-h-0 flex-1">
+                  <div
+                    className="max-h-[280px] overflow-auto rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-alav/40 lg:absolute lg:inset-0 lg:max-h-none"
+                    tabIndex={0}
+                    onKeyDown={onTreeKeyDown}
+                  >
+                    {tree == null && !treeError && treePending && <SkeletonTreeRows rows={10} />}
+                    {treeError && (
+                      <QueryError error={treeError} onRetry={() => void treeQuery.refetch()} title="Couldn't load the file tree" />
+                    )}
+                    {!repoPending && repoId == null && tree == null && !treeError && (
+                      <div className="flex h-full items-center justify-center">
+                        <EmptyState title="No repository" hint="Connect GitHub from the Dashboard." icon="git-branch" />
+                      </div>
+                    )}
+                    {tree && (
+                      <TreeBranch
+                        node={tree}
+                        depth={0}
+                        prefix=""
+                        expanded={expanded}
+                        onToggle={toggleDir}
+                        selectedFile={selectedFile}
+                        cursorPath={visibleFiles[cursor]?.path}
+                        onSelect={selectFile}
+                        registerRef={registerRef}
+                      />
+                    )}
+                  </div>
+                </div>
+              </Card>
+
+              <Card
+                title={diffEntry || diffPending ? "Diff" : "Code"}
+                subtitle={selectedFile ?? "select a file"}
+                className="flex min-w-0 flex-col overflow-hidden lg:col-span-7 xl:col-span-8"
+                bodyClassName="flex min-h-0 flex-1 flex-col"
                 icon="code"
-                disabled={!canEdit}
-                title={diffEntry ? "Switch to file mode to edit" : "Toggle write mode"}
-                onClick={toggleEditMode}
+                actions={
+                  <div className="flex flex-wrap items-center gap-2">
+                    {branchesPending ? (
+                      <SkeletonField className="h-[26px] w-40 sm:w-44" />
+                    ) : (
+                      <Select
+                        className="w-36 sm:w-40"
+                        value={effectiveBranch}
+                        onChange={(e) => {
+                          setSelectedBranch(e.target.value);
+                          setDraft(null);
+                          setDraftPath(null);
+                          setActiveReview(null);
+                          setAnalysisToken(0);
+                        }}
+                        disabled={selectedPr != null || isDirty || !branchOptions.length}
+                        title={
+                          selectedPr != null
+                            ? "Branch applies in file mode — clear the PR selection to switch branches"
+                            : isDirty
+                              ? "Save or discard your edits before switching branch"
+                              : "Branch to browse, scan and review (write-mode saves branch from this)"
+                        }
+                      >
+                        {!branchOptions.length && <option value="">default branch</option>}
+                        {branchOptions.map((b) => (
+                          <option key={b.name} value={b.name}>
+                            {b.name}
+                            {b.default ? " (default)" : ""}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                    {pullsPending ? (
+                      <SkeletonField className="h-[26px] w-44 sm:w-48" />
+                    ) : (
+                      <Select
+                        className="w-44 sm:w-48"
+                        value={selectedPr ?? ""}
+                        onChange={(e) => setSelectedPr(e.target.value ? Number(e.target.value) : null)}
+                        disabled={!pulls?.length}
+                        title={pulls?.length ? "Review a pull request instead of a file" : "No open pull requests — file mode"}
+                      >
+                        <option value="">{pulls?.length ? "File mode" : "File mode (no open PRs)"}</option>
+                        {(pulls ?? []).map((p) => (
+                          <option key={p.id} value={p.number}>
+                            #{p.number} · {p.title.slice(0, 24)}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                    <Button
+                      size="xs"
+                      variant={editMode ? "primary" : "secondary"}
+                      uppercase
+                      icon="code"
+                      disabled={!canEdit}
+                      title={diffEntry ? "Switch to file mode to edit" : "Toggle write mode"}
+                      onClick={toggleEditMode}
+                    >
+                      {editMode ? "Write mode" : "Read mode"}
+                    </Button>
+                  </div>
+                }
               >
-                {editMode ? "Write mode" : "Read mode"}
-              </Button>
-            </div>
-          }
-        >
           {pullsError && (
             <div className="mb-2">
               <QueryError error={pullsError} onRetry={() => void pullsQuery.refetch()} title="Couldn't load pull requests" />
@@ -842,357 +877,384 @@ export default function CodeAnalysis() {
             </div>
           )}
         </Card>
-
-        <Card
-          title="Static analysis"
-          subtitle={
-            analysisQuery.isFetching
-              ? "Analyzing…"
-              : analysisQuery.isError
-                ? "Analysis failed"
-                : analysisToken > 0
-                  ? `Analyzed · ${targetPath ?? ""}${effectiveBranch && !selectedPr ? ` @ ${effectiveBranch}` : ""}`
-                  : lastScan
-                    ? `Last scan · ${targetPath ?? ""}${lastScan.ref ? ` @ ${lastScan.ref}` : ""}`
-                    : targetPath
-                      ? `${targetPath}${effectiveBranch && !selectedPr ? ` @ ${effectiveBranch}` : ""}`
-                      : "select a file"
-          }
-          icon="shield"
-          actions={
-            <Button size="xs" variant="secondary" uppercase disabled={analyzeDisabled} onClick={() => setAnalysisToken((t) => t + 1)}>
-              {analysisQuery.isFetching ? "Running…" : "Run scan"}
-            </Button>
-          }
-        >
-          {analysisQuery.isError && (
-            <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
-              <span>{errorMessage(analysisQuery.error)}</span>
-              <Button size="xs" variant="secondary" uppercase onClick={() => setAnalysisToken((t) => t + 1)}>
-                Retry
-              </Button>
             </div>
-          )}
-          {analysisQuery.isFetching && !adapters.length && (
-            <div className="flex flex-col divide-y divide-line" role="status" aria-label="Loading">
-              <span className="sr-only">Running analysis…</span>
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} aria-hidden="true" className="flex items-center justify-between py-2">
-                  <span className="flex items-center gap-2">
-                    <Skeleton className="h-4 w-4 rounded" />
-                    <Skeleton className="h-3.5 w-28" />
-                  </span>
-                  <Skeleton className="h-3.5 w-16" />
-                </div>
-              ))}
-            </div>
-          )}
-          {analysisToken === 0 && !adapters.length && !analysisQuery.isFetching && (
-            <EmptyState title="Not analyzed yet" hint="Run a scan of the selected real repository file." icon="shield" />
-          )}
-          {analysisToken > 0 && !analysisQuery.isFetching && !adapters.length && !analysisQuery.isError && (
-            <EmptyState title="No adapters" hint="No static analysis adapters are available." icon="shield" />
-          )}
-          {!!adapters.length && (
-            <ul className="divide-y divide-line">
-              {adapters.map((a) => (
-                <li key={a.tool}>
-                  <button
-                    className="group flex w-full items-center justify-between py-2 text-left text-xs"
-                    onClick={() => setActiveAdapter(a)}
-                  >
-                    <span className="flex items-center gap-2 uppercase tracking-[0.12em] text-slate-400">
-                      <Icon name="shield" size={13} className="group-hover:text-slate-500 text-slate-500" />
-                      {a.tool}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <span className="text-slate-300">
-                        {a.available === false ? "unavailable" : `${adapterIssueCount(a)} issues`}
-                      </span>
-                      <Icon name="chevron-right" size={13} className="text-slate-600" />
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      </div>
 
-      <Card
-        title="AI review"
-        subtitle={`${findingList.length} findings · ${selectedPr ? `PR #${selectedPr}` : selectedFile ?? "no target"}`}
-        className="overflow-hidden lg:col-span-1"
-        icon="sparkles"
-        actions={
-          <Button
-            size="xs"
-            variant="primary"
-            uppercase
-            icon="sparkles"
-            disabled={!canReview || reviewRunning}
-            onClick={startReview}
-          >
-            {reviewRunning ? "Reviewing…" : "Start AI Review"}
-          </Button>
-        }
-      >
-        {reviewError && (
-          <div className="mb-3">
-            <ErrorState error={reviewError} onRetry={startReview} onNewThread={startReview} />
-          </div>
-        )}
-        {reviewRunning && !findingList.length && !reviewError && (
-          <p className="mb-2 text-[10px] uppercase tracking-[0.16em] text-slate-500">
-            Reviewing {selectedPr ? `PR #${selectedPr}` : selectedFile}…
-          </p>
-        )}
-        <ul className="flex max-h-[560px] flex-col gap-3 overflow-auto">
-          {findingList.map((f) => {
-            const isApplied = applied.has(f.id) || f.status === "applied";
-            return (
-              <li key={f.id} className="rounded-xl border border-line bg-raised/50 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-semibold text-slate-300">F-{f.id}</span>
-                  <Pill label={f.severity} tone={f.severity} />
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">{f.message}</p>
-                <p className="mt-1 flex items-center gap-1 font-mono text-[10px] text-slate-500">
-                  <Icon name="file-code" size={11} />
-                  {f.path}:{f.line} · {f.category}
-                </p>
-                {f.suggested_patch?.trim() ? (
-                  <details className="mt-2 rounded-lg border border-line bg-surface/60">
-                    <summary className="cursor-pointer px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400 hover:text-slate-300">
-                      Suggested fix
-                    </summary>
-                    <pre className="overflow-auto border-t border-line px-2.5 py-2 font-mono text-[11px] leading-relaxed text-success">
-                      {f.suggested_patch}
-                    </pre>
-                  </details>
-                ) : null}
-                {(activeReview?.pr ?? selectedPr) != null && (
+            {/* Row 2: Static analysis paired with AI review */}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <Card
+                title="Static analysis"
+                subtitle={
+                  analysisQuery.isFetching
+                    ? "Analyzing…"
+                    : analysisQuery.isError
+                      ? "Analysis failed"
+                      : analysisToken > 0
+                        ? `Analyzed · ${targetPath ?? ""}${effectiveBranch && !selectedPr ? ` @ ${effectiveBranch}` : ""}`
+                        : lastScan
+                          ? `Last scan · ${targetPath ?? ""}${lastScan.ref ? ` @ ${lastScan.ref}` : ""}`
+                          : targetPath
+                            ? `${targetPath}${effectiveBranch && !selectedPr ? ` @ ${effectiveBranch}` : ""}`
+                            : "select a file"
+                }
+                className="flex min-w-0 flex-col overflow-hidden lg:col-span-5 xl:col-span-4"
+                bodyClassName="flex min-h-0 flex-1 flex-col"
+                icon="shield"
+                actions={
+                  <Button size="xs" variant="secondary" uppercase disabled={analyzeDisabled} onClick={() => setAnalysisToken((t) => t + 1)}>
+                    {analysisQuery.isFetching ? "Running…" : "Run scan"}
+                  </Button>
+                }
+              >
+                {analysisQuery.isError && (
+                  <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
+                    <span>{errorMessage(analysisQuery.error)}</span>
+                    <Button size="xs" variant="secondary" uppercase onClick={() => setAnalysisToken((t) => t + 1)}>
+                      Retry
+                    </Button>
+                  </div>
+                )}
+                {analysisQuery.isFetching && !adapters.length && (
+                  <div className="flex flex-col divide-y divide-line" role="status" aria-label="Loading">
+                    <span className="sr-only">Running analysis…</span>
+                    {Array.from({ length: 3 }).map((_, i) => (
+                      <div key={i} aria-hidden="true" className="flex items-center justify-between py-2">
+                        <span className="flex items-center gap-2">
+                          <Skeleton className="h-4 w-4 rounded" />
+                          <Skeleton className="h-3.5 w-28" />
+                        </span>
+                        <Skeleton className="h-3.5 w-16" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {analysisToken === 0 && !adapters.length && !analysisQuery.isFetching && (
+                  <div className="flex flex-1 items-center justify-center">
+                    <EmptyState title="Not analyzed yet" hint="Run a scan of the selected real repository file." icon="shield" />
+                  </div>
+                )}
+                {analysisToken > 0 && !analysisQuery.isFetching && !adapters.length && !analysisQuery.isError && (
+                  <div className="flex flex-1 items-center justify-center">
+                    <EmptyState title="No adapters" hint="No static analysis adapters are available." icon="shield" />
+                  </div>
+                )}
+                {!!adapters.length && (
+                  <ul className="divide-y divide-line">
+                    {adapters.map((a) => (
+                      <li key={a.tool}>
+                        <button
+                          className="group flex w-full items-center justify-between gap-3 py-2.5 text-left text-xs"
+                          onClick={() => setActiveAdapter(a)}
+                        >
+                          <span className="flex min-w-0 items-center gap-2 uppercase tracking-[0.1em] text-slate-400">
+                            <Icon name="shield" size={13} className="shrink-0 text-slate-500 group-hover:text-slate-400" />
+                            <span className="truncate">{a.tool}</span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+                            <span className="text-slate-300">
+                              {a.available === false ? "unavailable" : `${adapterIssueCount(a)} issues`}
+                            </span>
+                            <Icon name="chevron-right" size={13} className="text-slate-600" />
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card
+                title="AI review"
+                subtitle={`${findingList.length} findings · ${selectedPr ? `PR #${selectedPr}` : selectedFile ?? "no target"}`}
+                className="flex min-w-0 flex-col overflow-hidden lg:col-span-7 xl:col-span-8"
+                bodyClassName="flex min-h-0 flex-1 flex-col"
+                icon="sparkles"
+                actions={
                   <Button
                     size="xs"
-                    variant="subtle"
+                    variant="primary"
                     uppercase
-                    className="mt-2"
-                    disabled={isApplied}
-                    onClick={() => setPatchFinding(f)}
+                    icon="sparkles"
+                    disabled={!canReview || reviewRunning}
+                    onClick={startReview}
                   >
-                    {isApplied ? "Applied" : "Apply as review comment"}
+                    {reviewRunning ? "Reviewing…" : "Start AI Review"}
                   </Button>
-                )}
-              </li>
-            );
-          })}
-          {!findingList.length && !reviewError && (
-            <li>
-              {reviewRunning || (!reviewMatches && persistedFindingsQuery.isPending) ? (
-                <div className="flex flex-col gap-3" role="status" aria-label="Loading">
-                  <span className="sr-only">Review running…</span>
-                  {Array.from({ length: 2 }).map((_, i) => (
-                    <div key={i} aria-hidden="true" className="rounded-xl border border-line bg-raised/50 p-3">
-                      <div className="flex items-center justify-between">
-                        <Skeleton className="h-3.5 w-10" />
-                        <Skeleton className="h-5 w-16 rounded-full" />
-                      </div>
-                      <Skeleton className="mt-2.5 h-3.5 w-full" />
-                      <Skeleton className="mt-1.5 h-3.5 w-3/4" />
-                      <Skeleton className="mt-2 h-3 w-1/2" />
-                      <Skeleton className="mt-2.5 h-6 w-40 rounded-md" />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState
-                  title={reviewSettled ? "No findings" : "Not reviewed yet"}
-                  hint={
-                    reviewSettled
-                      ? "The last completed review returned no findings for this target."
-                      : canReview
-                        ? `Review ${selectedPr ? `PR #${selectedPr}` : `file ${selectedFile}`} with the configured model.`
-                        : "Select a pull request or a file first."
-                  }
-                  icon={reviewSettled ? "check" : "sparkles"}
-                />
-              )}
-            </li>
-          )}
-        </ul>
-      </Card>
-
-      <Card
-        title="Code Completion"
-        subtitle="Fill-in-the-middle continuation from the code-completion SLM (task: code_completion)"
-        className="lg:col-span-4"
-        icon="sparkles"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="xs"
-              variant="secondary"
-              uppercase
-              disabled={!fileContent.data?.content}
-              title={fileContent.data?.content ? "Load the selected file's current content" : "Select a file to load"}
-              onClick={useCurrentFile}
-            >
-              Use selected file
-            </Button>
-            <Button
-              size="xs"
-              variant="primary"
-              uppercase
-              icon="sparkles"
-              loading={completionLoading}
-              disabled={completionLoading || !completionCode.trim()}
-              onClick={() => void requestCompletion()}
-            >
-              {completionLoading ? "Completing…" : "Complete"}
-            </Button>
-          </div>
-        }
-      >
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Code before the cursor</span>
-            <div className="h-[260px] overflow-hidden rounded-xl border border-line bg-surface">
-              <Editor
-                height="100%"
-                language={languageOf(selectedFile)}
-                theme="devslm-dark"
-                beforeMount={defineDevslmTheme}
-                value={completionCode}
-                onChange={(value) => setCompletionCode(value ?? "")}
-                onMount={(ed) => {
-                  completionEditorRef.current = ed;
-                }}
-                options={{
-                  minimap: { enabled: false },
-                  fontSize: 12,
-                  scrollBeyondLastLine: false,
-                  lineNumbersMinChars: 3,
-                  tabSize: 4,
-                }}
-              />
-            </div>
-            <span className="text-[10px] text-slate-500">
-              Type or paste code, place the cursor where the completion should go, then press Complete.
-            </span>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Model completion</span>
-              {completionModel && <Pill label={completionModel} tone="slate" />}
-            </div>
-            <div className="flex h-[260px] flex-col gap-2 overflow-auto rounded-xl border border-line bg-surface p-3">
-              {completionError ? (
-                <ErrorState
-                  error={completionError}
-                  onRetry={() => void requestCompletion()}
-                  onNewThread={() => void requestCompletion()}
-                />
-              ) : completionLoading ? (
-                <div className="flex items-center gap-2 text-xs text-slate-400" role="status" aria-label="Loading">
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-700 border-t-slate-100" />
-                  Running real inference on the code-completion SLM…
-                </div>
-              ) : completionResult ? (
-                <>
-                  <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-success">
-                    {completionResult}
-                  </pre>
-                  <div className="mt-auto flex items-center gap-2">
-                    <Button size="xs" variant="primary" uppercase icon="check" onClick={insertCompletion}>
-                      Insert at cursor
-                    </Button>
-                    {completionUsage && (
-                      <span className="font-mono text-[10px] text-slate-500">
-                        {completionUsage.prompt_tokens ?? 0} in · {completionUsage.completion_tokens ?? 0} out
-                      </span>
-                    )}
+                }
+              >
+                {reviewError && (
+                  <div className="mb-3">
+                    <ErrorState error={reviewError} onRetry={startReview} onNewThread={startReview} />
                   </div>
-                </>
-              ) : (
+                )}
+                {reviewRunning && !findingList.length && !reviewError && (
+                  <p className="mb-2 text-[10px] uppercase tracking-[0.16em] text-slate-500">
+                    Reviewing {selectedPr ? `PR #${selectedPr}` : selectedFile}…
+                  </p>
+                )}
+                {findingList.length > 0 ? (
+                  <ul className="flex max-h-[360px] flex-col gap-3 overflow-auto pr-1">
+                    {findingList.map((f) => {
+                      const isApplied = applied.has(f.id) || f.status === "applied";
+                      return (
+                        <li key={f.id} className="rounded-xl border border-line bg-raised/50 p-3.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="font-mono text-xs font-semibold text-slate-300">F-{f.id}</span>
+                              <span className="flex min-w-0 items-center gap-1 truncate font-mono text-[10px] text-slate-500">
+                                <Icon name="file-code" size={11} className="shrink-0" />
+                                {f.path}:{f.line} · {f.category}
+                              </span>
+                            </div>
+                            <Pill label={f.severity} tone={f.severity} />
+                          </div>
+                          <p className="mt-2 text-xs leading-relaxed text-slate-300">{f.message}</p>
+                          {f.suggested_patch?.trim() ? (
+                            <details className="mt-2.5 rounded-lg border border-line bg-surface/60">
+                              <summary className="cursor-pointer px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-slate-400 hover:text-slate-300">
+                                Suggested fix
+                              </summary>
+                              <pre className="overflow-auto border-t border-line px-2.5 py-2 font-mono text-[11px] leading-relaxed text-success">
+                                {f.suggested_patch}
+                              </pre>
+                            </details>
+                          ) : null}
+                          {(activeReview?.pr ?? selectedPr) != null && (
+                            <Button
+                              size="xs"
+                              variant="subtle"
+                              uppercase
+                              className="mt-2.5"
+                              disabled={isApplied}
+                              onClick={() => setPatchFinding(f)}
+                            >
+                              {isApplied ? "Applied" : "Apply as review comment"}
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : !reviewError ? (
+                  reviewRunning || (!reviewMatches && persistedFindingsQuery.isPending) ? (
+                    <div className="flex flex-col gap-3" role="status" aria-label="Loading">
+                      <span className="sr-only">Review running…</span>
+                      {Array.from({ length: 2 }).map((_, i) => (
+                        <div key={i} aria-hidden="true" className="rounded-xl border border-line bg-raised/50 p-3.5">
+                          <div className="flex items-center justify-between">
+                            <Skeleton className="h-3.5 w-10" />
+                            <Skeleton className="h-5 w-16 rounded-full" />
+                          </div>
+                          <Skeleton className="mt-2.5 h-3.5 w-full" />
+                          <Skeleton className="mt-1.5 h-3.5 w-3/4" />
+                          <Skeleton className="mt-2 h-3 w-1/2" />
+                          <Skeleton className="mt-2.5 h-6 w-40 rounded-md" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex flex-1 items-center justify-center">
+                      <EmptyState
+                        title={reviewSettled ? "No findings" : "Not reviewed yet"}
+                        hint={
+                          reviewSettled
+                            ? "The last completed review returned no findings for this target."
+                            : canReview
+                              ? `Review ${selectedPr ? `PR #${selectedPr}` : `file ${selectedFile}`} with the configured model.`
+                              : "Select a pull request or a file first."
+                        }
+                        icon={reviewSettled ? "check" : "sparkles"}
+                      />
+                    </div>
+                  )
+                ) : null}
+              </Card>
+            </div>
+
+            {/* Row 3: Full-width persisted review history */}
+            <Card
+              title="Review history"
+              subtitle={
+                repoFullName
+                  ? reviewRuns
+                    ? `${repoFullName} · ${reviewRuns.length} runs · persisted`
+                    : repoFullName
+                  : repoPending
+                    ? "loading…"
+                    : "no repository"
+              }
+              className="min-w-0 overflow-hidden"
+              icon="clock"
+            >
+              {!repoFullName &&
+                (repoPending ? (
+                  <SkeletonTable rows={3} colWidths="1.6fr 1.4fr 1.4fr 0.7fr 0.7fr 0.8fr 0.9fr" />
+                ) : (
+                  <EmptyState title="No repository" hint="Select a repository to see its AI-review history." icon="git-branch" />
+                ))}
+              {repoFullName && reviewRunsQuery.isError && (
+                <QueryError error={reviewRunsQuery.error} onRetry={() => void reviewRunsQuery.refetch()} title="Couldn't load review history" />
+              )}
+              {repoFullName && reviewRuns == null && !reviewRunsQuery.isError && (
+                <SkeletonTable rows={3} colWidths="1.6fr 1.4fr 1.4fr 0.7fr 0.7fr 0.8fr 0.9fr" />
+              )}
+              {repoFullName && reviewRuns != null && !reviewRuns.length && (
                 <EmptyState
-                  title="No completion yet"
-                  hint="Enter code on the left and press Complete — the model returns a real continuation."
+                  title="No reviews yet"
+                  hint="Run an AI review — each completed review is stored here and can be revisited without re-running the model."
                   icon="sparkles"
                 />
               )}
-            </div>
+              {repoFullName && !!reviewRuns?.length && (
+                <div className="overflow-x-auto rounded-xl border border-line">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-raised/60">
+                      <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
+                        <th className="whitespace-nowrap px-3 py-2">When</th>
+                        <th className="whitespace-nowrap px-3 py-2">Target</th>
+                        <th className="whitespace-nowrap px-3 py-2">Model</th>
+                        <th className="whitespace-nowrap px-3 py-2">Findings</th>
+                        <th className="whitespace-nowrap px-3 py-2">Critical</th>
+                        <th className="whitespace-nowrap px-3 py-2">Tokens</th>
+                        <th className="whitespace-nowrap px-3 py-2">Duration</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reviewRuns.map((r) => (
+                        <tr key={r.id} className="border-t border-line">
+                          <td className="whitespace-nowrap px-3 py-2 font-mono text-slate-500">
+                            {r.createdAt.slice(0, 19).replace("T", " ")}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 font-mono text-slate-400">
+                            {r.pr != null ? `PR #${r.pr}` : r.path || "(repo)"}
+                            {r.ref ? ` @ ${r.ref}` : ""}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-slate-300">{r.model}</td>
+                          <td className="px-3 py-2 tabular-nums text-slate-300">{r.findings}</td>
+                          <td className={`px-3 py-2 tabular-nums ${r.critical ? "font-medium text-danger" : "text-slate-300"}`}>{r.critical}</td>
+                          <td className="px-3 py-2 tabular-nums text-slate-400">{r.tokensUsed}</td>
+                          <td className="whitespace-nowrap px-3 py-2 tabular-nums text-slate-400">{r.durationMs ? `${r.durationMs} ms` : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
           </div>
-        </div>
-      </Card>
+        )}
 
-      <Card
-        title="Review history"
-        subtitle={
-          repoFullName
-            ? reviewRuns
-              ? `${repoFullName} · ${reviewRuns.length} runs · persisted`
-              : repoFullName
-            : repoPending
-              ? "loading…"
-              : "no repository"
-        }
-        className="lg:col-span-4"
-        icon="clock"
-      >
-        {!repoFullName &&
-          (repoPending ? (
-            <SkeletonTable rows={3} colWidths="1.6fr 1.4fr 1.4fr 0.7fr 0.7fr 0.8fr 0.9fr" />
-          ) : (
-            <EmptyState title="No repository" hint="Select a repository to see its AI-review history." icon="git-branch" />
-          ))}
-        {repoFullName && reviewRunsQuery.isError && (
-          <QueryError error={reviewRunsQuery.error} onRetry={() => void reviewRunsQuery.refetch()} title="Couldn't load review history" />
-        )}
-        {repoFullName && reviewRuns == null && !reviewRunsQuery.isError && (
-          <SkeletonTable rows={3} colWidths="1.6fr 1.4fr 1.4fr 0.7fr 0.7fr 0.8fr 0.9fr" />
-        )}
-        {repoFullName && reviewRuns != null && !reviewRuns.length && (
-          <EmptyState
-            title="No reviews yet"
-            hint="Run an AI review — each completed review is stored here and can be revisited without re-running the model."
+        {tab === "completion" && (
+          <Card
+            title="Code Completion"
+            subtitle="Fill-in-the-middle continuation from the code-completion SLM (task: code_completion)"
+            className="min-w-0 overflow-hidden"
             icon="sparkles"
-          />
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  uppercase
+                  disabled={!fileContent.data?.content}
+                  title={fileContent.data?.content ? "Load the selected file's current content" : "Select a file to load"}
+                  onClick={useCurrentFile}
+                >
+                  Use selected file
+                </Button>
+                <Button
+                  size="xs"
+                  variant="primary"
+                  uppercase
+                  icon="sparkles"
+                  loading={completionLoading}
+                  disabled={completionLoading || !completionCode.trim()}
+                  onClick={() => void requestCompletion()}
+                >
+                  {completionLoading ? "Completing…" : "Complete"}
+                </Button>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-2">
+                <div className="flex min-h-[22px] items-center justify-between gap-2">
+                  <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Code before the cursor</span>
+                </div>
+                <div className="h-[340px] overflow-hidden rounded-xl border border-line bg-surface">
+                  <Editor
+                    height="100%"
+                    language={languageOf(selectedFile)}
+                    theme="devslm-dark"
+                    beforeMount={defineDevslmTheme}
+                    value={completionCode}
+                    onChange={(value) => setCompletionCode(value ?? "")}
+                    onMount={(ed) => {
+                      completionEditorRef.current = ed;
+                    }}
+                    options={{
+                      minimap: { enabled: false },
+                      fontSize: 12,
+                      scrollBeyondLastLine: false,
+                      lineNumbersMinChars: 3,
+                      tabSize: 4,
+                    }}
+                  />
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  Type or paste code, place the cursor where the completion should go, then press Complete.
+                </span>
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-2">
+                <div className="flex min-h-[22px] items-center justify-between gap-2">
+                  <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Model completion</span>
+                  {completionModel && <Pill label={completionModel} tone="slate" />}
+                </div>
+                <div className="flex h-[340px] flex-col gap-2 overflow-auto rounded-xl border border-line bg-surface p-3.5">
+                  {completionError ? (
+                    <ErrorState
+                      error={completionError}
+                      onRetry={() => void requestCompletion()}
+                      onNewThread={() => void requestCompletion()}
+                    />
+                  ) : completionLoading ? (
+                    <div className="flex flex-1 items-center justify-center gap-2 text-xs text-slate-400" role="status" aria-label="Loading">
+                      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-700 border-t-slate-100" />
+                      Running real inference on the code-completion SLM…
+                    </div>
+                  ) : completionResult ? (
+                    <>
+                      <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-success">
+                        {completionResult}
+                      </pre>
+                      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
+                        <Button size="xs" variant="primary" uppercase icon="check" onClick={insertCompletion}>
+                          Insert at cursor
+                        </Button>
+                        {completionUsage && (
+                          <span className="font-mono text-[10px] text-slate-500">
+                            {completionUsage.prompt_tokens ?? 0} in · {completionUsage.completion_tokens ?? 0} out
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-1 items-center justify-center">
+                      <EmptyState
+                        title="No completion yet"
+                        hint="Enter code on the left and press Complete — the model returns a real continuation."
+                        icon="sparkles"
+                      />
+                    </div>
+                  )}
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  Generated continuations can be inserted directly at the active cursor position.
+                </span>
+              </div>
+            </div>
+          </Card>
         )}
-        {repoFullName && !!reviewRuns?.length && (
-          <div className="overflow-auto rounded-xl border border-line">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-raised/60">
-                <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
-                  <th className="px-3 py-2">When</th>
-                  <th className="px-3 py-2">Target</th>
-                  <th className="px-3 py-2">Model</th>
-                  <th className="px-3 py-2">Findings</th>
-                  <th className="px-3 py-2">Critical</th>
-                  <th className="px-3 py-2">Tokens</th>
-                  <th className="px-3 py-2">Duration</th>
-                </tr>
-              </thead>
-              <tbody>
-                {reviewRuns.map((r) => (
-                  <tr key={r.id} className="border-t border-line">
-                    <td className="px-3 py-2 font-mono text-slate-500">{r.createdAt.slice(0, 19).replace("T", " ")}</td>
-                    <td className="px-3 py-2 font-mono text-slate-400">
-                      {r.pr != null ? `PR #${r.pr}` : r.path || "(repo)"}
-                      {r.ref ? ` @ ${r.ref}` : ""}
-                    </td>
-                    <td className="px-3 py-2 text-slate-300">{r.model}</td>
-                    <td className="px-3 py-2 tabular-nums text-slate-300">{r.findings}</td>
-                    <td className={`px-3 py-2 tabular-nums ${r.critical ? "font-medium text-danger" : "text-slate-300"}`}>{r.critical}</td>
-                    <td className="px-3 py-2 tabular-nums text-slate-400">{r.tokensUsed}</td>
-                    <td className="px-3 py-2 tabular-nums text-slate-400">{r.durationMs ? `${r.durationMs} ms` : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
 
       <Modal
         open={pendingFile != null}

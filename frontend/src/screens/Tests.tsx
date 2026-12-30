@@ -7,9 +7,10 @@ import { CodeBlock } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
-import { KpiTile } from "../components/KpiTile";
+import { PageHeader } from "../components/PageHeader";
 import { Select } from "../components/Select";
-import { Skeleton, SkeletonField, SkeletonKpiTile, SkeletonListRow } from "../components/Skeleton";
+import { Skeleton, SkeletonField, SkeletonListRow } from "../components/Skeleton";
+import { Tabs } from "../components/Tabs";
 import { QueryError } from "../components/ErrorState";
 import { useToast } from "../components/Toast";
 import { ApiError, apiPost, errorMessage, streamPost } from "../api/client";
@@ -254,24 +255,47 @@ export default function Tests() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <PageHeader
+        title="Tests"
+        description="Generate, run and commit test suites. Actions live with the page title; the run gate and live log follow the results in the side rail."
+        actions={
+          <>
+            <Button size="sm" variant="secondary" uppercase icon="sparkles" onClick={() => generate(0.2)} disabled={generating || running || !path}>
+              {generating ? "GENERATING…" : "GENERATE"}
+            </Button>
+            <Button size="sm" variant="secondary" uppercase icon="refresh" onClick={() => generate(0.4)} disabled={generating || running || !path}>
+              REGENERATE
+            </Button>
+            <Button size="sm" variant="secondary" uppercase icon="play" onClick={onRun} disabled={running || !data?.tests.length}>
+              {running ? "RUNNING…" : "RUN ALL"}
+            </Button>
+            <Button size="sm" variant="primary" uppercase icon="git-branch" loading={committing} onClick={onCommit} disabled={committing || !data?.tests.length}>
+              {committing ? "COMMITTING…" : "COMMIT TESTS"}
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       <Card
         title="Coverage"
         subtitle={`${path || "no file selected"} · target ${Math.round((coverage?.target ?? 0.8) * 100)}%`}
         icon="gauge"
+        className="lg:col-span-12"
       >
         {coveragePending ? (
-          <Skeleton className="h-3 w-full rounded-full" />
+          <Skeleton className="h-2.5 w-full rounded-full" />
         ) : (
-        <div className="relative h-3 w-full rounded-full bg-white/[0.08]">
+        <div className="relative h-2.5 w-full rounded-full bg-white/[0.08]">
           <div
-            className="h-3 rounded-full bg-brand-400 transition-all"
+            className="h-2.5 rounded-full bg-brand-400 transition-all"
             style={{ width: `${Math.min(100, coveragePct ?? 0)}%` }}
           />
-          <div className="absolute top-[-4px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
+          <div className="absolute top-[-5px] h-5 w-px bg-warn" style={{ left: `${(coverage?.target ?? 0.8) * 100}%` }} />
         </div>
         )}
-        <div className="mt-1.5 text-xs text-slate-400">
+        <div className="mt-3 text-xs text-slate-400">
           {coveragePending ? (
             <Skeleton className="h-3.5 w-56" />
           ) : coveragePct != null ? (
@@ -285,26 +309,11 @@ export default function Tests() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {coveragePending ? (
-          <SkeletonKpiTile />
-        ) : (
-          <KpiTile label="Coverage" value={coveragePct != null ? `${Math.round(coveragePct)}%` : "—"} icon="gauge" />
-        )}
-        <KpiTile label="Assertions" value={gate?.assertions ?? "—"} icon="check" accent="success" />
-        <KpiTile
-          label="Runtime"
-          value={gate ? `${gate.runtimeMs} ms` : "—"}
-          hint={gate ? (gate.sandboxed ? "docker sandbox" : "host interpreter") : undefined}
-          icon="clock"
-          accent="slate"
-        />
-      </div>
-
       <Card
         title="Test suites"
         subtitle={repoName || "no repository"}
         icon="flask"
+        className="min-w-0 overflow-hidden lg:col-span-8"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {treePending ? (
@@ -335,18 +344,6 @@ export default function Tests() {
                 ))}
               </Select>
             )}
-            <Button size="sm" variant="secondary" uppercase icon="sparkles" onClick={() => generate(0.2)} disabled={generating || running || !path}>
-              {generating ? "GENERATING…" : "GENERATE"}
-            </Button>
-            <Button size="sm" variant="secondary" uppercase icon="refresh" onClick={() => generate(0.4)} disabled={generating || running || !path}>
-              REGENERATE
-            </Button>
-            <Button size="sm" variant="secondary" uppercase icon="play" onClick={onRun} disabled={running || !data?.tests.length}>
-              {running ? "RUNNING…" : "RUN ALL"}
-            </Button>
-            <Button size="sm" variant="primary" uppercase icon="git-branch" loading={committing} onClick={onCommit} disabled={committing || !data?.tests.length}>
-              {committing ? "COMMITTING…" : "COMMIT TESTS"}
-            </Button>
           </div>
         }
       >
@@ -374,19 +371,12 @@ export default function Tests() {
           </div>
         )}
 
-        <div className="mb-3 flex flex-wrap gap-2">
-          {TABS.map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${
-                tab === t ? "bg-alav font-semibold text-ink" : "border border-line bg-raised/40 text-slate-300 hover:bg-hover hover:text-fg"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          className="mb-4"
+          value={tab}
+          onChange={(id) => setTab(id as Tab)}
+          tabs={TABS.map((t) => ({ id: t, label: t.charAt(0).toUpperCase() + t.slice(1) }))}
+        />
 
         {!path &&
           (treePending ? (
@@ -438,47 +428,63 @@ export default function Tests() {
           </ul>
         ))}
 
-        {gate && (
-          <div
-            className={`mt-4 rounded-xl border p-3 text-xs ${
-              gate.collectionError
-                ? "border-danger/25 bg-danger/[0.08]"
-                : "border-line bg-raised/50"
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-3">
+      </Card>
+
+      <div className="flex min-w-0 flex-col gap-6 lg:col-span-4">
+        <Card
+          title="Run gate"
+          subtitle={gate ? (gate.collectionError ? "collection error" : gate.failed ? "failing" : "passing") : "no run"}
+          icon="play"
+        >
+          {gate ? (
+            <div className="flex flex-col gap-3 text-xs">
               {gate.collectionError ? (
                 <span className="font-medium text-danger">
                   Suite did not run — {gate.errors ?? 1} collection error(s), no tests executed
                 </span>
               ) : (
-                <>
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="text-success">{gate.passed} passed</span>
                   <span className={gate.failed ? "text-danger" : "text-slate-400"}>{gate.failed} failed</span>
-                </>
+                </div>
               )}
-              <span className="text-slate-400">{gate.assertions} assertions</span>
-              <span className="text-slate-400">{gate.runtimeMs} ms</span>
-              <span className="text-slate-400">{gate.sandboxed ? "sandbox" : "host"}</span>
-              {gate.coverage != null && (
-                <span className="text-slate-400">{Math.round(gate.coverage * 100)}% coverage</span>
-              )}
+              <div className="flex flex-col divide-y divide-line">
+                <div className="flex items-center justify-between py-2">
+                  <span className="text-slate-500">Assertions</span>
+                  <span className="tabular-nums text-slate-200">{gate.assertions} assertions</span>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <span className="text-slate-500">Runtime</span>
+                  <span className="tabular-nums text-slate-200">{gate.runtimeMs} ms</span>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <span className="text-slate-500">Execution</span>
+                  <span className="text-slate-200">{gate.sandboxed ? "docker sandbox" : "host interpreter"}</span>
+                </div>
+                {gate.coverage != null && (
+                  <div className="flex items-center justify-between py-2">
+                    <span className="text-slate-500">Coverage</span>
+                    <span className="tabular-nums text-slate-200">{Math.round(gate.coverage * 100)}% coverage</span>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          ) : (
+            <p className="text-xs text-slate-500">Run a suite to see the gate result.</p>
+          )}
+        </Card>
 
         {(running || displayLog) && (
-          <div className="mt-4 rounded-xl border border-line bg-raised/50 p-3 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="font-medium text-slate-300">
-                Test output{running ? " — streaming…" : ""}
-              </span>
-              {displayLogLines > 0 && (
+          <Card title="Live log" icon="terminal" subtitle={running ? "streaming…" : undefined}>
+            <div className="flex items-center justify-between gap-3 text-xs">
+              {displayLogLines > 0 ? (
                 <span className="text-slate-500">
                   {displayLogLines} {displayLogLines === 1 ? "line" : "lines"}
                 </span>
+              ) : (
+                <span className="text-slate-500">Waiting for output…</span>
               )}
-              <span className="ml-auto flex items-center gap-1">
+              <span className="flex items-center gap-1">
                 <button
                   className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-slate-400 transition-colors hover:text-slate-200"
                   onClick={() => void copyLog()}
@@ -508,9 +514,10 @@ export default function Tests() {
             >
               {displayLog || "Waiting for pytest output…"}
             </pre>
-          </div>
+          </Card>
         )}
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

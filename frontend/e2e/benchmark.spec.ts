@@ -57,7 +57,7 @@ test("benchmark page covers the SLM software-engineering research result", async
   await expect(hero).toContainText("Phi-4-mini");
 
   // 3. Safety tab — static scan + adversarial prompt smoke test with real rows.
-  await page.getByRole("button", { name: "Safety", exact: true }).click();
+  await page.getByRole("tab", { name: "Safety", exact: true }).click();
   const safety = page.locator("section", {
     has: page.getByRole("heading", { name: "Safety evaluation" }),
   });

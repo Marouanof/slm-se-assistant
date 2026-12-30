@@ -82,10 +82,11 @@ test("dashboard shows real statistics, agents, quality, activity and system stat
     timeout: 20000,
   });
 
-  // 1. Statistics — six tiles with the real aggregated values.
+  // 1. Statistics — one compact strip of real aggregated metrics.
   const statsSection = page.locator('section[aria-label="Statistics"]');
-  await expect(statsSection.locator(".kpi-tile")).toHaveCount(6);
-  const tile = (label: string) => statsSection.locator(".kpi-tile").filter({ hasText: label });
+  const metrics = statsSection.locator("[data-stat]");
+  await expect(metrics).toHaveCount(6);
+  const tile = (label: string) => metrics.filter({ hasText: label });
 
   await expect(tile("Connected repositories")).toContainText(fmt(stats.repositories));
   await expect(tile("Code reviews")).toContainText(fmt(stats.codeReviews));
@@ -159,7 +160,7 @@ test("dashboard shows real statistics, agents, quality, activity and system stat
     timeout: 20000,
   });
   await expect(
-    page.locator('section[aria-label="Statistics"]').locator(".kpi-tile"),
+    page.locator('section[aria-label="Statistics"]').locator("[data-stat]"),
   ).toHaveCount(6);
   await expect(qualityCard.getByText(quality.maintainability, { exact: true })).toBeVisible();
   expect(pageErrors).toEqual([]);

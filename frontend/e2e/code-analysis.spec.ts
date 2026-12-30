@@ -154,6 +154,9 @@ test("code completion panel returns a real SLM continuation (no mock)", async ({
 
   await page.goto("/code");
 
+  // Code Completion lives behind its own navigation tab.
+  await page.getByRole("tab", { name: "Code Completion" }).click();
+
   const card = page.locator("section", {
     has: page.getByRole("heading", { name: "Code Completion" }),
   });

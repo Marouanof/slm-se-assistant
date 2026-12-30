@@ -6,10 +6,11 @@ import { EmptyState } from "../components/EmptyState";
 import { QueryError } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/Icon";
-import { KpiTile } from "../components/KpiTile";
 import { Modal } from "../components/Modal";
+import { PageHeader } from "../components/PageHeader";
 import { Pill } from "../components/Pill";
-import { Skeleton, SkeletonKpiTile, SkeletonListRow } from "../components/Skeleton";
+import { Skeleton, SkeletonListRow } from "../components/Skeleton";
+import { Stat } from "../components/Stat";
 import { useToast } from "../components/Toast";
 import {
   useAgentStatus,
@@ -286,9 +287,46 @@ export default function Dashboard() {
   const isGithubDisconnected = !githubPending && !githubConnected;
   const isConnectedNoRepos = !githubPending && githubConnected && isNoRepos;
 
+  const isRefreshing =
+    dashboardQuery.isFetching ||
+    reposQuery.isFetching ||
+    statusesQuery.isFetching ||
+    systemQuery.isFetching ||
+    githubQuery.isFetching;
+
+  const refreshAll = () => {
+    void Promise.all([
+      dashboardQuery.refetch(),
+      reposQuery.refetch(),
+      agentsQuery.refetch(),
+      statusesQuery.refetch(),
+      healthQuery.refetch(),
+      systemQuery.refetch(),
+      runtimeQuery.refetch(),
+      githubQuery.refetch(),
+    ]);
+  };
+
   return (
-    <div className="flex flex-col gap-5">
-      {/* 1. Statistics */}
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <PageHeader
+        title="Dashboard"
+        description="Workspace health at a glance — delivery quality, agent activity and system status for the active repository."
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            icon="refresh"
+            loading={isRefreshing}
+            disabled={isRefreshing}
+            onClick={refreshAll}
+          >
+            Refresh
+          </Button>
+        }
+      />
+
+      {/* 1. Statistics — one compact strip of real aggregated metrics */}
       <section aria-label="Statistics">
         {dashboardQuery.isError ? (
           <Card title="Statistics" icon="chart">
@@ -298,79 +336,69 @@ export default function Dashboard() {
               title="Couldn't load platform metrics"
             />
           </Card>
+        ) : dashboardQuery.isPending ? (
+          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="bg-surface px-4 py-3.5">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="mt-2.5 h-6 w-14" />
+              </div>
+            ))}
+          </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {dashboardQuery.isPending ? (
-              Array.from({ length: 6 }).map((_, i) => <SkeletonKpiTile key={i} />)
-            ) : (
-              <>
-                <KpiTile
-                  label="Connected repositories"
-                  value={stats ? formatNumber(stats.repositories) : "—"}
-                  hint={
-                    stats
-                      ? `${formatNumber(stats.threatsBlocked)} blocked`
-                      : undefined
-                  }
-                  to="/code"
-                  icon="layers"
-                  accent="mint"
-                />
-                <KpiTile
-                  label="Code reviews"
-                  value={stats ? formatNumber(stats.codeReviews) : "—"}
-                  hint="total runs"
-                  to="/code"
-                  icon="code"
-                  accent="lav"
-                />
-                <KpiTile
-                  label="Tests generated"
-                  value={stats ? formatNumber(stats.testsGenerated) : "—"}
-                  hint={
-                    stats
-                      ? `${formatNumber(stats.testSuites)} ${stats.testSuites === 1 ? "suite" : "suites"}`
-                      : undefined
-                  }
-                  to="/tests"
-                  icon="flask"
-                  accent="yellow"
-                />
-                <KpiTile
-                  label="Issues detected"
-                  value={stats ? formatNumber(stats.issuesDetected) : "—"}
-                  hint={
-                    stats
-                      ? stats.criticalIssues > 0
-                        ? `${formatNumber(stats.criticalIssues)} critical`
-                        : "no critical"
-                      : undefined
-                  }
-                  to="/security"
-                  icon="alert-triangle"
-                  accent="pink"
-                />
-                <KpiTile
-                  label="Successful test runs"
-                  value={stats ? formatNumber(stats.successfulTestRuns) : "—"}
-                  hint={
-                    stats
-                      ? `${formatNumber(stats.testRuns)} ${stats.testRuns === 1 ? "run" : "runs"}`
-                      : undefined
-                  }
-                  to="/tests"
-                  icon="check"
-                  accent="success"
-                />
-                <KpiTile
-                  label="Avg inference latency"
-                  value={stats && stats.avgLatencyMs > 0 ? formatNumber(stats.avgLatencyMs) : "—"}
-                  hint="ms per call"
-                  icon="gauge"
-                  accent="slate"
-                />
-              </>
-            )}
+          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-[14px] border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+            <Link to="/code" className="block bg-surface transition-colors hover:bg-hover/60">
+              <Stat
+                label="Connected repositories"
+                value={stats ? formatNumber(stats.repositories) : "—"}
+                hint={stats ? `${formatNumber(stats.threatsBlocked)} blocked` : undefined}
+              />
+            </Link>
+            <Stat
+              className="bg-surface"
+              label="Code reviews"
+              value={stats ? formatNumber(stats.codeReviews) : "—"}
+              hint="total runs"
+            />
+            <Stat
+              className="bg-surface"
+              label="Tests generated"
+              value={stats ? formatNumber(stats.testsGenerated) : "—"}
+              hint={
+                stats
+                  ? `${formatNumber(stats.testSuites)} ${stats.testSuites === 1 ? "suite" : "suites"}`
+                  : undefined
+              }
+            />
+            <Stat
+              className="bg-surface"
+              label="Issues detected"
+              value={stats ? formatNumber(stats.issuesDetected) : "—"}
+              hint={
+                stats
+                  ? stats.criticalIssues > 0
+                    ? `${formatNumber(stats.criticalIssues)} critical`
+                    : "no critical"
+                  : undefined
+              }
+              tone={stats && stats.criticalIssues > 0 ? "warn" : "default"}
+            />
+            <Stat
+              className="bg-surface"
+              label="Successful test runs"
+              value={stats ? formatNumber(stats.successfulTestRuns) : "—"}
+              hint={
+                stats
+                  ? `${formatNumber(stats.testRuns)} ${stats.testRuns === 1 ? "run" : "runs"}`
+                  : undefined
+              }
+            />
+            <Stat
+              className="bg-surface"
+              label="Avg inference latency"
+              value={stats && stats.avgLatencyMs > 0 ? formatNumber(stats.avgLatencyMs) : "—"}
+              hint="ms per call"
+            />
           </div>
         )}
       </section>
@@ -415,8 +443,8 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* 2. Agents & 4. System Status — equal-height paired row */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-stretch">
+      {/* 2. Agents (primary) + 4. System Status (sticky rail) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         <Card
           title="Agents"
           subtitle={
@@ -427,7 +455,7 @@ export default function Dashboard() {
                 : `${agentDirectory.length} specialized agents · all idle`
           }
           icon="bot"
-          className="flex h-full flex-col lg:col-span-2"
+          className="flex h-full flex-col lg:col-span-8"
           bodyClassName="flex flex-1 flex-col p-4"
           padded={false}
           actions={
@@ -528,7 +556,7 @@ export default function Dashboard() {
           title="System Status"
           subtitle="Repository, backend, runtime & GitHub"
           icon="monitor"
-          className="flex h-full flex-col"
+          className="flex h-full flex-col lg:sticky lg:top-0 lg:col-span-4 lg:self-start"
           bodyClassName="flex flex-1 flex-col justify-between divide-y divide-line px-5 py-1"
           padded={false}
           actions={

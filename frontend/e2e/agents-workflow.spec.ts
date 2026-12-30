@@ -86,6 +86,7 @@ test("agents page surfaces real agent information and the live LangGraph workflo
   }
 
   // §4 Multi-Agent Workflow — the graph rendered is the real compiled topology.
+  await page.getByRole("tab", { name: "Multi-Agent Workflow" }).click();
   await expect(page.getByRole("heading", { name: "Multi-Agent Workflow" })).toBeVisible();
   for (const node of graph.nodes as string[]) {
     await expect(page.locator(`[data-node="${node}"]`)).toBeVisible();
@@ -131,6 +132,7 @@ test("running the workflow streams real LangGraph node transitions", async ({
 
   await signIn(page);
   await page.goto("/agents");
+  await page.getByRole("tab", { name: "Multi-Agent Workflow" }).click();
   await expect(page.getByLabel("Workflow source branch")).toBeVisible({ timeout: 20000 });
 
   await page.getByRole("button", { name: "Run workflow" }).click();

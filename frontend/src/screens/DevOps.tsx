@@ -7,6 +7,7 @@ import { CodeBlock, Prose } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
+import { PageHeader } from "../components/PageHeader";
 import { Pill } from "../components/Pill";
 import { Skeleton, SkeletonTable } from "../components/Skeleton";
 import { ErrorState, QueryError } from "../components/ErrorState";
@@ -231,7 +232,12 @@ export default function DevOps() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <PageHeader
+        title="DevOps"
+        description="Pipeline progress, automated debugging and deployment history. The stepper leads; environments, automation and run history follow in a side rail."
+      />
+
       <Card
         title="Pipeline"
         subtitle={runId ? `${runId} · ${pipeline?.run.branch ?? ""}` : repoName || "no repository"}
@@ -319,278 +325,280 @@ export default function DevOps() {
         )}
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card title="Step output" subtitle={step || "no step"} className="lg:col-span-2" icon="terminal">
-          <pre
-            ref={logRef}
-            className="h-48 overflow-auto rounded-xl border border-line bg-raised/60 p-3 font-mono text-xs leading-relaxed text-slate-100"
-          >
-            {lines.length
-              ? lines.join("\n")
-              : logErrorMsg
-                ? `[error] ${logErrorMsg}`
-                : step
-                  ? logDone
-                    ? "No log output returned for this step."
-                    : "streaming…"
-                  : "No GitHub Actions job selected."}
-          </pre>
-        </Card>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
+          <Card title="Step output" subtitle={step || "no step"} icon="terminal">
+            <pre
+              ref={logRef}
+              className="h-48 overflow-auto rounded-xl border border-line bg-raised/60 p-3 font-mono text-xs leading-relaxed text-slate-100"
+            >
+              {lines.length
+                ? lines.join("\n")
+                : logErrorMsg
+                  ? `[error] ${logErrorMsg}`
+                  : step
+                    ? logDone
+                      ? "No log output returned for this step."
+                      : "streaming…"
+                    : "No GitHub Actions job selected."}
+            </pre>
+          </Card>
 
-        <Card title="Environments" icon="layers">
-          {envsQuery.isPending ? (
-            <div className="flex flex-col gap-2" role="status" aria-label="Loading">
-              <span className="sr-only">Loading environments…</span>
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="rounded-xl border border-line bg-raised/40 p-3">
-                  <div className="flex items-center justify-between">
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-4 w-14" />
-                  </div>
-                  <Skeleton className="mt-2 h-3.5 w-32" />
-                  <Skeleton className="mt-2 flex h-6 w-36 rounded-md" />
-                </div>
-              ))}
-            </div>
-          ) : envsQuery.isError ? (
-            <QueryError error={envsQuery.error} onRetry={() => void envsQuery.refetch()} title="Couldn't load environments" />
-          ) : (
-          <ul className="flex flex-col gap-2">
-            {(envsData?.environments ?? []).map((e) => (
-              <li key={e.name} className="rounded-xl border border-line bg-raised/50 p-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">{e.name}</span>
-                  <span className={e.health === "healthy" ? "text-success" : e.health === "degraded" ? "text-warn" : "text-slate-400"}>
-                    {e.health}
-                  </span>
-                </div>
-                <div className="mt-1 font-mono text-slate-400">{e.version || "—"}</div>
-                {e.url ? (
-                  <a
-                    href={e.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1.5 inline-flex max-w-full items-center gap-1 font-medium text-brand-300 hover:text-brand-200"
-                    title={`Open deployed ${e.name} app`}
-                  >
-                    <Icon name="arrow-up-right" size={12} className="shrink-0" />
-                    <span className="break-all">{e.url}</span>
-                  </a>
-                ) : (
-                  <div className="mt-1.5 text-slate-500">No deployed URL configured</div>
-                )}
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    loading={deploying === `rollback:${e.name}`}
-                    disabled={!repo || !!deploying}
-                    onClick={() => rollback(e.name)}
-                  >
-                    Rollback
-                  </Button>
-                  {e.name === "production" && (
+          <Card
+            title="Automated debugging"
+            subtitle={
+              runId
+                ? `${runId} · ${selectedRun?.conclusion ?? selectedRun?.status ?? ""}`
+                : repoName || "no repository"
+            }
+            icon="sparkles"
+          >
+            {!repoName && (
+              repoPending ? (
+                <Skeleton className="h-16 w-full rounded-xl" />
+              ) : (
+                <EmptyState title="No repository" hint="Connect GitHub from the Dashboard." icon="git-branch" />
+              )
+            )}
+            {repoName && !runId && (
+              <EmptyState
+                title="No run selected"
+                hint="Select a workflow run in the rail to diagnose a failure or re-run the pipeline."
+                icon="sparkles"
+              />
+            )}
+            {repoName && !!runId && (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {debugPhase === "running" ? (
+                    <Button variant="danger" size="sm" icon="x" onClick={stopDebug}>
+                      Stop
+                    </Button>
+                  ) : (
                     <Button
-                      size="xs"
                       variant="primary"
-                      icon="rocket"
-                      loading={deploying === `promote:${e.name}`}
-                      disabled={!repo || !!deploying}
-                      onClick={() => promote(e.name)}
+                      size="sm"
+                      icon="sparkles"
+                      onClick={() => void runDebug()}
+                      disabled={!isFailed}
                     >
-                      Promote
+                      Diagnose failure
                     </Button>
                   )}
-                </div>
-              </li>
-            ))}
-            {!envsData?.environments.length && (
-              <li>
-                <EmptyState title="No environments" icon="layers" />
-              </li>
-            )}
-          </ul>
-          )}
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card title="Automation" icon="zap">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-300">Auto-trigger Debugging Agent on failure</span>
-            {repoPending ? (
-              <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
-            ) : (
-              <Toggle checked={repo?.autoDebug ?? false} onChange={toggleAutoDebug} label="auto-debug" />
-            )}
-          </div>
-          <p className="mt-2 text-xs text-slate-500">
-            {repoPending ? "Loading repository…" : <>Persists per repo · {repo?.fullName ?? "no repo"}</>}
-          </p>
-        </Card>
-
-        <Card title="Recent runs" className="lg:col-span-2" icon="clock">
-          {runsPending && <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr" />}
-          {runsError && (
-            <QueryError error={runsErr} onRetry={() => void runsQuery.refetch()} title="Couldn't load recent runs" />
-          )}
-          <div className={`overflow-x-auto ${runsPending ? "hidden" : ""}`}>
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
-                <th className="py-2">Workflow</th>
-                <th>Branch</th>
-                <th>SHA</th>
-                <th>Conclusion</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((r) => (
-                <tr
-                  key={r.id}
-                  className={`cursor-pointer border-t border-line text-slate-300 hover:bg-hover/60 ${
-                    r.id === runId ? "bg-slate-500/10" : ""
-                  }`}
-                  onClick={() => {
-                    setRunId(r.id);
-                    setDetail(r);
-                  }}
-                >
-                  <td className="py-2 font-medium text-slate-100">{r.name}</td>
-                  <td>{r.branch}</td>
-                  <td className="font-mono text-xs text-slate-400">{r.sha}</td>
-                  <td
-                    className={`font-medium ${
-                      r.conclusion === "success" ? "text-success" : r.conclusion === "failure" ? "text-danger" : "text-slate-400"
-                    }`}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon="rotate-ccw"
+                    loading={rerunning}
+                    disabled={rerunning}
+                    onClick={() => void rerun()}
                   >
-                    {r.conclusion ?? r.status}
-                  </td>
-                </tr>
-              ))}
-              {!runsPending && !runs.length && (
-                <tr>
-                  <td colSpan={4} className="py-6">
-                    <EmptyState title="No recent runs" hint={repoName ? `${repoName} has no workflow runs.` : undefined} icon="rocket" />
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-          </div>
-        </Card>
-      </div>
+                    Re-run pipeline
+                  </Button>
+                  {debugPhase === "running" && (
+                    <span className="flex items-center gap-1.5 text-xs text-slate-400">
+                      <Icon name="loader" size={12} className="animate-spin" /> Debugging agent working…
+                    </span>
+                  )}
+                </div>
 
-      <Card
-        title="Automated debugging"
-        subtitle={
-          runId
-            ? `${runId} · ${selectedRun?.conclusion ?? selectedRun?.status ?? ""}`
-            : repoName || "no repository"
-        }
-        icon="sparkles"
-      >
-        {!repoName && (
-          repoPending ? (
-            <Skeleton className="h-16 w-full rounded-xl" />
-          ) : (
-            <EmptyState title="No repository" hint="Connect GitHub from the Dashboard." icon="git-branch" />
-          )
-        )}
-        {repoName && !runId && (
-          <EmptyState
-            title="No run selected"
-            hint="Select a workflow run above to diagnose a failure or re-run the pipeline."
-            icon="sparkles"
-          />
-        )}
-        {repoName && !!runId && (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {debugPhase === "running" ? (
-                <Button variant="danger" size="sm" icon="x" onClick={stopDebug}>
-                  Stop
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon="sparkles"
-                  onClick={() => void runDebug()}
-                  disabled={!isFailed}
-                >
-                  Diagnose failure
-                </Button>
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                icon="rotate-ccw"
-                loading={rerunning}
-                disabled={rerunning}
-                onClick={() => void rerun()}
-              >
-                Re-run pipeline
-              </Button>
-              {debugPhase === "running" && (
-                <span className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <Icon name="loader" size={12} className="animate-spin" /> Debugging agent working…
-                </span>
-              )}
-            </div>
+                {!isFailed && debugPhase !== "running" && !persistedDiagnosis && (
+                  <p className="text-xs text-slate-500">
+                    This run did not fail — automated debugging is triggered by failed runs. You can still re-run the pipeline.
+                  </p>
+                )}
 
-            {!isFailed && debugPhase !== "running" && !persistedDiagnosis && (
-              <p className="text-xs text-slate-500">
-                This run did not fail — automated debugging is triggered by failed runs. You can still re-run the pipeline.
-              </p>
-            )}
+                {!!debugFailedSteps.length && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {debugFailedSteps.map((f, i) => (
+                      <Pill key={`${f.jobId}-${i}`} label={`${f.jobName} / ${f.stepName} · ${f.conclusion}`} tone="danger" />
+                    ))}
+                  </div>
+                )}
 
-            {!!debugFailedSteps.length && (
-              <div className="flex flex-wrap gap-1.5">
-                {debugFailedSteps.map((f, i) => (
-                  <Pill key={`${f.jobId}-${i}`} label={`${f.jobName} / ${f.stepName} · ${f.conclusion}`} tone="danger" />
-                ))}
+                {debugPhase === "error" && debugError && (
+                  <ErrorState error={debugError} onRetry={() => void runDebug()} />
+                )}
+
+                {(() => {
+                  const content = debugText || persistedDiagnosis;
+                  if (content) return <Diagnosis content={content} />;
+                  if (debugPhase === "running") {
+                    return <p className="text-xs text-slate-400">Streaming diagnosis…</p>;
+                  }
+                  if (debugPhase === "error") return null;
+                  if (debugQuery.isError) {
+                    return (
+                      <QueryError
+                        error={debugQuery.error}
+                        onRetry={() => void debugQuery.refetch()}
+                        title="Couldn't load saved diagnosis"
+                      />
+                    );
+                  }
+                  if (isFailed) {
+                    return (
+                      <p className="text-xs text-slate-500">
+                        Failure detected. Run the Debugging Agent to get the root cause, evidence, and a proposed fix.
+                      </p>
+                    );
+                  }
+                  return null;
+                })()}
+
+                {debugPhase === "done" && (
+                  <p className="text-[11px] text-slate-500">
+                    Diagnosis saved{debugQuery.data?.model ? ` · ${debugQuery.data.model}` : ""} — re-read from storage on reload.
+                  </p>
+                )}
               </div>
             )}
+          </Card>
+        </div>
 
-            {debugPhase === "error" && debugError && (
-              <ErrorState error={debugError} onRetry={() => void runDebug()} />
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-4">
+          <Card title="Environments" icon="layers">
+            {envsQuery.isPending ? (
+              <div className="flex flex-col gap-2" role="status" aria-label="Loading">
+                <span className="sr-only">Loading environments…</span>
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="rounded-xl border border-line bg-raised/40 p-3">
+                    <div className="flex items-center justify-between">
+                      <Skeleton className="h-4 w-24" />
+                      <Skeleton className="h-4 w-14" />
+                    </div>
+                    <Skeleton className="mt-2 h-3.5 w-32" />
+                    <Skeleton className="mt-2 flex h-6 w-36 rounded-md" />
+                  </div>
+                ))}
+              </div>
+            ) : envsQuery.isError ? (
+              <QueryError error={envsQuery.error} onRetry={() => void envsQuery.refetch()} title="Couldn't load environments" />
+            ) : (
+            <ul className="flex flex-col gap-2">
+              {(envsData?.environments ?? []).map((e) => (
+                <li key={e.name} className="rounded-xl border border-line bg-raised/50 p-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-200">{e.name}</span>
+                    <span className={e.health === "healthy" ? "text-success" : e.health === "degraded" ? "text-warn" : "text-slate-400"}>
+                      {e.health}
+                    </span>
+                  </div>
+                  <div className="mt-1 font-mono text-slate-400">{e.version || "—"}</div>
+                  {e.url ? (
+                    <a
+                      href={e.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1.5 inline-flex max-w-full items-center gap-1 font-medium text-brand-300 hover:text-brand-200"
+                      title={`Open deployed ${e.name} app`}
+                    >
+                      <Icon name="arrow-up-right" size={12} className="shrink-0" />
+                      <span className="break-all">{e.url}</span>
+                    </a>
+                  ) : (
+                    <div className="mt-1.5 text-slate-500">No deployed URL configured</div>
+                  )}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      loading={deploying === `rollback:${e.name}`}
+                      disabled={!repo || !!deploying}
+                      onClick={() => rollback(e.name)}
+                    >
+                      Rollback
+                    </Button>
+                    {e.name === "production" && (
+                      <Button
+                        size="xs"
+                        variant="primary"
+                        icon="rocket"
+                        loading={deploying === `promote:${e.name}`}
+                        disabled={!repo || !!deploying}
+                        onClick={() => promote(e.name)}
+                      >
+                        Promote
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
+              {!envsData?.environments.length && (
+                <li>
+                  <EmptyState title="No environments" icon="layers" />
+                </li>
+              )}
+            </ul>
             )}
+          </Card>
 
-            {(() => {
-              const content = debugText || persistedDiagnosis;
-              if (content) return <Diagnosis content={content} />;
-              if (debugPhase === "running") {
-                return <p className="text-xs text-slate-400">Streaming diagnosis…</p>;
-              }
-              if (debugPhase === "error") return null;
-              if (debugQuery.isError) {
-                return (
-                  <QueryError
-                    error={debugQuery.error}
-                    onRetry={() => void debugQuery.refetch()}
-                    title="Couldn't load saved diagnosis"
-                  />
-                );
-              }
-              if (isFailed) {
-                return (
-                  <p className="text-xs text-slate-500">
-                    Failure detected. Run the Debugging Agent to get the root cause, evidence, and a proposed fix.
-                  </p>
-                );
-              }
-              return null;
-            })()}
+          <Card title="Automation" icon="zap">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300">Auto-trigger Debugging Agent on failure</span>
+              {repoPending ? (
+                <Skeleton className="h-5 w-9 shrink-0 rounded-full" />
+              ) : (
+                <Toggle checked={repo?.autoDebug ?? false} onChange={toggleAutoDebug} label="auto-debug" />
+              )}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              {repoPending ? "Loading repository…" : <>Persists per repo · {repo?.fullName ?? "no repo"}</>}
+            </p>
+          </Card>
 
-            {debugPhase === "done" && (
-              <p className="text-[11px] text-slate-500">
-                Diagnosis saved{debugQuery.data?.model ? ` · ${debugQuery.data.model}` : ""} — re-read from storage on reload.
-              </p>
+          <Card title="Recent runs" icon="clock">
+            {runsPending && <SkeletonTable rows={4} colWidths="2fr 1fr 1fr 1fr" />}
+            {runsError && (
+              <QueryError error={runsErr} onRetry={() => void runsQuery.refetch()} title="Couldn't load recent runs" />
             )}
-          </div>
-        )}
-      </Card>
+            <div className={`overflow-x-auto ${runsPending ? "hidden" : ""}`}>
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
+                  <th className="py-2">Workflow</th>
+                  <th>Branch</th>
+                  <th>SHA</th>
+                  <th>Conclusion</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.map((r) => (
+                  <tr
+                    key={r.id}
+                    className={`cursor-pointer border-t border-line text-slate-300 hover:bg-hover/60 ${
+                      r.id === runId ? "bg-slate-500/10" : ""
+                    }`}
+                    onClick={() => {
+                      setRunId(r.id);
+                      setDetail(r);
+                    }}
+                  >
+                    <td className="py-2 font-medium text-slate-100">{r.name}</td>
+                    <td>{r.branch}</td>
+                    <td className="font-mono text-xs text-slate-400">{r.sha}</td>
+                    <td
+                      className={`font-medium ${
+                        r.conclusion === "success" ? "text-success" : r.conclusion === "failure" ? "text-danger" : "text-slate-400"
+                      }`}
+                    >
+                      {r.conclusion ?? r.status}
+                    </td>
+                  </tr>
+                ))}
+                {!runsPending && !runs.length && (
+                  <tr>
+                    <td colSpan={4} className="py-6">
+                      <EmptyState title="No recent runs" hint={repoName ? `${repoName} has no workflow runs.` : undefined} icon="rocket" />
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            </div>
+          </Card>
+        </div>
+      </div>
 
       <Card
         title="Deployment history"

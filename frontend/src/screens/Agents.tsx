@@ -7,7 +7,9 @@ import { CodeBlock } from "../components/CodeBlock";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorState, QueryError } from "../components/ErrorState";
 import { Icon } from "../components/Icon";
+import { PageHeader } from "../components/PageHeader";
 import { Skeleton, SkeletonChatBubble, SkeletonChip, SkeletonText } from "../components/Skeleton";
+import { Tabs } from "../components/Tabs";
 import { useToast } from "../components/Toast";
 import { WorkflowPanel } from "../components/WorkflowPanel";
 import { useAgentHistory, useAgents, useAgentStatus, useRepos } from "../api/queries";
@@ -78,6 +80,7 @@ export default function Agents() {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const [tab, setTab] = useState<"specialists" | "workflow">("specialists");
   const toast = useToast();
   const abortRef = useRef<AbortController | null>(null);
   const lastSent = useRef<string | null>(null);
@@ -324,9 +327,142 @@ export default function Agents() {
   }
 
   return (
-    <div className="flex flex-col gap-4 lg:h-full lg:min-h-0">
-      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-[3] lg:grid-cols-4">
-      <div className="flex flex-col gap-4 lg:col-span-1 lg:min-h-0 lg:overflow-y-auto">
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <PageHeader
+        title="AI Agents"
+        description="Chat with a specialist agent grounded in your repository, then run the multi-agent workflow end to end across plan → analyze → code → test → review → deploy → monitor."
+      />
+
+      <Tabs
+        value={tab}
+        onChange={(id) => setTab(id === "workflow" ? "workflow" : "specialists")}
+        tabs={[
+          { id: "specialists", label: "Specialist Agents", icon: "bot" },
+          { id: "workflow", label: "Multi-Agent Workflow", icon: "zap" },
+        ]}
+      />
+
+      <div
+        className={
+          tab === "specialists" ? "grid grid-cols-1 gap-6 lg:grid-cols-12" : "hidden"
+        }
+      >
+      <div className="order-2 flex min-w-0 flex-col gap-6 lg:order-1 lg:col-span-8">
+      <Card
+        title={agent?.name ?? "Chat"}
+        subtitle={
+          agent?.model ? (
+            <span className="font-mono text-[11px]">
+              {agent.task} · {agent.model}
+            </span>
+          ) : undefined
+        }
+        className="flex min-h-[560px] flex-col"
+        bodyClassName="flex min-h-0 flex-1 flex-col"
+        icon="terminal"
+      >
+        <div
+          ref={chatScrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          }}
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1"
+        >
+          {messages.length === 0 &&
+            (historyQuery.isError && threadKey ? (
+              <QueryError error={historyQuery.error} onRetry={() => void historyQuery.refetch()} title="Couldn't load chat history" />
+            ) : showHistorySkeleton ? (
+              <div className="flex flex-col gap-3" role="status" aria-label="Loading">
+                <span className="sr-only">Loading conversation…</span>
+                <SkeletonChatBubble side="right" />
+                <SkeletonChatBubble side="left" />
+                <SkeletonChatBubble side="left" />
+              </div>
+            ) : (
+              <div className="flex flex-1 items-center justify-center">
+                <EmptyState
+                  title="No messages yet"
+                  hint={repoName ? `Ask the agent about ${repoName}.` : "Connect a repository to review real code."}
+                  icon="bot"
+                />
+              </div>
+            ))}
+          {messages.map((m, i) =>
+            m.role === "user" ? (
+              <div
+                key={i}
+                className="ml-auto max-w-[80%] rounded-xl rounded-br-md bg-alav px-3.5 py-2 text-sm text-ink"
+              >
+                {m.content}
+              </div>
+            ) : (
+              <div
+                key={i}
+                className="mr-auto max-w-[92%] min-w-0 overflow-x-auto rounded-xl rounded-bl-md border border-line bg-raised px-3.5 py-2 sm:max-w-[85%]"
+              >
+                {m.content ? <AgentMessage content={m.content} /> : <TypingDots />}
+                {m.content && (
+                  <div className="mt-2 flex gap-2">
+                    <Button size="xs" variant="ghost" uppercase icon="copy" onClick={() => copy(m.content)}>
+                      Copy
+                    </Button>
+                  </div>
+                )}
+                {m.model && (
+                  <p className="mt-1.5 font-mono text-[10px] text-slate-500">{m.model}</p>
+                )}
+              </div>
+            ),
+          )}
+        </div>
+        {error && (
+          <div className="mt-3">
+            <ErrorState error={error} onRetry={retry} onNewThread={newThread} />
+          </div>
+        )}
+        <form
+          className="mt-3 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
+        >
+          <div className="relative flex-1">
+            <Icon
+              name="terminal"
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+            />
+            <input
+              className="w-full rounded-[10px] border border-line bg-white/[0.035] py-2 pl-9 pr-3 text-sm text-slate-200 backdrop-blur-md placeholder:text-slate-500 focus:border-alav/60 focus:bg-white/[0.05] focus:outline-none disabled:opacity-50"
+              placeholder="Message the agent… (/review, /fix, /test)"
+              value={input}
+              disabled={streaming || !repoSettled}
+              onChange={(e) => setInput(e.target.value)}
+            />
+          </div>
+          {streaming ? (
+            <Button type="button" variant="danger" size="md" icon="x" onClick={stopStreaming}>
+              Stop
+            </Button>
+          ) : (
+            <>
+              {messages.length > 0 && (
+                <Button type="button" variant="ghost" size="md" icon="plus" onClick={newThread}>
+                  New
+                </Button>
+              )}
+              <Button type="submit" variant="primary" size="md" icon="play">
+                Send
+              </Button>
+            </>
+          )}
+        </form>
+      </Card>
+      </div>
+
+      <div className="order-1 flex flex-col gap-6 lg:order-2 lg:col-span-4">
         <Card
           title="Agents"
           icon="bot"
@@ -469,130 +605,19 @@ export default function Agents() {
           )}
         </Card>
       </div>
-
-      <Card
-        title={agent?.name ?? "Chat"}
-        subtitle={
-          agent?.model ? (
-            <span className="font-mono text-[11px]">
-              {agent.task} · {agent.model}
-            </span>
-          ) : undefined
-        }
-        className="flex min-h-[520px] flex-col lg:col-span-3 lg:h-full lg:min-h-0"
-        bodyClassName="flex min-h-0 flex-1 flex-col"
-        icon="terminal"
-      >
-        <div
-          ref={chatScrollRef}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-          }}
-          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1"
-        >
-          {messages.length === 0 &&
-            (historyQuery.isError && threadKey ? (
-              <QueryError error={historyQuery.error} onRetry={() => void historyQuery.refetch()} title="Couldn't load chat history" />
-            ) : showHistorySkeleton ? (
-              <div className="flex flex-col gap-3" role="status" aria-label="Loading">
-                <span className="sr-only">Loading conversation…</span>
-                <SkeletonChatBubble side="right" />
-                <SkeletonChatBubble side="left" />
-                <SkeletonChatBubble side="left" />
-              </div>
-            ) : (
-              <div className="flex flex-1 items-center justify-center">
-                <EmptyState
-                  title="No messages yet"
-                  hint={repoName ? `Ask the agent about ${repoName}.` : "Connect a repository to review real code."}
-                  icon="bot"
-                />
-              </div>
-            ))}
-          {messages.map((m, i) =>
-            m.role === "user" ? (
-              <div
-                key={i}
-                className="ml-auto max-w-[80%] rounded-xl rounded-br-md bg-alav px-3.5 py-2 text-sm text-ink"
-              >
-                {m.content}
-              </div>
-            ) : (
-              <div
-                key={i}
-                className="mr-auto max-w-[92%] min-w-0 overflow-x-auto rounded-xl rounded-bl-md border border-line bg-raised px-3.5 py-2 sm:max-w-[85%]"
-              >
-                {m.content ? <AgentMessage content={m.content} /> : <TypingDots />}
-                {m.content && (
-                  <div className="mt-2 flex gap-2">
-                    <Button size="xs" variant="ghost" uppercase icon="copy" onClick={() => copy(m.content)}>
-                      Copy
-                    </Button>
-                  </div>
-                )}
-                {m.model && (
-                  <p className="mt-1.5 font-mono text-[10px] text-slate-500">{m.model}</p>
-                )}
-              </div>
-            ),
-          )}
-        </div>
-        {error && (
-          <div className="mt-3">
-            <ErrorState error={error} onRetry={retry} onNewThread={newThread} />
-          </div>
-        )}
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send(input);
-          }}
-        >
-          <div className="relative flex-1">
-            <Icon
-              name="terminal"
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
-            />
-            <input
-              className="w-full rounded-[10px] border border-line bg-white/[0.035] py-2 pl-9 pr-3 text-sm text-slate-200 backdrop-blur-md placeholder:text-slate-500 focus:border-alav/60 focus:bg-white/[0.05] focus:outline-none disabled:opacity-50"
-              placeholder="Message the agent… (/review, /fix, /test)"
-              value={input}
-              disabled={streaming || !repoSettled}
-              onChange={(e) => setInput(e.target.value)}
-            />
-          </div>
-          {streaming ? (
-            <Button type="button" variant="danger" size="md" icon="x" onClick={stopStreaming}>
-              Stop
-            </Button>
-          ) : (
-            <>
-              {messages.length > 0 && (
-                <Button type="button" variant="ghost" size="md" icon="plus" onClick={newThread}>
-                  New
-                </Button>
-              )}
-              <Button type="submit" variant="primary" size="md" icon="play">
-                Send
-              </Button>
-            </>
-          )}
-        </form>
-      </Card>
       </div>
 
+      <div className={tab === "workflow" ? "block" : "hidden"}>
       <Card
         title="Multi-Agent Workflow"
         subtitle="LangGraph · plan → analyze → code → test → review → deploy → monitor"
         icon="zap"
-        className="flex min-h-[420px] flex-col lg:min-h-0 lg:flex-[2]"
-        bodyClassName="flex min-h-0 flex-1 flex-col"
+        className="flex flex-col"
+        bodyClassName="flex flex-col"
       >
         <WorkflowPanel repos={repos} agents={agents} activeRepoName={repoName} />
       </Card>
+      </div>
     </div>
   );
 }

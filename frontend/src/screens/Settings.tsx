@@ -7,6 +7,7 @@ import { useAuthStatus, useConnectRepo, useGithubStatus, useMe } from "../api/qu
 import type { AuthMode, ChangeCredentialResponse, GithubStatus } from "../api/types";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
+import { PageHeader } from "../components/PageHeader";
 import { Pill } from "../components/Pill";
 import { Skeleton } from "../components/Skeleton";
 import { QueryError } from "../components/ErrorState";
@@ -600,9 +601,19 @@ export default function Settings() {
   const token = useToken();
   useMe(!!token);
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <LocalSecurityCard />
-      <GithubCard />
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <PageHeader
+        title="Settings"
+        description="Local security and repository connections for this DevSLM workspace."
+      />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="lg:col-span-7">
+          <LocalSecurityCard />
+        </div>
+        <div className="lg:col-span-5">
+          <GithubCard />
+        </div>
+      </div>
     </div>
   );
 }

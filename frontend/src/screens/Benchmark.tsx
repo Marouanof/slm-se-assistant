@@ -5,9 +5,10 @@ import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/Icon";
-import { KpiTile } from "../components/KpiTile";
+import { PageHeader } from "../components/PageHeader";
 import { Pill } from "../components/Pill";
 import { Skeleton, SkeletonAccordionRow, SkeletonKpiTile, SkeletonTable } from "../components/Skeleton";
+import { Tabs } from "../components/Tabs";
 import { QueryError } from "../components/ErrorState";
 import { useBenchmark, usePrompts, useRuntimeProfile } from "../api/queries";
 import { formatPercent } from "../lib/format";
@@ -32,7 +33,7 @@ const num = (value: number | null | undefined, digits = 2): string =>
 const countNum = (value: number | null | undefined, digits = 0): string =>
   value == null ? "—" : value.toLocaleString(undefined, { maximumFractionDigits: digits });
 
-function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+function RuntimeStat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="rounded-lg border border-line bg-surface px-3.5 py-3">
       <div className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">{label}</div>
@@ -52,9 +53,9 @@ function SkeletonStatTile() {
   );
 }
 
-function StatSkeletonGrid({ count = 8 }: { count?: number }) {
+function StatSkeletonGrid({ count = 8, cols = "grid-cols-2 sm:grid-cols-4" }: { count?: number; cols?: string }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" role="status" aria-label="Loading">
+    <div className={`grid gap-3 ${cols}`} role="status" aria-label="Loading">
       <span className="sr-only">Loading…</span>
       {Array.from({ length: count }).map((_, i) => (
         <SkeletonStatTile key={i} />
@@ -64,9 +65,9 @@ function StatSkeletonGrid({ count = 8 }: { count?: number }) {
 }
 
 /** The live inference-gateway runtime profile (quantization, context, decoding). */
-function RuntimePanel() {
+function RuntimePanel({ cols = "grid-cols-2" }: { cols?: string }) {
   const { data, isLoading, isError, error, refetch } = useRuntimeProfile();
-  if (isLoading) return <StatSkeletonGrid count={8} />;
+  if (isLoading) return <StatSkeletonGrid count={8} cols={cols} />;
   if (isError || !data) {
     return <QueryError error={error} onRetry={() => void refetch()} title="Runtime profile unavailable" />;
   }
@@ -84,9 +85,9 @@ function RuntimePanel() {
     ["RAM guard", data.ramGuard ? "on" : "off"],
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className={`grid gap-3 ${cols}`}>
       {items.map(([label, value]) => (
-        <Stat key={label} label={label} value={value} />
+        <RuntimeStat key={label} label={label} value={value} />
       ))}
     </div>
   );
@@ -111,10 +112,14 @@ function PromptRegistry({ prompts }: { prompts: PromptGroup[] }) {
               className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-white/[0.03]"
             >
               <Icon name={isOpen ? "chevron-down" : "chevron-right"} size={14} className="shrink-0 text-slate-400" />
-              <span className="font-mono text-xs text-slate-200">{p.name}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-200">{p.name}</span>
               {latest && <Pill label={`v${latest.version}`} tone="success" />}
               {latest?.label && <Pill label={latest.label} tone="slate" />}
-              <span className="ml-auto font-mono text-[10px] text-slate-500">{latest?.hash}</span>
+              {latest?.hash && (
+                <span className="hidden max-w-[6rem] shrink-0 truncate font-mono text-[10px] text-slate-500 sm:inline">
+                  {latest.hash}
+                </span>
+              )}
             </button>
             {isOpen && latest && (
               <pre className="max-h-60 overflow-auto border-t border-line px-3 py-2.5 text-[11px] leading-relaxed text-slate-300">
@@ -750,7 +755,7 @@ export default function Benchmark() {
           />
         </Card>
         <Card title="Inference runtime" subtitle="Live gateway profile: quantization, context window, decoding" icon="cpu">
-          <RuntimePanel />
+          <RuntimePanel cols="grid-cols-2 sm:grid-cols-4" />
         </Card>
         <PromptRegistryCard />
       </div>
@@ -761,92 +766,90 @@ export default function Benchmark() {
   const active = TABS.find((t) => t.id === tab) ?? TABS[0];
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <KpiTile label="Models compared" value={models.length} icon="cpu" hint="Qwen2.5-Coder 1.5B/3B + Phi-4-mini" />
-        <KpiTile label="SE tasks" value={tasks.length} icon="flask" hint="generation → explanation" />
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <PageHeader
+        title="Benchmark"
+        description="Compare models across performance, efficiency and quality. The routing summary sits up top, the benchmarking matrix is the hero, and the live inference runtime and prompt registry follow in the side rail."
+      />
+
+      {/* Routing summary banner. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <Card
+          title="Routing"
+          subtitle="Selected model per task — quality-optimal benchmark routing and the deployed CPU profile"
+          icon="git-branch"
+          className="lg:col-span-12"
+        >
+          <RoutingPanel routing={routing} />
+        </Card>
       </div>
 
-      {/* Final routing recommendation (quality-optimal + deployed CPU profile). */}
-      <Card
-        title="Routing"
-        subtitle="Selected model per task — quality-optimal benchmark routing and the deployed CPU profile"
-        icon="git-branch"
-      >
-        <RoutingPanel routing={routing} />
-      </Card>
-
-      {/* Hero: model benchmarking */}
-      <Card
-        title="Model benchmarking"
-        subtitle="Primary metric per task across every compared SLM"
-        icon="chart"
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th className={TH}>model</th>
-                {tasks.map((t) => (
-                  <th key={t.task} className={`${TH} text-right`}>{t.label}</th>
+      {/* Hero: benchmarking matrix + detail rail. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <Card
+          title="Model benchmarking"
+          subtitle="Primary metric per task across every compared SLM"
+          icon="chart"
+          className="lg:col-span-8"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th className={TH}>model</th>
+                  {tasks.map((t) => (
+                    <th key={t.task} className={`${TH} text-right`}>{t.label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {models.map((m) => (
+                  <Row key={m.id}>
+                    <td className="py-2 pr-3">
+                      <span className="text-xs font-medium text-slate-100">{m.label}</span>
+                      <span className="ml-1.5 font-mono text-[10px] text-slate-400">{m.kind}</span>
+                    </td>
+                    {tasks.map((t) => {
+                      const key = metrics[t.task]?.primary ?? "";
+                      const value = m.tasks.find((mt) => mt.task === t.task)?.quality?.[key] ?? null;
+                      const best = Math.max(
+                        ...models.map(
+                          (mm) => mm.tasks.find((mt) => mt.task === t.task)?.quality?.[key] ?? -Infinity,
+                        ),
+                      );
+                      const isBest = value != null && value === best;
+                      return (
+                        <td
+                          key={t.task}
+                          className={`py-2 pr-3 text-right tabular-nums ${
+                            isBest ? "font-bold text-success" : "text-slate-300"
+                          }`}
+                        >
+                          {pct(value)}
+                        </td>
+                      );
+                    })}
+                  </Row>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {models.map((m) => (
-                <Row key={m.id}>
-                  <td className="py-2 pr-3">
-                    <span className="text-xs font-medium text-slate-100">{m.label}</span>
-                    <span className="ml-1.5 font-mono text-[10px] text-slate-400">{m.kind}</span>
-                  </td>
-                  {tasks.map((t) => {
-                    const key = metrics[t.task]?.primary ?? "";
-                    const value = m.tasks.find((mt) => mt.task === t.task)?.quality?.[key] ?? null;
-                    const best = Math.max(
-                      ...models.map(
-                        (mm) => mm.tasks.find((mt) => mt.task === t.task)?.quality?.[key] ?? -Infinity,
-                      ),
-                    );
-                    const isBest = value != null && value === best;
-                    return (
-                      <td
-                        key={t.task}
-                        className={`py-2 pr-3 text-right tabular-nums ${
-                          isBest ? "font-bold text-success" : "text-slate-300"
-                        }`}
-                      >
-                        {pct(value)}
-                      </td>
-                    );
-                  })}
-                </Row>
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-4">
+          <Card title="Inference runtime" subtitle="Live gateway profile: quantization, context window, decoding" icon="cpu">
+            <RuntimePanel />
+          </Card>
+          <PromptRegistryCard />
         </div>
-      </Card>
+      </div>
 
       {/* Detail tabs — one dimension at a time keeps the screen focused. */}
-      <div className="flex flex-wrap gap-1.5">
-        {TABS.map((t) => {
-          const isActive = t.id === active.id;
-          return (
-            <button
-              key={t.id}
-              aria-pressed={isActive}
-              onClick={() => selectTab(t.id)}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                isActive
-                  ? "bg-alav font-semibold text-ink"
-                  : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-              }`}
-            >
-              <Icon name={t.icon} size={13} />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <Tabs
+        value={tab}
+        onChange={(id) => selectTab(id as TabId)}
+        tabs={TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon }))}
+      />
 
       <Card title={active.title} subtitle={active.subtitle} icon={active.icon}>
         {tab === "performance" && <PerformancePanel models={models} passK={passK} quality={quality} />}
@@ -855,12 +858,6 @@ export default function Benchmark() {
         {tab === "quality" && <QualityPanel quality={quality} />}
         {tab === "safety" && <SecurityPanel security={security} />}
       </Card>
-
-      <Card title="Inference runtime" subtitle="Live gateway profile: quantization, context window, decoding" icon="cpu">
-        <RuntimePanel />
-      </Card>
-
-      <PromptRegistryCard />
     </div>
   );
 }

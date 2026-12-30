@@ -6,6 +6,7 @@ import { EmptyState } from "../components/EmptyState";
 import { QueryError } from "../components/ErrorState";
 import { KpiTile } from "../components/KpiTile";
 import { Modal } from "../components/Modal";
+import { PageHeader } from "../components/PageHeader";
 import { Pill } from "../components/Pill";
 import { Skeleton, SkeletonKpiTile, SkeletonTable, SkeletonToggleRow } from "../components/Skeleton";
 import { Toggle } from "../components/Toggle";
@@ -301,7 +302,12 @@ export default function Security() {
   const pendingApprovalCount = counts?.pendingApprovals ?? approvals?.length ?? 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6 lg:gap-8">
+      <PageHeader
+        title="Security"
+        description="Scan results, safeguards and live threat monitoring. One primary workspace for findings, policies and threats, with the approval queue and audit log alongside in the side rail."
+      />
+
       {/* 1. Security Overview */}
       <section aria-label="Security overview">
         {countsQuery.isError ? (
@@ -352,295 +358,298 @@ export default function Security() {
         )}
       </section>
 
-      {/* 2. Repository Security Scan */}
-      <Card
-        title="Repository Security Scan"
-        subtitle={
-          repoName
-            ? `${repoName}${repo?.defaultBranch ? ` · ${repo.defaultBranch}` : ""} · vulnerability, secret & supply-chain checks`
-            : "No active repository selected"
-        }
-        icon="shield-check"
-        actions={
-          <div className="flex items-center gap-2.5">
-            {latestScan && (
-              <span className="hidden text-xs text-slate-400 md:inline">
-                Last scan: {formatNumber(latestScan.filesScanned)} files · {formatNumber(latestScan.findings)}{" "}
-                {latestScan.findings === 1 ? "finding" : "findings"} · {relativeTime(latestScan.createdAt)}
-              </span>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
+          {/* 2. Repository Security Scan */}
+          <Card
+            title="Repository Security Scan"
+            subtitle={
+              repoName
+                ? `${repoName}${repo?.defaultBranch ? ` · ${repo.defaultBranch}` : ""} · vulnerability, secret & supply-chain checks`
+                : "No active repository selected"
+            }
+            icon="shield-check"
+            actions={
+              <div className="flex items-center gap-2.5">
+                {latestScan && (
+                  <span className="hidden text-xs text-slate-400 md:inline">
+                    Last scan: {formatNumber(latestScan.filesScanned)} files · {formatNumber(latestScan.findings)}{" "}
+                    {latestScan.findings === 1 ? "finding" : "findings"} · {relativeTime(latestScan.createdAt)}
+                  </span>
+                )}
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon="shield"
+                  loading={scanning}
+                  onClick={() => void scanRepo()}
+                  disabled={scanning || !repoName}
+                >
+                  {scanning ? "Scanning…" : "Scan Repository"}
+                </Button>
+              </div>
+            }
+          >
+            {!repoName ? (
+              repoPending ? (
+                <SkeletonTable rows={4} colWidths="110px 1.2fr 80px 2fr" />
+              ) : (
+                <EmptyState
+                  title="No repository connected"
+                  hint="Connect a GitHub repository in Settings and import it to run vulnerability, secret, and supply-chain scans."
+                  icon="git-branch"
+                />
+              )
+            ) : findingsQuery.isError ? (
+              <QueryError
+                error={findingsQuery.error}
+                onRetry={() => void findingsQuery.refetch()}
+                title="Couldn't load security findings"
+              />
+            ) : findingsQuery.isPending ? (
+              <SkeletonTable rows={4} colWidths="110px 1.2fr 80px 2fr" />
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-line">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-raised/60">
+                    <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
+                      <th className="w-[116px] px-3 py-2.5">Severity</th>
+                      <th className="px-3 py-2.5">File Path</th>
+                      <th className="w-[80px] px-3 py-2.5 text-right">Line</th>
+                      <th className="px-3 py-2.5">Description</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(findings ?? []).map((f) => {
+                      const { rule, description } = splitFindingMessage(f.message);
+                      return (
+                        <tr key={f.id} className="border-t border-line">
+                          <td className="px-3 py-2.5">
+                            <Pill label={f.severity} tone={f.severity} />
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-slate-300">{f.path}</td>
+                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-400">
+                            {f.line > 0 ? f.line : "—"}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-300">
+                            {rule && (
+                              <span className="mr-2 rounded bg-raised px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                                {rule}
+                              </span>
+                            )}
+                            {description}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {!(findings ?? []).length && (
+                      <tr>
+                        <td colSpan={4} className="px-3 py-6">
+                          <EmptyState
+                            title="No findings detected"
+                            hint={
+                              latestScan
+                                ? `No issues were reported in the last scan (${formatNumber(latestScan.filesScanned)} files checked).`
+                                : "Run a repository scan to inspect real files for vulnerabilities, exposed secrets, and supply-chain risks."
+                            }
+                            icon="shield-check"
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             )}
-            <Button
-              size="sm"
-              variant="primary"
-              icon="shield"
-              loading={scanning}
-              onClick={() => void scanRepo()}
-              disabled={scanning || !repoName}
-            >
-              {scanning ? "Scanning…" : "Scan Repository"}
-            </Button>
-          </div>
-        }
-      >
-        {!repoName ? (
-          repoPending ? (
-            <SkeletonTable rows={4} colWidths="110px 1.2fr 80px 2fr" />
-          ) : (
-            <EmptyState
-              title="No repository connected"
-              hint="Connect a GitHub repository in Settings and import it to run vulnerability, secret, and supply-chain scans."
-              icon="git-branch"
-            />
-          )
-        ) : findingsQuery.isError ? (
-          <QueryError
-            error={findingsQuery.error}
-            onRetry={() => void findingsQuery.refetch()}
-            title="Couldn't load security findings"
-          />
-        ) : findingsQuery.isPending ? (
-          <SkeletonTable rows={4} colWidths="110px 1.2fr 80px 2fr" />
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-raised/60">
-                <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
-                  <th className="w-[116px] px-3 py-2.5">Severity</th>
-                  <th className="px-3 py-2.5">File Path</th>
-                  <th className="w-[80px] px-3 py-2.5 text-right">Line</th>
-                  <th className="px-3 py-2.5">Description</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(findings ?? []).map((f) => {
-                  const { rule, description } = splitFindingMessage(f.message);
+          </Card>
+
+          {/* 3. Security Safeguards */}
+          <Card
+            title="Security Safeguards"
+            subtitle={
+              safeguards
+                ? `${safeguards.active} / ${safeguards.total} enforceable policies active`
+                : "Runtime enforcement policies"
+            }
+            icon="lock"
+            padded={false}
+          >
+            {safeguardsQuery.isPending ? (
+              <div className="divide-y divide-line px-5 py-2" role="status" aria-label="Loading">
+                <span className="sr-only">Loading safeguards…</span>
+                {Array.from({ length: 7 }).map((_, i) => (
+                  <SkeletonToggleRow key={i} />
+                ))}
+              </div>
+            ) : safeguardsQuery.isError ? (
+              <div className="p-5">
+                <QueryError
+                  error={safeguardsQuery.error}
+                  onRetry={() => void safeguardsQuery.refetch()}
+                  title="Couldn't load safeguards"
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-line px-5">
+                {SAFEGUARD_ITEMS.map((item) => {
+                  const isManaged = Boolean(item.flag);
+                  const enabled = item.flag ? Boolean(flags[item.flag]) : secretDetectionActive;
+                  const statusLabel = item.flag
+                    ? enabled
+                      ? "Enabled"
+                      : "Disabled"
+                    : enabled
+                      ? "Active"
+                      : "Scan only";
+                  const statusTone = enabled ? "success" : item.flag ? "info" : "warning";
+
                   return (
-                    <tr key={f.id} className="border-t border-line">
-                      <td className="px-3 py-2.5">
-                        <Pill label={f.severity} tone={f.severity} />
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-slate-300">{f.path}</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-400">
-                        {f.line > 0 ? f.line : "—"}
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-300">
-                        {rule && (
-                          <span className="mr-2 rounded bg-raised px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                            {rule}
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-4 py-3 sm:flex-nowrap"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-slate-200">{item.name}</div>
+                        <p className="mt-0.5 text-xs text-slate-400">{item.description}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        <Pill label={statusLabel} tone={statusTone} />
+                        {isManaged && item.flag ? (
+                          <Toggle
+                            checked={enabled}
+                            disabled={togglingFlag === item.flag}
+                            onChange={(value) => void toggleSafeguard(item.flag!, item.name, value)}
+                            label={item.name}
+                          />
+                        ) : (
+                          <span
+                            className="w-9 text-center text-[10px] font-medium uppercase tracking-[0.06em] text-slate-500"
+                            title="Derived from Output Filtering, Input Validation, and repository security scans"
+                          >
+                            auto
                           </span>
                         )}
-                        {description}
-                      </td>
-                    </tr>
+                      </div>
+                    </li>
                   );
                 })}
-                {!(findings ?? []).length && (
-                  <tr>
-                    <td colSpan={4} className="px-3 py-6">
-                      <EmptyState
-                        title="No findings detected"
-                        hint={
-                          latestScan
-                            ? `No issues were reported in the last scan (${formatNumber(latestScan.filesScanned)} files checked).`
-                            : "Run a repository scan to inspect real files for vulnerabilities, exposed secrets, and supply-chain risks."
-                        }
-                        icon="shield-check"
-                      />
-                    </td>
+              </ul>
+            )}
+          </Card>
+
+          {/* 4. Threat Monitoring */}
+          <Card
+            title="Threat Monitoring"
+            subtitle="Live stream of detected security events"
+            icon="alert-triangle"
+            padded={false}
+            actions={
+              <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
+                Live · {filteredThreats.length}
+              </span>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-5 py-2.5">
+              {SEVERITY_FILTERS.map((item) => {
+                const active = severityFilter === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSeverityFilter(item.id)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+                      active
+                        ? "bg-alav text-ink"
+                        : "bg-raised text-slate-400 hover:bg-hover hover:text-slate-200"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="max-h-[380px] overflow-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-raised/95 backdrop-blur-sm">
+                  <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
+                    <th className="w-[156px] px-5 py-2.5">Timestamp</th>
+                    <th className="px-3 py-2.5">Threat Type</th>
+                    <th className="w-[140px] px-3 py-2.5">Source / Agent</th>
+                    <th className="w-[110px] px-3 py-2.5">Severity</th>
+                    <th className="w-[160px] px-5 py-2.5 text-right">Action Taken</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-
-      {/* 3. Security Safeguards */}
-      <Card
-        title="Security Safeguards"
-        subtitle={
-          safeguards
-            ? `${safeguards.active} / ${safeguards.total} enforceable policies active`
-            : "Runtime enforcement policies"
-        }
-        icon="lock"
-        padded={false}
-      >
-        {safeguardsQuery.isPending ? (
-          <div className="divide-y divide-line px-5 py-2" role="status" aria-label="Loading">
-            <span className="sr-only">Loading safeguards…</span>
-            {Array.from({ length: 7 }).map((_, i) => (
-              <SkeletonToggleRow key={i} />
-            ))}
-          </div>
-        ) : safeguardsQuery.isError ? (
-          <div className="p-5">
-            <QueryError
-              error={safeguardsQuery.error}
-              onRetry={() => void safeguardsQuery.refetch()}
-              title="Couldn't load safeguards"
-            />
-          </div>
-        ) : (
-          <ul className="divide-y divide-line px-5">
-            {SAFEGUARD_ITEMS.map((item) => {
-              const isManaged = Boolean(item.flag);
-              const enabled = item.flag ? Boolean(flags[item.flag]) : secretDetectionActive;
-              const statusLabel = item.flag
-                ? enabled
-                  ? "Enabled"
-                  : "Disabled"
-                : enabled
-                  ? "Active"
-                  : "Scan only";
-              const statusTone = enabled ? "success" : item.flag ? "info" : "warning";
-
-              return (
-                <li
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-3 sm:flex-nowrap"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-slate-200">{item.name}</div>
-                    <p className="mt-0.5 text-xs text-slate-400">{item.description}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <Pill label={statusLabel} tone={statusTone} />
-                    {isManaged && item.flag ? (
-                      <Toggle
-                        checked={enabled}
-                        disabled={togglingFlag === item.flag}
-                        onChange={(value) => void toggleSafeguard(item.flag!, item.name, value)}
-                        label={item.name}
-                      />
-                    ) : (
-                      <span
-                        className="w-9 text-center text-[10px] font-medium uppercase tracking-[0.06em] text-slate-500"
-                        title="Derived from Output Filtering, Input Validation, and repository security scans"
-                      >
-                        auto
-                      </span>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
-
-      {/* 4. Threat Monitoring */}
-      <Card
-        title="Threat Monitoring"
-        subtitle="Live stream of detected security events"
-        icon="alert-triangle"
-        padded={false}
-        actions={
-          <span className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
-            Live · {filteredThreats.length}
-          </span>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-5 py-2.5">
-          {SEVERITY_FILTERS.map((item) => {
-            const active = severityFilter === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSeverityFilter(item.id)}
-                className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
-                  active
-                    ? "bg-alav text-ink"
-                    : "bg-raised text-slate-400 hover:bg-hover hover:text-slate-200"
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+                </thead>
+                <tbody>
+                  {filteredThreats.map((t) => (
+                    <tr
+                      key={t.id}
+                      onClick={() => setSelectedThreat(t)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedThreat(t);
+                        }
+                      }}
+                      tabIndex={0}
+                      role="button"
+                      className="cursor-pointer border-t border-line transition-colors hover:bg-white/[0.03] focus:outline-none focus-visible:bg-white/[0.04]"
+                    >
+                      <td className="px-5 py-2.5 font-mono text-[11px] text-slate-400">
+                        {t.createdAt ? formatTimestamp(t.createdAt) : "—"}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-medium text-slate-200">{humanize(t.category)}</div>
+                        <div className="max-w-md truncate text-[11px] text-slate-500">
+                          {t.detector ? `${t.detector} · ` : ""}
+                          {t.detail}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[11px] text-slate-300">
+                        {t.agentId || "system"}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Pill label={t.severity} tone={t.severity} />
+                      </td>
+                      <td className="px-5 py-2.5 text-right text-slate-300">
+                        {humanize(t.action || t.category)}
+                      </td>
+                    </tr>
+                  ))}
+                  {!filteredThreats.length && (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-8">
+                        <EmptyState
+                          title={
+                            severityFilter === "all"
+                              ? "No security events recorded"
+                              : `No ${severityFilter} security events`
+                          }
+                          hint={
+                            severityFilter === "all"
+                              ? "Blocked prompts, redacted secrets, and tool violations appear here in real time."
+                              : "Switch back to All to view events of every severity."
+                          }
+                          icon="shield-check"
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </div>
 
-        <div className="max-h-[380px] overflow-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-raised/95 backdrop-blur-sm">
-              <tr className="text-[10px] uppercase tracking-[0.14em] text-slate-400">
-                <th className="w-[156px] px-5 py-2.5">Timestamp</th>
-                <th className="px-3 py-2.5">Threat Type</th>
-                <th className="w-[140px] px-3 py-2.5">Source / Agent</th>
-                <th className="w-[110px] px-3 py-2.5">Severity</th>
-                <th className="w-[160px] px-5 py-2.5 text-right">Action Taken</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredThreats.map((t) => (
-                <tr
-                  key={t.id}
-                  onClick={() => setSelectedThreat(t)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setSelectedThreat(t);
-                    }
-                  }}
-                  tabIndex={0}
-                  role="button"
-                  className="cursor-pointer border-t border-line transition-colors hover:bg-white/[0.03] focus:outline-none focus-visible:bg-white/[0.04]"
-                >
-                  <td className="px-5 py-2.5 font-mono text-[11px] text-slate-400">
-                    {t.createdAt ? formatTimestamp(t.createdAt) : "—"}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <div className="font-medium text-slate-200">{humanize(t.category)}</div>
-                    <div className="max-w-md truncate text-[11px] text-slate-500">
-                      {t.detector ? `${t.detector} · ` : ""}
-                      {t.detail}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5 font-mono text-[11px] text-slate-300">
-                    {t.agentId || "system"}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    <Pill label={t.severity} tone={t.severity} />
-                  </td>
-                  <td className="px-5 py-2.5 text-right text-slate-300">
-                    {humanize(t.action || t.category)}
-                  </td>
-                </tr>
-              ))}
-              {!filteredThreats.length && (
-                <tr>
-                  <td colSpan={5} className="px-5 py-8">
-                    <EmptyState
-                      title={
-                        severityFilter === "all"
-                          ? "No security events recorded"
-                          : `No ${severityFilter} security events`
-                      }
-                      hint={
-                        severityFilter === "all"
-                          ? "Blocked prompts, redacted secrets, and tool violations appear here in real time."
-                          : "Switch back to All to view events of every severity."
-                      }
-                      icon="shield-check"
-                    />
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {/* 5. Human Approval & Audit Log */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-stretch">
+        {/* 5. Human Approval & Audit Log */}
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-4">
         <Card
           title="Pending Approvals"
           subtitle={approvals ? `${approvals.length} awaiting decision` : "Human-in-the-loop queue"}
           icon="shield-check"
-          className="flex h-full flex-col"
+          className="flex flex-col"
           bodyClassName="flex flex-1 flex-col p-5"
           padded={false}
         >
@@ -739,7 +748,7 @@ export default function Security() {
           title="Audit Log"
           subtitle="Latest 30 recorded actions"
           icon="clock"
-          className="flex h-full flex-col"
+          className="flex flex-col"
           bodyClassName="flex flex-1 flex-col"
           padded={false}
         >
@@ -804,6 +813,7 @@ export default function Security() {
             </div>
           )}
         </Card>
+        </div>
       </div>
 
       {/* Threat event detail modal */}
