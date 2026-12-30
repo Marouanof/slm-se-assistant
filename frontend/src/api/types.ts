@@ -388,6 +388,10 @@ export interface Environment {
 
 export interface SecurityCounts {
   window: string;
+  threatsDetected: number;
+  blockedRequests: number;
+  secretsDetected: number;
+  pendingApprovals: number;
   blockedPrompts: number;
   secretsFiltered: number;
   toolViolations: number;
@@ -428,6 +432,7 @@ export interface ThreatEvent {
   rawInput: string;
   action: string;
   agentId: string;
+  createdAt?: string;
 }
 
 export interface TestCase {

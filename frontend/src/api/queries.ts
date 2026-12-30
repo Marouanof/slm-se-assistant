@@ -159,6 +159,7 @@ export const useAudit = (limit = 100) =>
   useQuery({
     queryKey: ["audit", limit],
     queryFn: () => apiGet<AuditEntry[]>(`/api/security/audit?limit=${limit}`),
+    refetchInterval: THREATS_POLL_MS,
   });
 
 export const useSecurityFindings = (repo?: string) =>
