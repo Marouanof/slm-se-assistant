@@ -12,24 +12,25 @@ import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { Pill } from "../components/Pill";
 import { Select } from "../components/Select";
-import { Skeleton, SkeletonCodeLines, SkeletonField, SkeletonTable, SkeletonTreeRows, SkeletonValue } from "../components/Skeleton";
+import { Skeleton, SkeletonCodeLines, SkeletonField, SkeletonTable, SkeletonTreeRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { ApiError, apiGet, apiPost, apiPut, devFail, errorMessage, sseUrl } from "../api/client";
 import {
   useFileContent,
   usePullDiff,
   usePulls,
-  useQualitySummary,
   useRepoBranches,
   useRepoTree,
+  useReviewFindings,
   useReviewRuns,
+  useScanRuns,
 } from "../api/queries";
 import { useAppStore } from "../store/useAppStore";
 import { useActiveRepo, useActiveRepoPending } from "../lib/useActiveRepo";
 import { useSSE } from "../lib/sse";
 import { parseUnifiedDiff } from "../lib/diff";
 import { collectDirKeys, collectPythonFiles, flattenFiles, languageOf } from "../lib/tree";
-import type { Finding, QualityAdapter, QualitySummary, TreeNode } from "../api/types";
+import type { Finding, QualityAdapter, TreeNode } from "../api/types";
 
 let monacoThemeRegistered = false;
 
@@ -90,7 +91,6 @@ function defineDevslmTheme(monaco: Monaco) {
 
 interface AnalysisBundle {
   adapters: QualityAdapter[];
-  summary: QualitySummary;
 }
 
 interface ReviewTarget {
@@ -317,18 +317,30 @@ export default function CodeAnalysis() {
       const qs = new URLSearchParams({ repo: repoFullName, path: targetPath ?? "" });
       if (effectiveBranch) qs.set("ref", effectiveBranch);
       await apiGet(`/api/quality/scan?${qs.toString()}`);
-      const summary = await apiGet<QualitySummary>(`/api/quality/summary?${qs.toString()}`);
       const adapters = await apiGet<QualityAdapter[]>(`/api/quality/adapters?${qs.toString()}`);
-      return { adapters, summary };
+      return { adapters };
     },
     enabled: !!repoFullName && !!targetPath && analysisToken > 0,
     staleTime: Infinity,
     retry: false,
   });
 
-  const persisted = useQualitySummary(repoFullName, targetPath, effectiveBranch || undefined);
-  const quality = analysisQuery.data?.summary ?? persisted.data;
-  const adapters = analysisQuery.data?.adapters ?? [];
+  // Hydrate the static-analysis panel from the last persisted scan for this
+  // file (issues stored as counts) so it is populated on page load.
+  const scanRunsQuery = useScanRuns("quality", repoFullName || undefined);
+  const lastScan = (scanRunsQuery.data ?? []).find(
+    (r) => r.path === targetPath && (!effectiveBranch || !r.ref || r.ref === effectiveBranch),
+  );
+  const persistedAdapters: QualityAdapter[] = lastScan
+    ? lastScan.tools.map((t) => ({
+        tool: t.tool,
+        available: t.available,
+        note: t.note ?? undefined,
+        issueCount: t.issues,
+      }))
+    : [];
+  const adapters = analysisQuery.data?.adapters?.length ? analysisQuery.data.adapters : persistedAdapters;
+  const adapterIssueCount = (a: QualityAdapter) => a.issues?.length ?? a.issueCount ?? 0;
   const reviewRunsQuery = useReviewRuns(repoFullName);
   const reviewRuns = reviewRunsQuery.data;
 
@@ -350,15 +362,38 @@ export default function CodeAnalysis() {
   );
 
   const reviewMatches = activeReview != null && activeReview.repo === repoFullName;
-  const findingList = reviewMatches ? liveFindings : [];
+  // On load (no review started this session) show the persisted findings of
+  // the last completed review for this target — they are stored server-side
+  // on every run, so the panel must not reset to "Not reviewed yet" on reload.
+  const persistedFindingsQuery = useReviewFindings(
+    repoFullName || undefined,
+    selectedPr != null ? null : targetPath,
+    selectedPr,
+  );
+  const persistedFindings: Finding[] = persistedFindingsQuery.data ?? [];
+  const findingList = reviewMatches ? liveFindings : persistedFindings;
   const reviewError = reviewMatches ? streamError : null;
   const reviewDone = reviewMatches && findingsDone;
   const reviewRunning = reviewMatches && !findingsDone && !streamError;
+  const persistedReviewed =
+    !reviewMatches &&
+    !!reviewRuns?.some((r) => (selectedPr != null ? r.pr === selectedPr : r.path === targetPath));
+  const reviewSettled = reviewDone || persistedReviewed;
 
-  // A completed review is persisted server-side; refresh the history panel.
+  // A completed review is persisted server-side; refresh history + findings.
   useEffect(() => {
-    if (reviewDone) void qc.invalidateQueries({ queryKey: ["review-runs", repoFullName, 30] });
+    if (reviewDone) {
+      void qc.invalidateQueries({ queryKey: ["review-runs", repoFullName, 30] });
+      void qc.invalidateQueries({ queryKey: ["review-findings", repoFullName] });
+    }
   }, [reviewDone, repoFullName, qc]);
+
+  // A completed scan is persisted server-side; refresh the hydrated panel.
+  useEffect(() => {
+    if (analysisQuery.data) {
+      void qc.invalidateQueries({ queryKey: ["scan-runs", "quality", repoFullName, 30] });
+    }
+  }, [analysisQuery.data, repoFullName, qc]);
 
   const startReview = () => {
     if (!repoFullName || (!selectedPr && !selectedFile)) return;
@@ -375,7 +410,6 @@ export default function CodeAnalysis() {
 
   const [patchFinding, setPatchFinding] = useState<Finding | null>(null);
   const [applying, setApplying] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
   const [activeAdapter, setActiveAdapter] = useState<QualityAdapter | null>(null);
 
   const applyPatch = async () => {
@@ -495,13 +529,6 @@ export default function CodeAnalysis() {
       setDraftPath(null);
     }
   };
-
-  const tiles: { label: string; value: string; danger?: boolean }[] = [
-    { label: "Coverage", value: quality?.measured && quality.coverage != null ? `${Math.round(quality.coverage * 100)}%` : "—" },
-    { label: "Complexity", value: quality?.complexity != null ? `${quality.complexity}` : "—" },
-    { label: "Maintainability", value: quality?.maintainability ?? "—" },
-    { label: "Vulns", value: quality ? `${quality.vulnCount}` : "—", danger: (quality?.vulnCount ?? 0) > 0 },
-  ];
 
   const canReview = !!repoFullName && (selectedPr != null || !!selectedFile);
   const analyzeDisabled = !repoFullName || !targetPath || analysisQuery.isFetching;
@@ -705,52 +732,20 @@ export default function CodeAnalysis() {
           )}
         </Card>
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
-            {analysisQuery.isFetching
-              ? "Analyzing…"
-              : !quality && !!targetPath && persisted.isPending
-                ? "Loading quality data…"
-                : analysisQuery.isError
-                ? "Analysis failed"
-                : analysisToken > 0
-                  ? `Analyzed · ${targetPath ?? ""}${effectiveBranch ? ` @ ${effectiveBranch}` : ""}`
-                  : "Not analyzed yet"}
-          </span>
-        </div>
-        {analysisQuery.isError && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
-            <span>{errorMessage(analysisQuery.error)}</span>
-            <Button size="xs" variant="secondary" uppercase onClick={() => setAnalysisToken((t) => t + 1)}>
-              Retry
-            </Button>
-          </div>
-        )}
-        <div className="grid grid-cols-4 gap-3">
-          {tiles.map((t) => (
-            <button
-              key={t.label}
-              onClick={() => setReportOpen(true)}
-              className="rounded-xl border border-line bg-raised/50 p-3 text-left transition-colors hover:border-white/20 hover:bg-hover"
-            >
-              <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">{t.label}</div>
-              {!quality && !!targetPath && persisted.isPending ? (
-                <SkeletonValue className="mt-2 h-6 w-14" />
-              ) : (
-                <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-100"}`}>
-                  {t.value}
-                </div>
-              )}
-            </button>
-          ))}
-        </div>
-
         <Card
           title="Static analysis"
           subtitle={
-            targetPath
-              ? `${targetPath}${effectiveBranch && !selectedPr ? ` @ ${effectiveBranch}` : ""}`
-              : "select a file"
+            analysisQuery.isFetching
+              ? "Analyzing…"
+              : analysisQuery.isError
+                ? "Analysis failed"
+                : analysisToken > 0
+                  ? `Analyzed · ${targetPath ?? ""}${effectiveBranch && !selectedPr ? ` @ ${effectiveBranch}` : ""}`
+                  : lastScan
+                    ? `Last scan · ${targetPath ?? ""}${lastScan.ref ? ` @ ${lastScan.ref}` : ""}`
+                    : targetPath
+                      ? `${targetPath}${effectiveBranch && !selectedPr ? ` @ ${effectiveBranch}` : ""}`
+                      : "select a file"
           }
           icon="shield"
           actions={
@@ -759,6 +754,14 @@ export default function CodeAnalysis() {
             </Button>
           }
         >
+          {analysisQuery.isError && (
+            <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-danger/25 bg-danger/[0.08] px-3 py-2 text-xs text-danger">
+              <span>{errorMessage(analysisQuery.error)}</span>
+              <Button size="xs" variant="secondary" uppercase onClick={() => setAnalysisToken((t) => t + 1)}>
+                Retry
+              </Button>
+            </div>
+          )}
           {analysisQuery.isFetching && !adapters.length && (
             <div className="flex flex-col divide-y divide-line" role="status" aria-label="Loading">
               <span className="sr-only">Running analysis…</span>
@@ -773,7 +776,7 @@ export default function CodeAnalysis() {
               ))}
             </div>
           )}
-          {analysisToken === 0 && !analysisQuery.isFetching && (
+          {analysisToken === 0 && !adapters.length && !analysisQuery.isFetching && (
             <EmptyState title="Not analyzed yet" hint="Run a scan of the selected real repository file." icon="shield" />
           )}
           {analysisToken > 0 && !analysisQuery.isFetching && !adapters.length && !analysisQuery.isError && (
@@ -793,7 +796,7 @@ export default function CodeAnalysis() {
                     </span>
                     <span className="flex items-center gap-2">
                       <span className="text-slate-300">
-                        {a.available === false ? "unavailable" : `${a.issues?.length ?? 0} issues`}
+                        {a.available === false ? "unavailable" : `${adapterIssueCount(a)} issues`}
                       </span>
                       <Icon name="chevron-right" size={13} className="text-slate-600" />
                     </span>
@@ -864,7 +867,7 @@ export default function CodeAnalysis() {
           })}
           {!findingList.length && !reviewError && (
             <li>
-              {reviewRunning ? (
+              {reviewRunning || (!reviewMatches && persistedFindingsQuery.isPending) ? (
                 <div className="flex flex-col gap-3" role="status" aria-label="Loading">
                   <span className="sr-only">Review running…</span>
                   {Array.from({ length: 2 }).map((_, i) => (
@@ -882,15 +885,15 @@ export default function CodeAnalysis() {
                 </div>
               ) : (
                 <EmptyState
-                  title={reviewDone ? "No findings" : "Not reviewed yet"}
+                  title={reviewSettled ? "No findings" : "Not reviewed yet"}
                   hint={
-                    reviewDone
-                      ? "The model returned no findings for this target."
+                    reviewSettled
+                      ? "The last completed review returned no findings for this target."
                       : canReview
                         ? `Review ${selectedPr ? `PR #${selectedPr}` : `file ${selectedFile}`} with the configured model.`
                         : "Select a pull request or a file first."
                   }
-                  icon={reviewDone ? "check" : "sparkles"}
+                  icon={reviewSettled ? "check" : "sparkles"}
                 />
               )}
             </li>
@@ -1010,50 +1013,6 @@ export default function CodeAnalysis() {
         </pre>
       </Modal>
 
-      <Modal open={reportOpen} title="Static analysis report" onClose={() => setReportOpen(false)} wide>
-        <div className="grid grid-cols-4 gap-3">
-          {tiles.map((t) => (
-            <div key={t.label} className="rounded-xl border border-line bg-raised/50 p-3">
-              <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">{t.label}</div>
-              <div className={`mt-1 text-lg font-semibold tabular-nums ${t.danger ? "text-danger" : "text-slate-100"}`}>
-                {t.value}
-              </div>
-            </div>
-          ))}
-        </div>
-        {adapters.map((a) => (
-          <div key={a.tool} className="mt-4">
-            <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400">
-              {a.tool} · {a.issues?.length ?? 0} issues
-            </div>
-            {a.note && <p className="mt-1 text-xs text-slate-500">{a.note}</p>}
-            <table className="mt-2 w-full text-xs">
-              <thead>
-                <tr className="text-left text-slate-500">
-                  <th className="py-1">line</th>
-                  <th className="py-1">rule</th>
-                  <th className="py-1">message</th>
-                  <th className="py-1">severity</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(a.issues ?? []).map((issue, i) => (
-                  <tr key={i} className="border-t border-line">
-                    <td className="py-1 tabular-nums">{issue.line}</td>
-                    <td className="py-1 text-slate-400">{issue.rule}</td>
-                    <td className="py-1">{issue.message}</td>
-                    <td className="py-1">
-                      <Pill label={issue.severity} tone={issue.severity} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ))}
-        {!adapters.length && <p className="mt-4 text-xs text-slate-500">Run a scan to see per-rule findings.</p>}
-      </Modal>
-
       <Modal
         open={!!activeAdapter}
         title={`${activeAdapter?.tool ?? ""} issues`}
@@ -1073,7 +1032,13 @@ export default function CodeAnalysis() {
               <Pill label={issue.severity} tone={issue.severity} />
             </li>
           ))}
-          {!activeAdapter?.issues?.length && <li className="text-xs text-slate-500">No issues reported.</li>}
+          {!activeAdapter?.issues?.length && (
+            <li className="text-xs text-slate-500">
+              {(activeAdapter?.issueCount ?? 0) > 0
+                ? `${activeAdapter?.issueCount} issue(s) in the last persisted scan (counts only) — run a new scan for line-level detail.`
+                : "No issues reported."}
+            </li>
+          )}
         </ul>
       </Modal>
     </div>

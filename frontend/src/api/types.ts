@@ -151,6 +151,8 @@ export interface QualityIssue {
 export interface QualityAdapter {
   tool: string;
   issues?: QualityIssue[];
+  /** Issue count when only the persisted scan summary is available (no line detail). */
+  issueCount?: number;
   raw?: string;
   available?: boolean;
   note?: string;

@@ -212,6 +212,9 @@ export default function Dashboard() {
     ? `via ${githubSource}`
     : "Configure a token in Settings";
 
+  const isGithubDisconnected = !githubPending && !githubConnected;
+  const isConnectedNoRepos = !githubPending && githubConnected && isNoRepos;
+
   return (
     <div className="flex flex-col gap-5">
       {/* 1. Statistics */}
@@ -282,21 +285,42 @@ export default function Dashboard() {
         )}
       </section>
 
-      {isNoRepos && (
+      {isGithubDisconnected && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-dashed border-white/15 bg-surface px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-alav/25 bg-alav/10 text-alav">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warn/25 bg-warn/10 text-warn">
               <Icon name="github" size={16} />
             </span>
             <div>
-              <div className="text-sm font-medium text-fg">No repository connected yet</div>
+              <div className="text-sm font-medium text-fg">GitHub is not connected</div>
               <div className="text-xs text-slate-400">
-                Import your GitHub repositories to start reviewing code, generating tests, and scanning.
+                Connect your GitHub account in Settings to import repositories, review code, generate tests, and scan.
               </div>
             </div>
           </div>
-          <Button variant="primary" size="sm" icon="plus" onClick={() => setConnectOpen(true)}>
+          <Button variant="primary" size="sm" icon="settings" onClick={() => navigate("/settings")}>
             Connect GitHub
+          </Button>
+        </div>
+      )}
+
+      {isConnectedNoRepos && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-dashed border-white/15 bg-surface px-5 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-alav/25 bg-alav/10 text-alav">
+              <Icon name="git-branch" size={16} />
+            </span>
+            <div>
+              <div className="text-sm font-medium text-fg">No repositories found</div>
+              <div className="text-xs text-slate-400">
+                {githubQuery.data?.login
+                  ? `Connected to @${githubQuery.data.login}, but no accessible repositories were found.`
+                  : "Your GitHub account is connected, but no accessible repositories were found."}
+              </div>
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" icon="refresh" onClick={() => setConnectOpen(true)}>
+            Import repositories
           </Button>
         </div>
       )}
@@ -439,14 +463,20 @@ export default function Dashboard() {
                 ? "Loading…"
                 : repo
                   ? repo.fullName
-                  : "None selected"
+                  : isConnectedNoRepos
+                    ? "No repositories"
+                    : "None selected"
             }
             meta={
               repo
                 ? `${repo.defaultBranch}${repo.private ? " · private" : " · public"}`
                 : reposQuery.isError
                   ? "Failed to load repositories"
-                  : "Connect a GitHub repository"
+                  : isConnectedNoRepos
+                    ? "No accessible repos in connected account"
+                    : isGithubDisconnected
+                      ? "Connect GitHub in Settings"
+                      : "Checking repository access"
             }
             tone={
               reposQuery.isPending
@@ -455,7 +485,9 @@ export default function Dashboard() {
                   ? "success"
                   : reposQuery.isError
                     ? "danger"
-                    : "warning"
+                    : isConnectedNoRepos
+                      ? "info"
+                      : "warning"
             }
             badge={
               reposQuery.isPending
@@ -464,12 +496,14 @@ export default function Dashboard() {
                   ? "active"
                   : reposQuery.isError
                     ? "error"
-                    : "none"
+                    : isConnectedNoRepos
+                      ? "empty"
+                      : "none"
             }
             action={
-              isNoRepos ? (
+              isConnectedNoRepos ? (
                 <Button size="xs" variant="secondary" onClick={() => setConnectOpen(true)}>
-                  Connect
+                  Import
                 </Button>
               ) : undefined
             }
@@ -617,7 +651,7 @@ export default function Dashboard() {
 
       <Modal
         open={connectOpen}
-        title="Connect repository"
+        title="Import repositories"
         onClose={() => setConnectOpen(false)}
         footer={
           <>
@@ -627,12 +661,17 @@ export default function Dashboard() {
             <Button
               variant="primary"
               size="md"
-              icon="plus"
+              icon="refresh"
               loading={connect.isPending}
               onClick={() =>
                 connect.mutate(undefined, {
                   onSuccess: (res) => {
-                    toast(`${res.repos} repositories imported`, "success");
+                    toast(
+                      res.repos === 0
+                        ? "No repositories found in your GitHub account"
+                        : `${res.repos} ${res.repos === 1 ? "repository" : "repositories"} imported`,
+                      res.repos === 0 ? "info" : "success",
+                    );
                     setConnectOpen(false);
                   },
                   onError: (err) => toast(errorMessage(err), "error"),

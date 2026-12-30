@@ -15,6 +15,7 @@ import type {
   Environment,
   EvalRun,
   EvaluationsIndex,
+  Finding,
   KpiSummary,
   OptimizationSummary,
   OpsSummary,
@@ -257,6 +258,18 @@ export const useTests = (repo?: string, path?: string, type = "unit") =>
         `/api/tests?repo=${enc(repo ?? "")}&path=${enc(path ?? "")}&type=${enc(type)}`,
       ),
     enabled: !!repo && !!path,
+  });
+
+/** Persisted AI-review findings for a repo/file (or PR), so the Code Analysis
+ *  page shows the last completed review on load, not only in-session streams. */
+export const useReviewFindings = (repo?: string, path?: string | null, pr?: number | null) =>
+  useQuery({
+    queryKey: ["review-findings", repo, path ?? null, pr ?? null],
+    queryFn: () =>
+      apiGet<Finding[]>(
+        `/api/findings?repo=${enc(repo ?? "")}${path ? `&path=${enc(path)}` : ""}${pr != null ? `&pr=${pr}` : ""}`,
+      ),
+    enabled: !!repo,
   });
 
 export const useCoverage = (repo?: string, path?: string) =>

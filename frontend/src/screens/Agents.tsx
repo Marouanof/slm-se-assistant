@@ -199,9 +199,13 @@ export default function Agents() {
           delta?: string;
           blocked?: boolean;
           stopped?: boolean;
+          warning?: string;
           threats?: unknown;
           model?: string;
         };
+        if (e?.warning === "repo_context_unavailable") {
+          appendToLast(key, "[repository context unavailable — answering without it]\n");
+        }
         if (e?.delta) appendToLast(key, e.delta);
         if (e?.blocked) appendToLast(key, `\n[blocked by input filter: ${JSON.stringify(e.threats)}]`);
         if (e?.stopped) appendStopped(key);
