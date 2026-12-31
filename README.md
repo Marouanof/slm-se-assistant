@@ -166,6 +166,12 @@ flowchart TB
 | **Persistence** | PostgreSQL through SQLModel, including local auth, repositories, runs, findings, approvals and audit records. | [`backend/db/`](backend/db/) |
 | **CI/CD integration** | GitHub Actions workflow, signed webhooks, deployment promotion and environment health checks. | [`.github/workflows/devslm.yml`](.github/workflows/devslm.yml) |
 
+### Engineering stack
+
+<p align="center">
+  <img src="assets/devslm-tech-stack.svg" alt="DevSLM engineering stack: Python, FastAPI, LangGraph, React, TypeScript, Docker, Ollama and GitHub Actions" width="100%">
+</p>
+
 ### Request flow
 
 1. The user selects an active repository and launches an action from the frontend.

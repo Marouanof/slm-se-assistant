@@ -10,42 +10,47 @@
   </defs>
 
   <g clip-path="url(#c1)">
-    <rect x="8" y="0" width="56" height="32" fill="#0B1F3A"/>
-    <rect x="64" y="0" width="78" height="32" fill="#2563EB"/>
-    <text x="36" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4">STACK</text>
-    <text x="103" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">React 18</text>
+    <rect x="8" y="0" width="56" height="32" fill="#0B1220"/>
+    <rect x="64" y="0" width="78" height="32" fill="#111827"/>
+    <line x1="64.5" y1="7" x2="64.5" y2="25" stroke="#334155" stroke-width="1"/>
+    <text x="36" y="20" text-anchor="middle" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.9">STACK</text>
+    <text x="103" y="20" text-anchor="middle" fill="#F8FAFC" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">React 18</text>
   </g>
-  <rect x="8.5" y="0.5" width="133" height="31" rx="6.5" fill="none" stroke="#334155" stroke-opacity="0.7"/>
+  <rect x="8.5" y="0.5" width="133" height="31" rx="6.5" fill="none" stroke="#334155"/>
 
   <g clip-path="url(#c2)">
-    <rect x="152" y="0" width="76" height="32" fill="#0B1F3A"/>
-    <rect x="228" y="0" width="106" height="32" fill="#7C3AED"/>
-    <text x="190" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4">LANGUAGE</text>
-    <text x="281" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">TypeScript 5</text>
+    <rect x="152" y="0" width="76" height="32" fill="#0B1220"/>
+    <rect x="228" y="0" width="106" height="32" fill="#111827"/>
+    <line x1="228.5" y1="7" x2="228.5" y2="25" stroke="#334155" stroke-width="1"/>
+    <text x="190" y="20" text-anchor="middle" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.9">LANGUAGE</text>
+    <text x="281" y="20" text-anchor="middle" fill="#F8FAFC" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">TypeScript 5</text>
   </g>
-  <rect x="152.5" y="0.5" width="181" height="31" rx="6.5" fill="none" stroke="#334155" stroke-opacity="0.7"/>
+  <rect x="152.5" y="0.5" width="181" height="31" rx="6.5" fill="none" stroke="#334155"/>
 
   <g clip-path="url(#c3)">
-    <rect x="344" y="0" width="56" height="32" fill="#0B1F3A"/>
-    <rect x="400" y="0" width="64" height="32" fill="#2563EB"/>
-    <text x="372" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4">BUILD</text>
-    <text x="432" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">Vite 5</text>
+    <rect x="344" y="0" width="56" height="32" fill="#0B1220"/>
+    <rect x="400" y="0" width="64" height="32" fill="#111827"/>
+    <line x1="400.5" y1="7" x2="400.5" y2="25" stroke="#334155" stroke-width="1"/>
+    <text x="372" y="20" text-anchor="middle" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.9">BUILD</text>
+    <text x="432" y="20" text-anchor="middle" fill="#F8FAFC" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">Vite 5</text>
   </g>
-  <rect x="344.5" y="0.5" width="119" height="31" rx="6.5" fill="none" stroke="#334155" stroke-opacity="0.7"/>
+  <rect x="344.5" y="0.5" width="119" height="31" rx="6.5" fill="none" stroke="#334155"/>
 
   <g clip-path="url(#c4)">
-    <rect x="474" y="0" width="56" height="32" fill="#0B1F3A"/>
-    <rect x="530" y="0" width="120" height="32" fill="#7C3AED"/>
-    <text x="502" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4">STYLE</text>
-    <text x="590" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">Tailwind CSS 3</text>
+    <rect x="474" y="0" width="56" height="32" fill="#0B1220"/>
+    <rect x="530" y="0" width="120" height="32" fill="#111827"/>
+    <line x1="530.5" y1="7" x2="530.5" y2="25" stroke="#334155" stroke-width="1"/>
+    <text x="502" y="20" text-anchor="middle" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.9">STYLE</text>
+    <text x="590" y="20" text-anchor="middle" fill="#F8FAFC" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">Tailwind CSS 3</text>
   </g>
-  <rect x="474.5" y="0.5" width="175" height="31" rx="6.5" fill="none" stroke="#334155" stroke-opacity="0.7"/>
+  <rect x="474.5" y="0.5" width="175" height="31" rx="6.5" fill="none" stroke="#334155"/>
 
   <g clip-path="url(#c5)">
-    <rect x="660" y="0" width="42" height="32" fill="#0B1F3A"/>
-    <rect x="702" y="0" width="128" height="32" fill="#2563EB"/>
-    <text x="681" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.4">E2E</text>
-    <text x="766" y="20" text-anchor="middle" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">Playwright 1.49</text>
+    <rect x="660" y="0" width="42" height="32" fill="#0B1220"/>
+    <rect x="702" y="0" width="128" height="32" fill="#111827"/>
+    <line x1="702.5" y1="7" x2="702.5" y2="25" stroke="#334155" stroke-width="1"/>
+    <text x="681" y="20" text-anchor="middle" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.9">E2E</text>
+    <text x="766" y="20" text-anchor="middle" fill="#F8FAFC" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5" font-weight="700">Playwright 1.49</text>
   </g>
-  <rect x="660.5" y="0.5" width="169" height="31" rx="6.5" fill="none" stroke="#334155" stroke-opacity="0.7"/>
+  <rect x="660.5" y="0.5" width="169" height="31" rx="6.5" fill="none" stroke="#334155"/>
 </svg>
