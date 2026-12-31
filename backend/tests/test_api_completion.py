@@ -62,8 +62,28 @@ def test_completion_includes_suffix_when_supplied(client, monkeypatch):
 
     assert resp.status_code == 200
     user_message = fake.calls[0]["messages"][-1]["content"]
-    assert "Code after the cursor:" in user_message
-    assert "print(f())" in user_message
+    # The suffix stays inline after an explicit cursor marker so the base
+    # model completes *between* prefix and suffix instead of continuing at
+    # EOF (which echoed the file's last line, e.g. `return grade`).
+    assert "def f():\n<<<CURSOR>>>\nprint(f())" in user_message
+
+
+def test_completion_strips_repeated_context(client, monkeypatch):
+    # Model re-emits the line before the cursor and runs on into the suffix.
+    fake = _fake_complete("def f():\n    return 1\n\ndef g():\n")
+    monkeypatch.setattr("api.completion.complete", fake)
+
+    resp = client.post(
+        "/api/completion",
+        json={
+            "prefix": "def f():\n",
+            "suffix": "\ndef g():\n    pass\n",
+            "language": "python",
+        },
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["completion"].strip() == "return 1"
 
 
 def test_completion_requires_a_prefix(client):
@@ -110,3 +130,17 @@ def test_clean_completion_leaves_plain_code_untouched():
 
     assert _clean_completion("    return a + b\n") == "    return a + b\n"
     assert _clean_completion("x = 1") == "x = 1"
+
+
+def test_strip_repeated_context_leaves_genuine_continuation_untouched():
+    from api.completion import _strip_repeated_context
+
+    genuine = "(price, discount_percent):\n    return price - price * discount_percent / 100\n"
+    assert (
+        _strip_repeated_context(
+            genuine,
+            "def correct_version_of_total_with_discount",
+            "\n\ndef add_to_cart(item, cart=[]):\n",
+        )
+        == genuine
+    )
