@@ -78,6 +78,43 @@ flowchart LR
 
 ---
 
+## Application screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="../assets/screenshots/welcome.png" alt="DevSLM welcome screen with local-first onboarding" width="100%"><br>
+      <sub><strong>Welcome</strong> — first-launch local-first onboarding entry point.</sub>
+    </td>
+    <td width="50%">
+      <img src="../assets/screenshots/dashboard.png" alt="DevSLM dashboard with workspace metrics, specialist agents and system status" width="100%"><br>
+      <sub><strong>Dashboard</strong> — workspace health, specialist agents and runtime status.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="../assets/screenshots/code-analysis.png" alt="DevSLM Code Analysis screen with repository files, static analysis and AI review" width="100%"><br>
+      <sub><strong>Code Analysis</strong> — repository browser, static analysis and streaming AI review.</sub>
+    </td>
+    <td width="50%">
+      <img src="../assets/screenshots/tests.png" alt="DevSLM Tests screen with generated test suite, coverage, run gate and live log" width="100%"><br>
+      <sub><strong>Tests</strong> — generated suites, sandbox execution, coverage and live logs.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="../assets/screenshots/devops.png" alt="DevSLM DevOps screen with CI pipeline, step output, automated debugging and environments" width="100%"><br>
+      <sub><strong>DevOps</strong> — CI pipeline, failure diagnosis and environment promotion.</sub>
+    </td>
+    <td width="50%">
+      <img src="../assets/screenshots/security.png" alt="DevSLM Security screen with repository findings, safeguards, approvals and audit log" width="100%"><br>
+      <sub><strong>Security</strong> — repository findings, safeguards, approvals and audit log.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Design system and UI architecture
 
 The interface is dark-only and built around layered neutral surfaces with lavender, mint, yellow and pink accents used for status, charts and highlights.

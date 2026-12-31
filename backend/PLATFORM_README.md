@@ -241,7 +241,7 @@ Additional controls include local-first authentication with bcrypt-hashed creden
 ├── inference-gateway/        /v1 inference contract, routing, RAM guard and telemetry
 ├── research/                 SLM benchmark, SFT, quantization and security study
 │   └── SLM_README.md         SLM profile and research report
-├── assets/                   README visual assets: logo, SVG banner, badges and chart
+├── assets/                   README visual assets: logo, SVG banner, badges, chart and screenshots
 ├── .github/workflows/        DevSLM GitHub Actions integration
 ├── docker-compose.yml        PostgreSQL, Ollama, gateway, backend and frontend stack
 ├── Makefile                  Common development shortcuts
