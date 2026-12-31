@@ -7,10 +7,10 @@
 </p>
 
 <p align="center">
-  <a href="research/SLM_README.md">SLM research</a> ·
+  <a href="slm-engineering/SLM_README.md">SLM engineering</a> ·
   <a href="backend/PLATFORM_README.md">Platform</a> ·
   <a href="frontend/README.md">Frontend</a> ·
-  <a href="research/01_benchmark/current/README.md">Research index</a>
+  <a href="slm-engineering/01_benchmark/current/README.md">Research index</a>
 </p>
 
 # Global Project Report
@@ -122,11 +122,11 @@ The project pursues three complementary objectives:
 
 | Contributor | Role | Primary responsibility | Main deliverables | Module documentation |
 | --- | --- | --- | --- | --- |
-| **FAIK Marouane**<br>`@Marouanof` | Project Lead & SLM Research Engineer | SLM research and evaluation | Benchmark harness, SFT v3 experiments, quantization study, CPU profile, security evaluation, model routing and public SLM report | [`research/SLM_README.md`](research/SLM_README.md) · [`research/01_benchmark/current/`](research/01_benchmark/current/README.md) |
+| **FAIK Marouane**<br>`@Marouanof` | Project Lead & SLM Engineer | SLM engineering: benchmark, SFT v3, quantization, CPU deployment, security evaluation and routing | Benchmark harness, SFT v3 experiments, quantization study, CPU profile, security evaluation, model routing and public SLM report | [`slm-engineering/SLM_README.md`](slm-engineering/SLM_README.md) · [`slm-engineering/01_benchmark/current/`](slm-engineering/01_benchmark/current/README.md) |
 | **IBRAHIM ZARIOUH**<br>`@ibrahimz-dev` | Software Architect, Backend & DevSecOps Engineer | Backend, platform integration and DevSecOps | FastAPI API, inference gateway integration, agents and workflows, MCP gateway, security pipeline, sandbox, CI/CD, deployment assistance and platform documentation | [`backend/PLATFORM_README.md`](backend/PLATFORM_README.md) |
 | **OUALLALI Mohammed Amine**<br>`@mohamed-amine-dev` | Frontend & UI/UX Engineer | Frontend engineering and user experience | React/Vite/TypeScript application, screen composition, dark design system, API/SSE client layer and Playwright interface coverage | [`frontend/README.md`](frontend/README.md) |
 
-Each module report (`research/SLM_README.md`, `backend/PLATFORM_README.md` and `frontend/README.md`) opens with an explicit ownership block naming its author, role, module scope and academic context.
+Each module report (`slm-engineering/SLM_README.md`, `backend/PLATFORM_README.md` and `frontend/README.md`) opens with an explicit ownership block naming its author, role, module scope and academic context.
 
 The three modules share one integration boundary: the frontend calls the authenticated backend over REST and server-sent events, the backend sends task hints to the inference gateway over the `/v1/*` contract, and the gateway resolves each task to the appropriate Q4_K_M Ollama tag.
 
@@ -218,7 +218,7 @@ Key methodological controls:
 - LoRA/QLoRA training with Unsloth on Kaggle T4;
 - selected adapter checkpoint: `checkpoint-968` for the Qwen2.5-Coder-1.5B SFT v3 profile.
 
-The curated notebook sources are in [`research/01_benchmark/current/notebooks/`](research/01_benchmark/current/notebooks/), and the dataset construction record is in [`sft_v3_data_card.md`](research/01_benchmark/current/sft_v3_data_card.md). Datasets, weights, adapters and raw generations remain outside the public repository.
+The curated notebook sources are in [`slm-engineering/01_benchmark/current/notebooks/`](slm-engineering/01_benchmark/current/notebooks/), and the dataset construction record is in [`sft_v3_data_card.md`](slm-engineering/01_benchmark/current/sft_v3_data_card.md). Datasets, weights, adapters and raw generations remain outside the public repository.
 
 ### 4.3 Delivered deployment profile
 
@@ -238,7 +238,7 @@ The CPU deployment profile is a two-model Q4_K_M architecture:
 - **Q4_K_M** — 4-bit K-quantization; selected for CPU deployment because it balances quality, memory footprint and throughput.
 - **Q8_0** — 8-bit quantization; evaluated on the same routing split as a higher-precision quality and size reference.
 
-The Q4_K_M package contains the official Qwen2.5-Coder-3B-Instruct Q4_K_M GGUF (1.960 GiB) and the project-built Qwen2.5-Coder-1.5B SFT v3 checkpoint-968 Q4_K_M GGUF (0.918 GiB), with manifest and SHA-256 verification documented in [`research/01_benchmark/current/quantization/README.md`](research/01_benchmark/current/quantization/README.md).
+The Q4_K_M package contains the official Qwen2.5-Coder-3B-Instruct Q4_K_M GGUF (1.960 GiB) and the project-built Qwen2.5-Coder-1.5B SFT v3 checkpoint-968 Q4_K_M GGUF (0.918 GiB), with manifest and SHA-256 verification documented in [`slm-engineering/01_benchmark/current/quantization/README.md`](slm-engineering/01_benchmark/current/quantization/README.md).
 
 ### 4.4 Quantization evaluation: FP16 vs Q4_K_M
 
@@ -267,7 +267,7 @@ Q8_0 was evaluated on the same 670-example routing split as a quality and size r
 | T4 token throughput | 20–27% lower than Q4_K_M |
 | Role in deployment | Quality/size reference; Q4_K_M is the delivered CPU profile |
 
-The complete comparison is in [`quantized_report.md`](research/01_benchmark/current/quantization/quantized_report.md).
+The complete comparison is in [`quantized_report.md`](slm-engineering/01_benchmark/current/quantization/quantized_report.md).
 
 ### 4.6 CPU performance, memory and compute cost
 
@@ -444,14 +444,14 @@ The two model tags are declared in the gateway routing table and mirrored in the
 | Frontend production build | `cd frontend && npm run build` | TypeScript project build followed by Vite bundle. |
 | End-to-end interface tests | `cd frontend && npm run e2e` | Playwright suite against the running stack. |
 | Service health | `/api/health`, `/v1/models`, `/v1/runtime`, `/health` | Backend and inference gateway liveness and runtime profile. |
-| SLM benchmark replay | `research/01_benchmark/harness/scripts/compare_runs.py` | Local replay of saved outputs. |
-| SLM execution sandbox | `research/01_benchmark/harness/scripts/sandbox_runner.py` | Isolated replay of generated programs and tests. |
+| SLM benchmark replay | `slm-engineering/01_benchmark/harness/scripts/compare_runs.py` | Local replay of saved outputs. |
+| SLM execution sandbox | `slm-engineering/01_benchmark/harness/scripts/sandbox_runner.py` | Isolated replay of generated programs and tests. |
 | Full stack | `docker compose up --build` | PostgreSQL, sandbox image, Ollama, gateway, backend and frontend. |
 
 ### 7.3 Reproducibility and data governance
 
 - **Datasets, weights, adapters and raw generations** are excluded from the public repository and stored in private Kaggle or local archives.
-- **Public reports and notebooks** are maintained under [`research/01_benchmark/current/`](research/01_benchmark/current/README.md).
+- **Public reports and notebooks** are maintained under [`slm-engineering/01_benchmark/current/`](slm-engineering/01_benchmark/current/README.md).
 - **Model packages** are accompanied by manifests and SHA-256 checksums.
 - **Environment configuration** is documented in `.env.example`; secrets remain in local `.env` files or encrypted runtime settings.
 - **Deployment** is orchestrated through Docker Compose with health-checked PostgreSQL, inference gateway, backend, frontend and sandbox image.
@@ -490,7 +490,7 @@ At the platform level, the project transforms those models into a usable enginee
 | Document | Scope |
 | --- | --- |
 | [`README.md`](README.md) | This global project report. |
-| [`research/SLM_README.md`](research/SLM_README.md) | SLM profile, benchmark results, quantization, CPU deployment and SLM deliverables. |
+| [`slm-engineering/SLM_README.md`](slm-engineering/SLM_README.md) | SLM profile, benchmark results, quantization, CPU deployment and SLM deliverables. |
 | [`backend/PLATFORM_README.md`](backend/PLATFORM_README.md) | Platform architecture, features, configuration, security, CI/CD and development guide. |
 | [`frontend/README.md`](frontend/README.md) | Frontend stack, screens, design system, data layer and Playwright tests. |
 
@@ -498,15 +498,15 @@ At the platform level, the project transforms those models into a usable enginee
 
 | Artifact | Description |
 | --- | --- |
-| [`research/01_benchmark/current/README.md`](research/01_benchmark/current/README.md) | Index of current SLM reports and evaluation campaigns. |
-| [`research/01_benchmark/current/final_report.md`](research/01_benchmark/current/final_report.md) | Consolidated evaluation report, tables and routing rationale. |
-| [`research/01_benchmark/current/quantization/quantized_report.md`](research/01_benchmark/current/quantization/quantized_report.md) | FP16, Q4_K_M and Q8_0 evaluation, size and throughput analysis. |
-| [`research/01_benchmark/current/quantization/README.md`](research/01_benchmark/current/quantization/README.md) | Quantization package, verification manifest and reproduction steps. |
-| [`research/01_benchmark/current/performance/README.md`](research/01_benchmark/current/performance/README.md) | CPU latency, throughput, memory and compute-cost campaign. |
-| [`research/01_benchmark/current/security/security_report.md`](research/01_benchmark/current/security/security_report.md) | Static output scan, adversarial prompt smoke test and audit summary. |
-| [`research/01_benchmark/current/sft_v3_data_card.md`](research/01_benchmark/current/sft_v3_data_card.md) | SFT v3 dataset construction, counts and leakage controls. |
-| [`research/01_benchmark/current/passk/passk_summary.md`](research/01_benchmark/current/passk/passk_summary.md) | Targeted pass@k results. |
-| [`research/01_benchmark/current/optimization/prompt_ab_full.md`](research/01_benchmark/current/optimization/prompt_ab_full.md) | Full 670-example prompt/token A/B study. |
+| [`slm-engineering/01_benchmark/current/README.md`](slm-engineering/01_benchmark/current/README.md) | Index of current SLM reports and evaluation campaigns. |
+| [`slm-engineering/01_benchmark/current/final_report.md`](slm-engineering/01_benchmark/current/final_report.md) | Consolidated evaluation report, tables and routing rationale. |
+| [`slm-engineering/01_benchmark/current/quantization/quantized_report.md`](slm-engineering/01_benchmark/current/quantization/quantized_report.md) | FP16, Q4_K_M and Q8_0 evaluation, size and throughput analysis. |
+| [`slm-engineering/01_benchmark/current/quantization/README.md`](slm-engineering/01_benchmark/current/quantization/README.md) | Quantization package, verification manifest and reproduction steps. |
+| [`slm-engineering/01_benchmark/current/performance/README.md`](slm-engineering/01_benchmark/current/performance/README.md) | CPU latency, throughput, memory and compute-cost campaign. |
+| [`slm-engineering/01_benchmark/current/security/security_report.md`](slm-engineering/01_benchmark/current/security/security_report.md) | Static output scan, adversarial prompt smoke test and audit summary. |
+| [`slm-engineering/01_benchmark/current/sft_v3_data_card.md`](slm-engineering/01_benchmark/current/sft_v3_data_card.md) | SFT v3 dataset construction, counts and leakage controls. |
+| [`slm-engineering/01_benchmark/current/passk/passk_summary.md`](slm-engineering/01_benchmark/current/passk/passk_summary.md) | Targeted pass@k results. |
+| [`slm-engineering/01_benchmark/current/optimization/prompt_ab_full.md`](slm-engineering/01_benchmark/current/optimization/prompt_ab_full.md) | Full 670-example prompt/token A/B study. |
 
 ### Citation and license
 

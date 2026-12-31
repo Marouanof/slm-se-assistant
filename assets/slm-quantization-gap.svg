@@ -61,6 +61,6 @@
   <text x="795" y="331" fill="#E2E8F0" font-family="ui-monospace, 'JetBrains Mono', Consolas, monospace" font-size="13">0.0235</text>
 
   <line x1="40" y1="354" x2="880" y2="354" stroke="#1E3A5F" stroke-width="1"/>
-  <text x="40" y="380" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5">Source: research/01_benchmark/current/quantization/quantized_report.md</text>
+  <text x="40" y="380" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5">Source: slm-engineering/01_benchmark/current/quantization/quantized_report.md</text>
   <text x="880" y="380" text-anchor="end" fill="#94A3B8" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="11.5">Q4_K_M vs FP16 · 670 / 670 completed</text>
 </svg>

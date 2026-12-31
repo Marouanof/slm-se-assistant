@@ -17,7 +17,7 @@ The web interface for the DevSLM AI software engineering platform. It is a React
 
 - Global project report: [`../README.md`](../README.md)
 - Platform overview: [`../backend/PLATFORM_README.md`](../backend/PLATFORM_README.md)
-- SLM research profile: [`../research/SLM_README.md`](../research/SLM_README.md)
+- SLM engineering profile: [`../slm-engineering/SLM_README.md`](../slm-engineering/SLM_README.md)
 
 ---
 
@@ -276,5 +276,5 @@ frontend/
 
 - [README.md](../README.md) — global project report.
 - [backend/PLATFORM_README.md](../backend/PLATFORM_README.md) — complete platform architecture, backend, security, CI/CD and deployment guide.
-- [research/SLM_README.md](../research/SLM_README.md) — SLM benchmark, fine-tuning, quantization and CPU deployment study.
+- [slm-engineering/SLM_README.md](../slm-engineering/SLM_README.md) — SLM benchmark, fine-tuning, quantization and CPU deployment study.
 - [LICENSE](../LICENSE) — MIT license.

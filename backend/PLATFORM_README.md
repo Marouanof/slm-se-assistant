@@ -11,13 +11,13 @@
 
 <p align="center">
   <a href="../README.md">Global project report</a> ·
-  <a href="../research/SLM_README.md">SLM research</a> ·
+  <a href="../slm-engineering/SLM_README.md">SLM engineering</a> ·
   <a href="../frontend/README.md">Frontend</a>
 </p>
 
 DevSLM is a local-first AI software engineering workspace that connects a React dashboard, a FastAPI backend, a multi-agent workflow engine, an inference gateway and small language models running on CPU through Ollama. It brings code review, test generation, debugging, documentation, CI/CD, deployment assistance and security controls into one application.
 
-> The global project report is **[README.md](../README.md)**. The SLM benchmark, fine-tuning, quantization and deployment study has its own document: **[SLM profile — research/SLM_README.md](../research/SLM_README.md)**.
+> The global project report is **[README.md](../README.md)**. The SLM benchmark, fine-tuning, quantization and deployment study has its own document: **[SLM profile — slm-engineering/SLM_README.md](../slm-engineering/SLM_README.md)**.
 
 ---
 
@@ -63,7 +63,7 @@ The application serves two quantized Qwen2.5-Coder profiles through the inferenc
 | Code generation, bug detection, code completion | `slm-qwen3-base:q4_k_m` |
 | Code refactoring, code explanation, unit-test generation | `slm-qwen15-sft-v3:q4_k_m` |
 
-The gateway resolves each request from an explicit task hint sent by the backend, applies greedy decoding, enforces a token cap and a free-RAM guard, and reports usage and latency metrics. The complete benchmark, SFT v3, quantization and CPU deployment study is documented in [research/SLM_README.md](../research/SLM_README.md).
+The gateway resolves each request from an explicit task hint sent by the backend, applies greedy decoding, enforces a token cap and a free-RAM guard, and reports usage and latency metrics. The complete benchmark, SFT v3, quantization and CPU deployment study is documented in [slm-engineering/SLM_README.md](../slm-engineering/SLM_README.md).
 
 Model weights, GGUF archives and benchmark datasets are stored outside the repository and are never committed.
 
@@ -239,8 +239,8 @@ Additional controls include local-first authentication with bcrypt-hashed creden
 ├── frontend/                 React + Vite + TypeScript dashboard and Playwright suite
 │   └── README.md             Frontend module overview
 ├── inference-gateway/        /v1 inference contract, routing, RAM guard and telemetry
-├── research/                 SLM benchmark, SFT, quantization and security study
-│   └── SLM_README.md         SLM profile and research report
+├── slm-engineering/          SLM benchmark, SFT, quantization, deployment and security study
+│   └── SLM_README.md         SLM profile and engineering report
 ├── assets/                   README visual assets: logo, SVG banner, badges, chart and screenshots
 ├── .github/workflows/        DevSLM GitHub Actions integration
 ├── docker-compose.yml        PostgreSQL, Ollama, gateway, backend and frontend stack
