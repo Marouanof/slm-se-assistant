@@ -588,6 +588,9 @@ export default function CodeAnalysis() {
   const [completionLoading, setCompletionLoading] = useState(false);
   const [completionError, setCompletionError] = useState<ApiError | null>(null);
   const completionEditorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
+  // Cursor position captured when Complete was pressed, so Insert lands where
+  // the completion was requested even if focus has since moved to the result.
+  const completionInsertPosRef = useRef<{ lineNumber: number; column: number } | null>(null);
 
   const useCurrentFile = () => {
     if (!fileContent.data?.content) return;
@@ -602,13 +605,28 @@ export default function CodeAnalysis() {
     if (!completionCode.trim()) return;
     setCompletionLoading(true);
     setCompletionError(null);
+    // Split the buffer at the cursor: the model must complete the code before
+    // the cursor, bounded by the code after it. Sending the whole file as the
+    // prefix made it continue at EOF (echoing the file's last line) instead
+    // of finishing the incomplete line under the cursor.
+    const editor = completionEditorRef.current;
+    const position = editor?.getPosition() ?? null;
+    completionInsertPosRef.current = position
+      ? { lineNumber: position.lineNumber, column: position.column }
+      : null;
+    const model = editor?.getModel() ?? null;
+    const offset =
+      position && model ? Math.min(model.getOffsetAt(position), completionCode.length) : completionCode.length;
+    const prefix = offset > 0 ? completionCode.slice(0, offset) : completionCode;
+    const suffix = offset > 0 ? completionCode.slice(offset) : undefined;
     try {
       const res = await apiPost<{
         completion: string;
         model?: string | null;
         usage?: { prompt_tokens?: number; completion_tokens?: number };
       }>("/api/completion", {
-        prefix: completionCode,
+        prefix,
+        suffix,
         language: languageOf(selectedFile),
         fail: fail ?? undefined,
         max_tokens: 128,
@@ -626,7 +644,7 @@ export default function CodeAnalysis() {
   const insertCompletion = () => {
     if (!completionResult) return;
     const editor = completionEditorRef.current;
-    const position = editor?.getPosition();
+    const position = completionInsertPosRef.current ?? editor?.getPosition() ?? null;
     if (!editor || !position) {
       setCompletionCode((c) => c + completionResult);
       return;
@@ -1178,7 +1196,7 @@ export default function CodeAnalysis() {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex min-h-[22px] items-center justify-between gap-2">
-                  <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Code before the cursor</span>
+                  <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Code — the cursor marks the insertion point</span>
                 </div>
                 <div className="h-[340px] overflow-hidden rounded-xl border border-line bg-surface">
                   <Editor
